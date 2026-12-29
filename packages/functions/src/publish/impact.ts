@@ -56,13 +56,12 @@ interface PackageArtifacts {
 	fontIssues: Blocker[];
 }
 
-// Native selection expands glyph references before merging branches. Use the same
-// closure but require proof from source bytes instead of silently ignoring a missing .fnt.
-function bitmapDependencies(pkg: Package, active: string | undefined) {
+// An inactive font can retain a main-branch glyph. Only native context selection
+// filters branches, after expanding dependencies from the required .fnt sources.
+function bitmapDependencies(pkg: Package) {
 	const issues: Blocker[] = [];
 	const images = new Map<string, string[]>();
 	function dependencies(font: FontResource) {
-		if (active !== undefined && font.getBranch() && font.getBranch() !== active) return [];
 		const id = font.getId();
 		const cached = images.get(id);
 		if (cached) return cached;
@@ -109,7 +108,7 @@ function impact(doc: Document, changed: string[], branch: string) {
 			pkg.getName().startsWith('-')
 		)
 			return;
-		const fonts = bitmapDependencies(pkg, settings?.branchProcessing === 1 ? branch : undefined);
+		const fonts = bitmapDependencies(pkg);
 		const context = collectPackagePublishContext(
 			pkg,
 			{

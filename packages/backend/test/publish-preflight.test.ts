@@ -338,6 +338,40 @@ test('P1-3: preflight reads only required contained bitmap font files and honors
 	t.is((await run()).plan, undefined);
 });
 
+test('P1-3: inactive exported font needs contained branch evidence even for the default branch', async (t) => {
+	const { root, doc, pkg, profile, save, run } = await fixture(t);
+	doc.getRoot()
+		.setBranches(['en'])
+		.setSettings({ publish: { path: 'out', branchProcessing: 1 } });
+	pkg.setBranchNames(['en']);
+	pkg.addResource(
+		doc
+			.createFontResource('Digits')
+			.setId('fonten01')
+			.setFileName('Digits.fnt')
+			.setPath('/')
+			.setBranch('en')
+			.setExported(true),
+	);
+	pkg.addResource(doc.createImageResource('glyph').setId('glyph001').setFileName('glyph.png').setPath('/'));
+	await save();
+	const missing = await run();
+	t.true(missing.blockers.some((b) => b.code === 'font_source_required' && b.target === 'main0001/fonten01'));
+	t.is(missing.plan, undefined);
+	const source = path.join(root, 'assets_en/Main/Digits.fnt');
+	await fs.writeFile(source, 'char id=65 img=glyph001');
+	const binaryOnly = await run();
+	t.true(binaryOnly.blockers.some((b) => b.code === 'output_required' && b.target === 'Main/atlas'));
+	t.is(binaryOnly.plan, undefined);
+	profile.outputs.push({ role: 'atlas', owner: 'package', template: 'Main_atlas0.png', required: true });
+	await save();
+	const complete = await run();
+	t.deepEqual(complete.blockers, []);
+	t.deepEqual(complete.plan?.atlasInputs, ['main0001/glyph001']);
+	await fs.link(source, path.join(root, 'Alias.fnt'));
+	t.is((await run()).plan, undefined);
+});
+
 test('P1-5: exact native loose files participate in host path checks', async (t) => {
 	const { doc, pkg, profile, host, run, save } = await fixture(t);
 	pkg.addResource(doc.createSoundResource('tap').setId('tap').setPath('/').setFile('sound.mp3').setExported(true));

@@ -361,6 +361,32 @@ test('P1-3: bitmap glyph evidence is required before bundled and merged atlas se
 	t.deepEqual(run().atlasInputs, ['main0001/glyphen1']);
 });
 
+test('P1-3: inactive exported font retains its main glyph before branch filtering', (t) => {
+	const { doc, pkg, profile, run } = nativeFixture();
+	doc.getRoot()
+		.setBranches(['en'])
+		.setSettings({ publish: { branchProcessing: 1 } });
+	pkg.setBranchNames(['en']);
+	const font = doc
+		.createFontResource('Digits')
+		.setId('fonten01')
+		.setFileName('Digits.fnt')
+		.setPath('/')
+		.setBranch('en')
+		.setExported(true);
+	pkg.addResource(font);
+	pkg.addResource(doc.createImageResource('glyph').setId('glyph001').setFileName('glyph.png').setPath('/'));
+	const bytes = new TextEncoder().encode('char id=65 img=glyph001');
+	font.setSourceData(doc.createBuffer().setURI('/Digits.fnt').setData(bytes));
+	const binaryOnly = run();
+	t.deepEqual(binaryOnly.atlasInputs, ['main0001/glyph001']);
+	t.true(binaryOnly.blockers.some((b) => b.code === 'output_required' && b.target === 'Main/atlas'));
+	profile.outputs.push(atlasRule);
+	t.deepEqual(run().blockers, []);
+	font.setExported(false);
+	t.deepEqual(run().atlasInputs, []);
+});
+
 test('P1-3: absent, corrupt or dangling bitmap font evidence blocks; unused and engine fonts do not', (t) => {
 	const { doc, pkg, run } = nativeFixture();
 	const font = doc.createFontResource('Digits').setId('digits').setPath('/').setFileName('Digits.fnt');
