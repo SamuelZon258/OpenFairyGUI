@@ -215,6 +215,7 @@ function assertValidGraph(project: UamProject): void {
 export function projectResourceMoves(
 	baseline: UamProject,
 	operations: UamResourceMoveOperation[],
+	imageTransferPackageIds?: ReadonlySet<string>,
 ): { project: UamProject; references: string[] } {
 	const project = normalizeUamProject(baseline);
 	assertValidGraph(project);
@@ -282,14 +283,15 @@ export function projectResourceMoves(
 			});
 		}
 	});
-	const imagePackages = new Set<UamPackage>();
+	const imagePackages = new Set(imageTransferPackageIds);
 	for (const { resource, pkg, destination } of moves) {
 		if (resource.kind === 'image' && destination !== pkg) {
-			imagePackages.add(pkg);
-			imagePackages.add(destination);
+			imagePackages.add(pkg.id);
+			imagePackages.add(destination.id);
 		}
 	}
-	for (const pkg of imagePackages) {
+	for (const pkg of project.packages) {
+		if (!imagePackages.has(pkg.id)) continue;
 		for (const font of pkg.resources) {
 			if (font.kind !== 'font' || /\.(ttf|ttc|otf)$/i.test(font.fileName ?? '')) continue;
 			for (const id of bitmapGlyphImages(font.sourceBytes!, `${pkg.id}/${font.id}`)) {
@@ -421,6 +423,10 @@ export function projectResourceMoves(
 	return { project: normalizeUamProject(project), references };
 }
 
-export function describeResourceMoves(project: UamProject, operations: UamResourceMoveOperation[]): string[] {
-	return projectResourceMoves(project, operations).references;
+export function describeResourceMoves(
+	project: UamProject,
+	operations: UamResourceMoveOperation[],
+	imageTransferPackageIds?: ReadonlySet<string>,
+): string[] {
+	return projectResourceMoves(project, operations, imageTransferPackageIds).references;
 }

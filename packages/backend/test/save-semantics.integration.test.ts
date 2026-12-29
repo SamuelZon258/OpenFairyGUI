@@ -5,6 +5,7 @@ import test from 'ava';
 import { NodeIO } from '@openfairygui/core/node';
 import { captureProjectSources, readProjectAsUam, type UamTransactionOperation } from '@openfairygui/core/uam';
 import { createNodeBackendFileSystem, createNodeBackendRuntime } from '../src/node.js';
+import type { BackendContext } from '../src/services/context.js';
 import { createBackendRuntime, createFailingFileSystem, createTempBackendProject } from './helpers.js';
 
 test.serial('Node saves leave unrelated trees and links untouched and never copy or rename the root', async (t) => {
@@ -1484,4 +1485,169 @@ test('ownership follows written managed files, not unused names or unhydrated bi
 	t.true((await runtime.saveSession({ sessionId, expectedRevision: 1 })).ok);
 	for (const name of ['unused.bin', 'unhydrated.bin']) t.is(await fs.readFile(file(name), 'utf8'), 'untracked');
 	await t.throwsAsync(fs.stat(file('owned.bin')), { code: 'ENOENT' });
+});
+
+function glyphBytes(imageId: string) {
+	return new TextEncoder().encode(
+		`info creator=UIBuilder\ncommon lineHeight=0\nchar id=48 img=${imageId} xoffset=0 yoffset=0 xadvance=33\n`,
+	);
+}
+
+async function addGlyphFont(root: string, name: string, imageId: string) {
+	const folder = path.join(root, 'assets', name);
+	const descriptor = path.join(folder, 'package.xml');
+	const xml = await fs.readFile(descriptor, 'utf8');
+	await fs.writeFile(
+		descriptor,
+		xml.replace(
+			'</resources>',
+			'<image id="other" name="other.png" path="/" exported="true"/><font id="face" name="number3.fnt" path="/" exported="true"/></resources>',
+		),
+	);
+	await fs.writeFile(path.join(folder, 'other.png'), png);
+	await fs.writeFile(path.join(folder, 'number3.fnt'), glyphBytes(imageId));
+}
+
+function replaceGlyphBytes(packageId: string, sourceBytes: Uint8Array) {
+	return {
+		kind: 'replaceResourceBytes',
+		selector: { packageId, resourceId: 'face' },
+		sourceBytes,
+	} as const;
+}
+
+test('image transfer rejects restored glyph bytes across revisions without changing session or disk', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	await addGlyphFont(fixture.rootDir, 'source', 'icon');
+	const before = await snapshot(fixture.rootDir);
+	const runtime = createNodeBackendRuntime({ verifyResourceMove: () => 'clear' });
+	const opened = await runtime.openSession({ projectPath: fixture.rootDir });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	t.teardown(() => runtime.closeSession({ sessionId }));
+	const selector = { packageId: 'source01', resourceId: 'face' };
+	const original = runtime.readResourceBytes({ sessionId, expectedRevision: 0, selector });
+	assert(original.ok);
+	t.deepEqual(original.data.sourceBytes, glyphBytes('icon'));
+	t.true(
+		(
+			await runtime.applyTransaction({
+				sessionId,
+				expectedRevision: 0,
+				operations: [replaceGlyphBytes('source01', glyphBytes('other'))],
+			})
+		).ok,
+	);
+	t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 1, operations: [moveImage] })).ok);
+	const restore = {
+		sessionId,
+		expectedRevision: 2,
+		operations: [replaceGlyphBytes('source01', original.data.sourceBytes)],
+	};
+	for (const method of ['preflightTransaction', 'applyTransaction'] as const) {
+		t.like(await runtime[method](restore), {
+			ok: false,
+			error: { code: 'resource_move_blocked' },
+			session: { revision: 2, lastSavedRevision: 0, dirty: true },
+		});
+	}
+	const current = runtime.readResourceBytes({ sessionId, expectedRevision: 2, selector });
+	assert(current.ok);
+	t.deepEqual(current.data.sourceBytes, glyphBytes('other'));
+	t.deepEqual(await snapshot(fixture.rootDir), before);
+	t.true((await runtime.saveSession({ sessionId, expectedRevision: 2 })).ok);
+	t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 2, operations: [finalMove] })).ok);
+	t.true((await runtime.materializeSession({ sessionId, expectedRevision: 3 })).ok);
+	t.like(await runtime.applyTransaction({ ...restore, expectedRevision: 3 }), {
+		ok: false,
+		error: { code: 'resource_move_blocked' },
+		session: { revision: 3, lastSavedRevision: 3, dirty: false },
+	});
+	const reopened = await readProjectAsUam(new NodeIO(), fixture.fairyPath, { hydrateResourceBytes: true });
+	const source = reopened.packages.find((p) => p.id === 'source01')!;
+	const font = source.resources.find((r) => r.id === 'face');
+	assert(font?.kind === 'font');
+	t.deepEqual(font.sourceBytes, glyphBytes('other'));
+	t.true(source.resources.some((r) => r.id === 'other' && r.kind === 'image'));
+	t.false(source.resources.some((r) => r.id === 'icon'));
+});
+
+test('image transfer rechecks destination glyphs before later move batches, save and materialize', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	await addGlyphFont(fixture.rootDir, 'target', 'other');
+	const before = await snapshot(fixture.rootDir);
+	const runtime = createNodeBackendRuntime({ verifyResourceMove: () => 'clear' });
+	const opened = await runtime.openSession({ projectPath: fixture.rootDir });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	t.teardown(() => runtime.closeSession({ sessionId }));
+	t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 0, operations: [moveImage] })).ok);
+	// Inject invalid current bytes to test the independent write and later-batch gates, bypassing apply's guard.
+	const { context } = runtime as unknown as { context: BackendContext };
+	const session = context.sessions.get(sessionId)!;
+	const font = session.project.packages.find((p) => p.id === 'target01')!.resources.find((r) => r.id === 'face');
+	assert(font?.kind === 'font');
+	font.sourceBytes = glyphBytes('missing');
+	const revision = { sessionId, expectedRevision: 1 };
+	const blocked = {
+		ok: false,
+		error: { code: 'resource_move_blocked' },
+		session: { revision: 1, lastSavedRevision: 0, dirty: true },
+	};
+	for (const method of ['saveSession', 'materializeSession'] as const) {
+		t.like(await runtime[method](revision), blocked);
+		t.deepEqual(await snapshot(fixture.rootDir), before);
+	}
+	const movePanel = { ...moveImage, selector: { ...moveImage.selector, resourceId: 'panel' } };
+	for (const op of [finalMove, movePanel]) {
+		const input = { ...revision, operations: [op] };
+		t.like(await runtime.preflightTransaction(input), blocked);
+		t.like(await runtime.applyTransaction(input), blocked);
+	}
+	font.sourceBytes = glyphBytes('icon');
+	t.true((await runtime.saveSession(revision)).ok);
+	t.deepEqual(
+		new Uint8Array(await fs.readFile(path.join(fixture.rootDir, 'assets/target/number3.fnt'))),
+		glyphBytes('icon'),
+	);
+});
+
+test('previewed and rejected image transfers do not enroll unrelated bitmap fonts', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const folder = path.join(fixture.rootDir, 'assets/third');
+	await fs.mkdir(folder);
+	await fs.writeFile(
+		path.join(folder, 'package.xml'),
+		'<packageDescription id="third001"><resources><image id="extra" name="extra.png" path="/" exported="true"/></resources></packageDescription>',
+	);
+	await fs.writeFile(path.join(folder, 'extra.png'), png);
+	await addGlyphFont(fixture.rootDir, 'third', 'other');
+	let clear = true;
+	const runtime = createNodeBackendRuntime({ verifyResourceMove: () => (clear ? 'clear' : 'unknown') });
+	const opened = await runtime.openSession({ projectPath: fixture.rootDir });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	t.teardown(() => runtime.closeSession({ sessionId }));
+	t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 0, operations: [moveImage] })).ok);
+	const candidate = {
+		sessionId,
+		expectedRevision: 1,
+		operations: [{ ...moveImage, selector: { packageId: 'third001', resourceId: 'extra' } }],
+	};
+	t.true((await runtime.preflightTransaction(candidate)).ok);
+	clear = false;
+	for (const method of ['preflightTransaction', 'applyTransaction'] as const)
+		t.like(await runtime[method](candidate), {
+			ok: false,
+			error: { code: 'resource_move_blocked' },
+			session: { revision: 1 },
+		});
+	clear = true;
+	// This unprovable font must stay outside the successful transfer's package scope.
+	const unrelated = replaceGlyphBytes('third001', new TextEncoder().encode('unrecognized bitmap format'));
+	t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 1, operations: [unrelated] })).ok);
+	t.true((await runtime.saveSession({ sessionId, expectedRevision: 2 })).ok);
 });

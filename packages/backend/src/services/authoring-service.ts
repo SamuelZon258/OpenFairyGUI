@@ -244,6 +244,17 @@ export class AuthoringService {
 		session.resourceMembershipChanges = projectMembershipChanges(session, input.operations, result.project);
 		const moves = input.operations.filter(isResourceMove);
 		if (moves.length) (session.resourceMoves ??= []).push(...moves);
+		// Only committed transfers establish glyph obligations. Later edits may remove the original selector.
+		for (const move of moves) {
+			if (move.kind !== 'relocateResource') continue;
+			const { packageId, resourceId } = move.selector;
+			const source = session.project.packages.find((pkg) => pkg.id === packageId);
+			if (!source?.resources.some((resource) => resource.id === resourceId && resource.kind === 'image'))
+				continue;
+			const ids = (session.imageTransferPackageIds ??= new Set<string>());
+			ids.add(packageId);
+			ids.add(move.destination.packageId);
+		}
 		if (
 			moves.length &&
 			session.fileSystem &&

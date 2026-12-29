@@ -31,6 +31,7 @@ export interface BackendSessionState {
 	project: import('@openfairygui/core/uam').UamProject;
 	/** Keep move obligations across later edits, scratch saves and storage rebinding. */
 	resourceMoves?: import('@openfairygui/core/uam').UamResourceMoveOperation[];
+	imageTransferPackageIds?: Set<string>;
 	resourceMembershipChanges?: Map<string, Map<string, number>>;
 	unprovenScratchMoves?: boolean;
 	// Only an import or completed write establishes ownership, never an in-memory binding.

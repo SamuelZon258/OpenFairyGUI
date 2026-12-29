@@ -57,13 +57,15 @@ export async function checkResourceMoves(
 		return blocked('A host verifier and transactional storage are required for resource moves.');
 	const project = editing ? check.project : session.project;
 	try {
-		if (batch.some(isResourceMove)) {
+		const moveBatch = batch.some(isResourceMove);
+		if (moveBatch) {
 			if (!batch.every(isResourceMove)) return blocked('Move resources in a dedicated transaction.');
 			// Core already projected relocation batches. Check legacy moves against the same strict graph.
 			if (!batch.some((op) => op.kind === 'relocateResource')) describeResourceMoves(session.project, batch);
-		} else {
-			// Subsequent edits or a scratch export must still have a provable final graph.
-			describeResourceMoves(project, []);
+		}
+		if (!moveBatch || session.imageTransferPackageIds?.size) {
+			// Recheck current font bytes and owners, even when another move batch touched different packages.
+			describeResourceMoves(project, [], session.imageTransferPackageIds);
 		}
 		const validation = validateProject(project, {
 			readDiagnostics: session.readDiagnostics,
