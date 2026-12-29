@@ -4,7 +4,7 @@ import {
 	type UamComponentSelector,
 	type UamProject,
 } from '@openfairygui/core/uam';
-import { blocker, resolveNode, resolveResource } from './resolve.js';
+import { blocker, resolveNode, resolveResource, type ResourceMatch } from './resolve.js';
 import type { AuthorRequest, Blocker, Child, EditPlan, Patch } from './types.js';
 
 function record(value: unknown, keys?: string[]): value is Record<string, unknown> {
@@ -139,29 +139,45 @@ function orderChildren(
 }
 
 // A component cannot be inserted into itself or any of its descendants.
-function componentAncestors(project: UamProject, scope: UamComponentSelector) {
+function componentDependencies(project: UamProject, scope: UamComponentSelector) {
 	const parents = new Map<string, string[]>();
+	const ambiguous = new Map<string, Blocker>();
 	const key = (pkg: string, id: string) => JSON.stringify([pkg, id]);
 	for (const pkg of project.packages) {
 		for (const resource of pkg.resources) {
 			if (resource.kind !== 'component') continue;
+			const parent = key(pkg.id, resource.id);
 			for (const node of resource.component.displayList) {
-				const child =
-					node.kind === 'component'
-						? key(node.resource.packageId || pkg.id, node.resource.resourceId)
-						: 'src' in node && 'packageId' in node
-							? key(node.packageId || pkg.id, node.src)
-							: undefined;
-				if (!child) continue;
+				let child: string;
+				if (node.kind === 'component') child = key(node.resource.packageId || pkg.id, node.resource.resourceId);
+				else if ('src' in node && 'packageId' in node) child = key(node.packageId || pkg.id, node.src);
+				else if ((node.kind === 'loader' || node.kind === 'loader3D') && node.url.startsWith('ui://')) {
+					const result = resolveResource(project, node.url);
+					if ('code' in result) {
+						if (result.code === 'ambiguous') ambiguous.set(parent, result);
+						continue;
+					}
+					if (result.resource.kind !== 'component') continue;
+					child = key(result.pkg.id, result.resource.id);
+				} else continue;
 				const list = parents.get(child) ?? [];
-				list.push(key(pkg.id, resource.id));
+				list.push(parent);
 				parents.set(child, list);
 			}
 		}
 	}
 	const ancestors = new Set([key(scope.packageId, scope.componentResourceId)]);
 	for (const id of ancestors) for (const parent of parents.get(id) ?? []) ancestors.add(parent);
-	return (pkg: string, id: string) => ancestors.has(key(pkg, id));
+	// An unrelated Loader must not block the batch. Propagate uncertainty only to its consumers.
+	for (const [id, issue] of ambiguous) {
+		for (const parent of parents.get(id) ?? []) if (!ambiguous.has(parent)) ambiguous.set(parent, issue);
+	}
+	return (asset: ResourceMatch, ref: string) => {
+		const id = key(asset.pkg.id, asset.resource.id);
+		return ancestors.has(id)
+			? blocker('cycle', ref, 'Do not embed the panel or one of its ancestors.')
+			: ambiguous.get(id);
+	};
 }
 
 function resolveAssets(
@@ -169,12 +185,12 @@ function resolveAssets(
 	children: Iterable<Child>,
 	sources: Map<Child, Child>,
 	scope: UamComponentSelector | undefined,
+	destinationPackageId: string | undefined,
 	blockers: Blocker[],
 ) {
-	type Asset = Exclude<ReturnType<typeof resolveResource>, Blocker>;
-	const resolved = new Map<Child, Asset>();
+	const resolved = new Map<Child, ResourceMatch>();
 	const required = new Set(sources.values());
-	let isAncestor: ReturnType<typeof componentAncestors> | undefined;
+	let checkDependency: ReturnType<typeof componentDependencies> | undefined;
 	for (const child of children) {
 		const ref = child.resource;
 		if (!ref) {
@@ -194,13 +210,14 @@ function resolveAssets(
 			continue;
 		}
 		if (scope && asset.resource.kind === 'component') {
-			isAncestor ??= componentAncestors(project, scope);
-			if (isAncestor(asset.pkg.id, asset.resource.id)) {
-				blockers.push(blocker('cycle', ref, 'Do not embed the panel or one of its ancestors.'));
+			checkDependency ??= componentDependencies(project, scope);
+			const issue = checkDependency(asset, ref);
+			if (issue) {
+				blockers.push(issue);
 				continue;
 			}
 		}
-		if (scope && scope.packageId !== asset.pkg.id && !asset.resource.exported)
+		if (destinationPackageId !== undefined && destinationPackageId !== asset.pkg.id && !asset.resource.exported)
 			blockers.push(blocker('not_exported', ref, 'Choose an exported cross-package resource.'));
 		else resolved.set(child, asset);
 	}
@@ -308,23 +325,23 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 	const creating = record(create, ['size']) && tuple(create.size, 2) && create.size.every((n) => n > 0);
 	if ('create' in request && !creating) invalid('create.size');
 	const root = name(component)
-		? resolveResource(project, component)
+		? resolveResource(project, component, creating)
 		: blocker('invalid_property', 'component', 'Provide a component path or URL.');
 	let scope: UamComponentSelector | undefined;
 	let panel: UamComponentResource | undefined;
-	let pending = false;
+	let pendingPackageId: string | undefined;
 	if ('code' in root) {
 		if (root.code === 'asset_missing') {
-			pending = creating && !component.startsWith('ui://');
-			if (!pending)
-				blockers.push(
-					blocker(
-						'component_missing',
-						component,
-						'Select an existing component or provide create with a package path.',
-					),
-				);
+			blockers.push(
+				blocker(
+					'component_missing',
+					component,
+					'Select an existing component or provide create with a package path.',
+				),
+			);
 		} else blockers.push(root);
+	} else if (!root.resource) {
+		pendingPackageId = root.pkg.id;
 	} else if (root.resource.kind !== 'component') {
 		blockers.push(blocker('kind_mismatch', component, 'Choose a component resource.'));
 	} else {
@@ -346,15 +363,18 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 			blockers.push(blocker('ambiguous', ref, 'Give each referenced child a distinct name.'));
 		else return child;
 	}
-	const checkedTargets = new Set<string>();
+	const targetKinds = new Map<string, Child['kind'] | undefined>();
 	function target(ref: string) {
-		if (checkedTargets.has(ref)) return;
-		checkedTargets.add(ref);
-		if (ref.startsWith('@')) alias(ref);
-		else if (scope) {
+		if (targetKinds.has(ref)) return targetKinds.get(ref);
+		let kind: Child['kind'] | undefined;
+		if (ref.startsWith('@')) kind = alias(ref)?.kind;
+		else if (scope && panel) {
 			const result = resolveNode(project, scope, ref);
 			if ('code' in result) blockers.push(result);
+			else kind = panel.component.displayList.find((node) => node.id === result.displayNodeId)?.kind;
 		}
+		targetKinds.set(ref, kind);
+		return kind;
 	}
 
 	const sources = new Map<Child, Child>();
@@ -375,6 +395,7 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 		orderChildren(children.values(), sources, anchors, blockers),
 		sources,
 		scope,
+		scope?.packageId ?? pendingPackageId,
 		blockers,
 	);
 	if (scope && panel) {
@@ -404,8 +425,23 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 	for (const patch of patches) {
 		if (patch.kind !== 'scale9') {
 			if (patch.kind === 'insert' && patch.target.startsWith('@')) continue;
-			if (patch.kind === 'replace' && patch.target.startsWith('@')) invalid(patch.target);
-			else target(patch.target);
+			if (patch.kind === 'replace' && patch.target.startsWith('@')) {
+				invalid(patch.target);
+				continue;
+			}
+			const kind = target(patch.target);
+			if (patch.kind === 'set' && kind && !['text', 'richText', 'textInput'].includes(kind)) {
+				for (const field of ['text', 'color']) {
+					if (Object.hasOwn(patch.props, field))
+						blockers.push(
+							blocker(
+								'invalid_property',
+								`${patch.target}.${field}`,
+								'Choose a text, richText or textInput target.',
+							),
+						);
+				}
+			}
 			continue;
 		}
 		const result = resolveResource(project, patch.target);
@@ -424,7 +460,10 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 			);
 	}
 	resolveBehaviors(request, target, invalid);
-	if (!blockers.length && (pending || children.size || patches.length || request.states || request.transitions)) {
+	if (
+		!blockers.length &&
+		(pendingPackageId !== undefined || children.size || patches.length || request.states || request.transitions)
+	) {
 		blockers.push(
 			blocker(
 				'unsupported_edit',

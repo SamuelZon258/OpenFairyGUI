@@ -42,17 +42,29 @@ export function resolveNode(
 	return { packageId, componentResourceId, displayNodeId: node.id };
 }
 
-interface ResourceMatch {
+export interface ResourceMatch {
 	pkg: UamPackage;
 	resource: UamResource;
 }
+
+type PendingComponent = { pkg: UamPackage; resource: undefined };
 
 function resourcePath(resource: UamResource, name = resource.name): string {
 	return `${resource.path.replace(/^\/+|\/+$/g, '')}/${name}`.replace(/^\//, '');
 }
 
 /** Plain paths include the folder. FairyGUI slash URLs identify a package and flat resource name or ID. */
-export function resolveResource(project: UamProject, ref: string): ResourceMatch | Blocker {
+export function resolveResource(project: UamProject, ref: string): ResourceMatch | Blocker;
+export function resolveResource(
+	project: UamProject,
+	ref: string,
+	create: boolean,
+): ResourceMatch | PendingComponent | Blocker;
+export function resolveResource(
+	project: UamProject,
+	ref: string,
+	create = false,
+): ResourceMatch | PendingComponent | Blocker {
 	const url = ref.startsWith('ui://');
 	const key = url ? ref.slice(5) : ref;
 	const parts = key.split('/');
@@ -93,6 +105,11 @@ export function resolveResource(project: UamProject, ref: string): ResourceMatch
 						resource.fileName &&
 						resourcePath(resource, resource.fileName) === name);
 			if (match) matches.push({ pkg, resource });
+		}
+		if (create && !url && !matches.length) {
+			if (project.packages.filter((p) => p.id === pkg.id).length !== 1)
+				return blocker('ambiguous', ref, 'Choose a unique package ID.');
+			return { pkg, resource: undefined };
 		}
 	}
 	const match = matches[0];

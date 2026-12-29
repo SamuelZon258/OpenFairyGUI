@@ -282,3 +282,106 @@ test('invalid repeat suppresses dependent alias noise but keeps unrelated blocke
 		['expansion_limit', 'shared_scope'],
 	);
 });
+
+test('pending root creation checks exports in its destination package without inventing a component scope', (t) => {
+	const project = fixture();
+	project.packages[1]!.resources[0]!.exported = false;
+	const request: AuthorRequest = {
+		component: 'Main/New',
+		create: { size: [360, 280] },
+		children: [{ name: 'art', kind: 'image', resource: 'Shared/icons/blue' }],
+	};
+	t.deepEqual(
+		compileIntent(project, request).blockers.map((b) => b.code),
+		['not_exported'],
+	);
+	const plan = compileIntent(project, { ...request, patch: [{ kind: 'delete', target: 'gone' }, scale9] });
+	t.deepEqual(plan.blockers.map((b) => b.code).sort(), ['not_exported', 'shared_scope']);
+	t.deepEqual(plan.operations, []);
+	t.deepEqual(
+		compileIntent(project, { ...request, component: 'Shared/New' }).blockers.map((b) => b.code),
+		['unsupported_edit'],
+	);
+});
+
+test('Loader component URLs participate in cycle detection without guessing ambiguous targets', (t) => {
+	const project = fixture();
+	const main = project.packages[0]!;
+	const doc = new Document();
+	const other = doc.createComponent('Other').setId('other').setPath('/');
+	other.addChild(doc.createGLoader('nested').setId('nested').setUrl('ui://Main/RewardPanel'));
+	doc.createPackage('Main').setId('main').addResource(other);
+	const resource = liftDocumentToUamProject(doc).packages[0]!.resources[0]!;
+	main.resources[0] = resource;
+	const loader = resource.kind === 'component' && resource.component.displayList[0];
+	if (!loader || loader.kind !== 'loader') throw new Error('Missing Loader');
+	const request: AuthorRequest = {
+		component,
+		children: [{ kind: 'component', name: 'inner', resource: 'Main/Other' }],
+	};
+	const check = () => compileIntent(project, request).blockers.map((b) => b.code);
+	t.deepEqual(check(), ['cycle']);
+	loader.url = 'ui://mainreward01';
+	t.deepEqual(check(), ['cycle']);
+	loader.url = 'ui://shared01icons';
+	t.deepEqual(check(), ['unsupported_edit']);
+	loader.url = 'ui://Main/RewardPanel';
+	main.resources.push({ ...main.resources[1]!, id: 'alsoReward', path: '/other/' });
+	t.deepEqual(check(), ['ambiguous']);
+	loader.url = 'ui://mainreward01';
+	project.packages.push({
+		...main,
+		id: 'mainreward',
+		name: 'Prefix',
+		resources: [{ ...main.resources[1]!, id: '01' }],
+	});
+	t.deepEqual(check(), ['ambiguous']);
+	const unrelated = compileIntent(project, {
+		component,
+		children: [{ kind: 'component', name: 'inner', resource: 'Main/other/RewardPanel' }],
+	});
+	t.deepEqual(
+		unrelated.blockers.map((b) => b.code),
+		['unsupported_edit'],
+	);
+});
+
+test('set rejects incompatible graph properties by scoped name, explicit ID and batch alias', (t) => {
+	for (const target of ['claimButton', '#claim-button', '@box']) {
+		for (const props of [{ text: 'x' }, { color: '#ff0000' }]) {
+			const request: AuthorRequest = {
+				component,
+				children: [
+					{ name: 'box', kind: 'graph' },
+					{ name: 'art', kind: 'image', resource: 'Shared/missing' },
+				],
+				patch: [
+					{ kind: 'set', target, props: { visible: true } },
+					{ kind: 'set', target, props },
+				],
+			};
+			t.deepEqual(codes(request), ['asset_missing', 'invalid_property']);
+		}
+	}
+	for (const kind of ['text', 'richText', 'textInput'] as const) {
+		t.deepEqual(
+			codes({
+				component,
+				children: [{ name: 'label', kind }],
+				patch: [{ kind: 'set', target: '@label', props: { text: 'x', color: '#ff0000' } }],
+			}),
+			['unsupported_edit'],
+		);
+	}
+	t.deepEqual(
+		codes({
+			component,
+			children: [{ kind: 'component', name: 'button', resource: 'Main/Other' }],
+			states: { rewardState: { Locked: { '@button.title': 'Locked', '@button.touchable': false } } },
+		}),
+		['unsupported_edit'],
+	);
+	t.deepEqual(codes({ component, patch: [{ kind: 'set', target: 'unknown', props: { text: 'x' } }] }), [
+		'node_missing',
+	]);
+});
