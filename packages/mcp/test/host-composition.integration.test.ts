@@ -5,7 +5,12 @@ import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { BackendRuntime } from '@openfairygui/backend';
-import { createNodeBackendRuntime, runAuthoring, type AuthorRequest } from '@openfairygui/backend/node';
+import {
+	createNodeBackendRuntime,
+	runAuthoring,
+	type AuthorHost,
+	type AuthorRequest,
+} from '@openfairygui/backend/node';
 import { readProjectAsUam, writeProjectFromUam } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import test from 'ava';
@@ -279,7 +284,11 @@ test('host author is opt-in and matches SDK on isolated roundtrip, with no model
 	await writeProjectFromUam(new NodeIO(), project, path.join(root, 'Game.fairy'));
 	const xml = 'assets/Main/MainView.xml';
 	const source = await fs.readFile(path.join(root, xml));
-	const host = { allowedProjectRoots: [root], privateRoot: path.join(base, 'store'), permissionId: 'sdk' };
+	const host: AuthorHost = {
+		allowedProjectRoots: [root],
+		privateRoot: path.join(base, 'store'),
+		permissionId: 'sdk',
+	};
 	const name = 'openfairygui_host_author';
 	const request: AuthorRequest = {
 		component: 'Main/MainView',
@@ -327,6 +336,41 @@ test('host author is opt-in and matches SDK on isolated roundtrip, with no model
 			const stale = await client.callTool({ name, arguments: { ...args, planId } });
 			t.true(stale.isError);
 			t.like(stale.structuredContent, { status: 'blocked', blockers: [{ code: 'stale_baseline' }] });
+			for (const grant of ['permissionId', 'allowedProjectRoots']) {
+				host.permissionId = 'sdk';
+				let preflights = 0,
+					applies = 0;
+				host.createRuntime = (options) => {
+					const runtime = createNodeBackendRuntime(options);
+					const preflight = runtime.preflightTransaction.bind(runtime);
+					runtime.preflightTransaction = async (input) => {
+						const preview = await preflight(input);
+						if (preview.ok) {
+							t.false(Object.hasOwn(host, 'planId'));
+							preflights++;
+							if (grant === 'permissionId') host.permissionId = 'revoked';
+							else host.allowedProjectRoots = [];
+						}
+						return preview;
+					};
+					const apply = runtime.applyTransaction.bind(runtime);
+					runtime.applyTransaction = (input) => {
+						applies++;
+						return apply(input);
+					};
+					return runtime;
+				};
+				const revoked = await client.callTool({ name, arguments: { ...args, planId } });
+				t.is(preflights, 1, grant);
+				t.is(applies, 0, grant);
+				t.true(revoked.isError, grant);
+				t.like(revoked.structuredContent, {
+					status: 'blocked',
+					blockers: [{ code: grant === 'permissionId' ? 'stale_baseline' : 'path_not_allowed' }],
+				});
+				t.false(Object.hasOwn(host, 'planId'));
+			}
+			t.deepEqual(await fs.readFile(path.join(root, xml)), source);
 		} finally {
 			await client.close();
 			await server.close();

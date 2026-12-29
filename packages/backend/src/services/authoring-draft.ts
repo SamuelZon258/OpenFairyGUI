@@ -93,8 +93,8 @@ async function withSession<T>(
 // ProjectWriter projects every serialized model field. Primary bytes are omitted by readSessionState;
 // validation checks them in the session and the raw inventory protects them and all unmodeled files.
 async function projection(project: UamProject, fairy: string) {
-	const { files } = await captureProject(materializeUamProject(project), fairy);
-	return new Map([...files].map(([name, content]) => [name, hash(content)]));
+	const { files, directories } = await captureProject(materializeUamProject(project), fairy);
+	return { files: new Map([...files].map(([name, content]) => [name, hash(content)])), directories };
 }
 
 // An existing component edit owns its XML, not the package descriptor. A new component or
@@ -104,9 +104,11 @@ async function checkedImpact(
 	plan: EditPlan,
 	preview: BackendTransactionPreview,
 	candidate: string,
+	existingDirectories: ReadonlySet<string>,
 ) {
 	const sources = projectSourceFiles(project);
-	const targets = new Set<string>();
+	const targets = new Map<string, 'added' | 'updated'>();
+	const addedDirectories = new Set<string>();
 	for (const op of plan.operations) {
 		if (!('selector' in op && 'packageId' in op.selector)) mismatch();
 		const pkg = op.selector.packageId;
@@ -114,8 +116,12 @@ async function checkedImpact(
 			const descriptor = sources.get(`${pkg}/package.xml`);
 			if (!descriptor) mismatch();
 			const folder = `assets/${descriptor.packageName}`;
-			targets.add(`${folder}/package.xml`);
-			targets.add(path.posix.join(folder, op.component.path, `${op.component.name}.xml`));
+			targets.set(`${folder}/package.xml`, 'updated');
+			const xml = path.posix.join(folder, op.component.path, `${op.component.name}.xml`);
+			targets.set(xml, 'added');
+			for (let dir = path.posix.dirname(xml); dir !== '.'; dir = path.posix.dirname(dir)) {
+				if (!existingDirectories.has(dir)) addedDirectories.add(dir);
+			}
 		} else {
 			const resourceId =
 				op.kind === 'setImageResourceProps'
@@ -126,28 +132,32 @@ async function checkedImpact(
 			const source = sources.get(`${pkg}/${resourceId}`);
 			if (!source) mismatch();
 			const folder = `${source.branch ? `assets_${source.branch}` : 'assets'}/${source.packageName}`;
-			targets.add(
+			targets.set(
 				op.kind === 'setImageResourceProps'
 					? `${folder}/${source.branch ? 'package_branch.xml' : 'package.xml'}`
 					: path.posix.join(folder, source.path, source.fileName),
+				'updated',
 			);
 		}
 	}
-	const files: string[] = [];
+	// Validate the entire projection before checking occupancy, including on plan-only calls.
+	const files = new Set<string>();
 	for (const change of preview.impact.files) {
 		for (const name of change.path.split('/')) checkEntry(name);
-		if (change.change === 'removed') mismatch();
 		if (change.kind === 'directory') {
-			if (![...targets].some((name) => name.startsWith(change.path + '/'))) mismatch();
+			if (change.change !== 'added' || !addedDirectories.delete(change.path)) mismatch();
 		} else {
-			if (!targets.has(change.path)) mismatch();
-			if (change.change === 'added' && (await statIfPresent(path.join(candidate, change.path))))
-				fail('source_occupied', 'Choose a new component path; an existing file is not owned by this intent.');
-			files.push(change.path);
+			const expected = targets.get(change.path);
+			if (!expected || change.kind !== 'file' || files.has(change.path) || expected !== change.change) mismatch();
+			files.add(change.path);
 		}
 	}
-	if (!files.length) mismatch();
-	return files.sort();
+	if (!files.size || files.size !== targets.size || addedDirectories.size) mismatch();
+	for (const [name, change] of targets) {
+		if (change === 'added' && (await statIfPresent(path.join(candidate, name))))
+			fail('source_occupied', 'Choose a new component path; an existing file is not owned by this intent.');
+	}
+	return [...files].sort();
 }
 
 export function authorEvidence(plan: EditPlan) {
@@ -212,7 +222,7 @@ export async function stageNodeDraft(
 		phase = 'preflight';
 		const prepared = await withSession(runtime, copy, async (sessionId, revision) => {
 			const project = validatedProject(runtime, sessionId, revision);
-			const before = await projection(project, fairy);
+			const { files: before, directories } = await projection(project, fairy);
 			for (const [name, digest] of before) if (source.get(name) !== digest) fidelity();
 			const plan = compileIntent(project, intent);
 			if (plan.blockers.length || !plan.operations.length) return { plan };
@@ -225,7 +235,7 @@ export async function stageNodeDraft(
 			)
 				stale();
 			if (preview.persistence.uamFidelity !== 'full') fidelity();
-			const projected = await checkedImpact(project, plan, preview, candidate);
+			const projected = await checkedImpact(project, plan, preview, candidate, directories);
 			if (mode === 'plan') return { plan, changedSources: projected };
 			await current();
 			phase = 'apply';
@@ -233,7 +243,7 @@ export async function stageNodeDraft(
 			const applied = data(await runtime.applyTransaction(input));
 			if (applied.revision !== preview.projectedRevision || !applied.dirty) stale();
 			const edited = validatedProject(runtime, sessionId, applied.revision);
-			const after = await projection(edited, fairy);
+			const { files: after } = await projection(edited, fairy);
 			const expected = new Map(source);
 			for (const name of before.keys()) if (!after.has(name)) mismatch();
 			for (const [name, digest] of after) {

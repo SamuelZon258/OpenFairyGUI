@@ -188,7 +188,20 @@ export function createOpenFairyGuiMcpServer(options: CreateOpenFairyGuiMcpServer
 			},
 			async (args: Record<string, unknown>) => {
 				const { projectPath, request, planId } = args as unknown as AuthorInput;
-				const result = await runAuthoring(projectPath, request, { ...host, planId });
+				// Only the handle belongs to this call. Backend rechecks the live grant after preflight.
+				const result = await runAuthoring(projectPath, request, {
+					planId,
+					createRuntime: host.createRuntime,
+					get allowedProjectRoots() {
+						return host.allowedProjectRoots;
+					},
+					get permissionId() {
+						return host.permissionId;
+					},
+					get privateRoot() {
+						return host.privateRoot;
+					},
+				});
 				return {
 					isError: result.status === 'blocked',
 					structuredContent: { ...result },

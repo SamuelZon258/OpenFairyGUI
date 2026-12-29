@@ -213,15 +213,80 @@ for (const fault of ['stale', 'extra', 'target', 'throw'] as const)
 		else t.deepEqual(await files(root), before);
 	});
 
+const create: AuthorRequest = {
+	component: 'Main/NewPanel',
+	mode: 'draft',
+	create: { size: [120, 80] },
+	children: [{ kind: 'text', name: 'title' }],
+};
+
+for (const fault of [
+	'missing XML',
+	'missing occupied XML',
+	'missing descriptor',
+	'duplicate',
+	'extra ancestor',
+	'wrong XML change',
+	'wrong descriptor change',
+]) {
+	test(`creation preview rejects ${fault} before plan or apply`, async (t) => {
+		const { root, host } = await fixture(t);
+		const newXml = 'assets/Main/NewPanel.xml';
+		if (fault === 'missing occupied XML') await fs.writeFile(path.join(root, newXml), 'unowned');
+		const before = await files(root);
+		let applies = 0;
+		host.createRuntime = (options) => {
+			const runtime = createNodeBackendRuntime(options);
+			const preflight = runtime.preflightTransaction.bind(runtime);
+			runtime.preflightTransaction = async (input) => {
+				const result = await preflight(input);
+				assert(result.ok);
+				const changes = result.data.impact.files;
+				const added = changes.find((item) => item.path === newXml);
+				const descriptor = changes.find((item) => item.path === 'assets/Main/package.xml');
+				assert(added?.change === 'added' && descriptor?.change === 'updated');
+				if (fault === 'duplicate') changes.push({ ...added });
+				else if (fault === 'extra ancestor')
+					changes.push({ path: 'assets', kind: 'directory', change: 'added' });
+				else if (fault === 'wrong XML change') added.change = 'updated';
+				else if (fault === 'wrong descriptor change') descriptor.change = 'added';
+				else changes.splice(changes.indexOf(fault === 'missing descriptor' ? descriptor : added), 1);
+				return result;
+			};
+			const apply = runtime.applyTransaction.bind(runtime);
+			runtime.applyTransaction = (input) => {
+				applies++;
+				return apply(input);
+			};
+			return runtime;
+		};
+		for (const mode of ['plan', 'draft'] as const) {
+			const result = await runAuthoring(root, { ...create, mode }, host);
+			t.like(result, { status: 'blocked', blockers: [{ code: 'candidate_mismatch' }] }, mode);
+			t.is(result.draftId, undefined);
+		}
+		t.is(applies, 0);
+		t.deepEqual(await files(root), before);
+	});
+}
+
+test('creation preview accepts required new parent directories in plan and bound draft', async (t) => {
+	const { root, host } = await fixture(t);
+	const nested = { ...create, component: 'Main/Rewards/NewPanel' };
+	const plan = await runAuthoring(root, { ...nested, mode: 'plan' }, host);
+	assert(plan.status === 'planned' && plan.draftId, JSON.stringify(plan));
+	const draft = await stageAuthoring(root, nested, { ...host, planId: plan.draftId });
+	assert('id' in draft, JSON.stringify(draft));
+	const xml = 'assets/Main/Rewards/NewPanel.xml';
+	t.true((await fs.stat(path.join(path.dirname(draft.projectPath), xml))).isFile());
+	await t.throwsAsync(fs.stat(path.join(root, xml)), { code: 'ENOENT' });
+});
+
 test('create replay preserves manual placement; occupied unowned XML blocks even plan', async (t) => {
 	const { root, base, host } = await fixture(t);
-	const create: AuthorRequest = {
-		component: 'Main/NewPanel',
-		mode: 'draft',
-		create: { size: [120, 80] },
-		children: [{ kind: 'text', name: 'title' }],
-	};
-	const draft = await stageAuthoring(root, create, host);
+	const plan = await runAuthoring(root, { ...create, mode: 'plan' }, host);
+	assert(plan.status === 'planned' && plan.draftId, JSON.stringify(plan));
+	const draft = await stageAuthoring(root, create, { ...host, planId: plan.draftId });
 	assert('id' in draft, JSON.stringify(draft));
 	const edit = await readProjectAsUam(new NodeIO(), draft.projectPath);
 	const panel = edit.packages[0].resources.find((r) => r.name === 'NewPanel');
@@ -239,7 +304,10 @@ test('create replay preserves manual placement; occupied unowned XML blocks even
 	t.deepEqual(await files(candidate), before);
 	const file = path.join(root, 'assets/Main/NewPanel.xml');
 	await fs.writeFile(file, 'unowned');
-	t.is((await runAuthoring(root, { ...create, mode: 'plan' }, host)).status, 'blocked');
+	t.like(await runAuthoring(root, { ...create, mode: 'plan' }, host), {
+		status: 'blocked',
+		blockers: [{ code: 'source_occupied' }],
+	});
 	t.is(await fs.readFile(file, 'utf8'), 'unowned');
 });
 
