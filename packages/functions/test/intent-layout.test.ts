@@ -626,3 +626,248 @@ test('independent asset blockers do not mask scoped declaration conflicts or inv
 	});
 	t.deepEqual(plan.blockers.map((b) => b.code).sort(), ['asset_missing', 'intent_conflict', 'invalid_property']);
 });
+
+function definition(project: UamProject, name: string) {
+	const resource = project.packages.find((pkg) => pkg.name === 'Main')!.resources.find((r) => r.name === name);
+	if (resource?.kind !== 'component') throw new Error(`Missing ${name}`);
+	return resource.component;
+}
+
+function collection(
+	project: UamProject,
+	owner: string,
+	kind: 'list' | 'tree',
+	defaultItem: string,
+	urls: (string | null)[],
+	autoClearItems = false,
+) {
+	const doc = new Document();
+	const model = doc.createComponent();
+	doc.createPackage().addResource(model);
+	const items = kind === 'list' ? doc.createGList('items') : doc.createGTree('items');
+	items
+		.setId('items')
+		.setDefaultItem(defaultItem)
+		.setAutoClearItems(autoClearItems)
+		.setListItems(
+			urls.map((url) => ({
+				url,
+				title: null,
+				icon: null,
+				name: null,
+				selectedTitle: null,
+				selectedIcon: null,
+				level: 0,
+				isFolder: false,
+			})),
+		);
+	model.addChild(items);
+	const resource = liftDocumentToUamProject(doc).packages[0]!.resources[0]!;
+	if (resource.kind !== 'component') throw new Error('Missing collection');
+	definition(project, owner).displayList.push(...resource.component.displayList);
+}
+
+for (const kind of ['list', 'tree'] as const) {
+	test(`instantiated ${kind} items resolve explicit URLs, null/empty defaults, later items and pending roots`, (t) => {
+		for (const [fallback, urls] of [
+			['', ['ui://Main/ClaimButton', 'ui://main0001panel']],
+			['ui://Main/Panel', [null]],
+			['ui://Main/Panel', ['']],
+		] as const) {
+			const project = fixture(true);
+			collection(project, 'Cell', kind, fallback, [...urls]);
+			refuse(t, project, popup, 'cycle');
+		}
+		const pending = fixture();
+		collection(pending, 'Cell', kind, 'ui://Main/Panel', [null]);
+		refuse(t, pending, row, 'cycle');
+	});
+	test(`unused ${kind} defaults, overridden defaults and auto-cleared items do not instantiate components`, (t) => {
+		for (const [urls, cleared] of [
+			[[], false],
+			[['ui://Main/ClaimButton'], false],
+			[[null, 'ui://main0001panel'], true],
+		] as const) {
+			const project = fixture(true);
+			collection(project, 'Cell', kind, 'ui://Main/Panel', [...urls], cleared);
+			replay(t, apply(t, project, row), row);
+		}
+	});
+}
+
+test('transitive list and tree consumers propagate only reachable cycles and ambiguous item identities', (t) => {
+	const project = fixture(true);
+	collection(project, 'Cell', 'list', '', ['ui://main0001claim']);
+	collection(project, 'ClaimButton', 'tree', 'ui://Main/Panel', [null]);
+	refuse(t, project, row, 'cycle');
+	const main = project.packages[0]!;
+	main.resources.push({ ...main.resources.find((r) => r.name === 'Panel')!, id: 'otherpanel', path: '/other/' });
+	const issue = refuse(t, project, row, 'ambiguous');
+	t.like(issue.blockers[0], { target: 'ui://Main/Panel' });
+	t.is(issue.blockers[0]!.candidates.length, 2);
+	const unrelated: AuthorRequest = {
+		component,
+		children: [{ kind: 'component', name: 'other', resource: 'Main/other/Panel' }],
+	};
+	replay(t, apply(t, project, unrelated), unrelated);
+});
+
+test('ComboBox creates its dropdown and requires the native list only in that definition', (t) => {
+	const project = fixture(true);
+	const combo = definition(project, 'Cell');
+	combo.properties.extensionType = 'ComboBox';
+	combo.properties.dropdown = 'ui://Main/Panel';
+	for (const name of ['Panel', 'ClaimButton']) {
+		collection(project, name, 'list', '', []);
+		definition(project, name).displayList.at(-1)!.name = 'list';
+	}
+	refuse(t, project, row, 'cycle');
+	const patch: Patch[] = [{ kind: 'delete', target: 'list' }];
+	refuse(t, project, { component, patch }, 'node_referenced');
+	const result = apply(t, project, { component: 'Main/ClaimButton', patch });
+	t.is(definition(result, 'ClaimButton').displayList.length, 1);
+	combo.properties.dropdown = 'ui://main0001panel';
+	refuse(t, project, { component, patch }, 'node_referenced');
+});
+
+test('inherited anchor pivots offset both raw coordinates without changing resource or native parent relation', async (t) => {
+	const project = fixture();
+	const source = definition(project, 'Cell');
+	source.properties.pivot = { x: 0.5, y: 0.25 };
+	source.properties.pivotAsAnchor = true;
+	const { saved } = await reopen(t, apply(t, project, row));
+	const nodes = panel(saved).displayList;
+	t.deepEqual(
+		nodes.map((n) => n.position),
+		[
+			{ x: 70, y: 16 },
+			{ x: 150, y: 16 },
+			{ x: 230, y: 16 },
+		],
+	);
+	const { pivot, pivotAsAnchor } = definition(saved, 'Cell').properties;
+	t.true(pivotAsAnchor);
+	t.deepEqual(pivot, source.properties.pivot);
+	t.deepEqual(
+		nodes.map((n) => n.position.x - n.size.width * pivot.x),
+		[38, 118, 198],
+	);
+	for (const n of nodes)
+		t.deepEqual(n.relations, [{ type: RelationType.Center_Center, targetNodeId: '', usePercent: false }]);
+	replay(t, saved, row);
+	const column: AuthorRequest = {
+		...row,
+		children: [{ ...cell, layout: { axis: 'column', anchor: 'end', gap: 8, mode: 'fixed' } }],
+	};
+	t.deepEqual(
+		panel(apply(t, project, column)).displayList.map((n) => n.position),
+		[
+			{ x: 32, y: 48 },
+			{ x: 32, y: 120 },
+			{ x: 32, y: 192 },
+		],
+	);
+	source.properties.pivotAsAnchor = false;
+	t.is(panel(apply(t, project, row)).displayList[0]!.position.x, 38);
+	source.properties.pivotAsAnchor = true;
+	source.properties.pivot.y = 0.1;
+	refuse(t, project, popup, 'unsupported_layout');
+});
+
+test('native Button title used by T2 survives deletion or replacement attempts after reopening', async (t) => {
+	const { saved } = await reopen(t, apply(t, fixture(), popup));
+	const button = panel(saved).displayList.find((n) => n.name === 'claim')!;
+	t.true(button.gears.some((g) => g.kind === 'text'));
+	for (const patch of [
+		{ kind: 'delete', target: 'title' },
+		{ kind: 'replace', target: '#title', child: { kind: 'graph', name: 'title' } },
+	] as Patch[])
+		refuse(t, saved, { component: 'Main/ClaimButton', patch: [grid, patch] }, 'node_referenced');
+	replay(t, saved, popup);
+});
+
+test('native extension member names are protected only in the corresponding control', (t) => {
+	for (const [extension, member] of [
+		['Button', 'icon'],
+		['Label', 'title'],
+		['ComboBox', 'icon'],
+		['ProgressBar', 'ani'],
+		['ProgressBar', 'bar_v'],
+		['Slider', 'grip'],
+		['ScrollBar', 'arrow2'],
+	] as const) {
+		const project = fixture(true);
+		const root = panel(project);
+		root.properties.extensionType = extension;
+		root.displayList[1]!.name = member;
+		const change: AuthorRequest = { component, patch: [{ kind: 'delete', target: member }] };
+		refuse(t, project, change, 'node_referenced');
+		root.properties.extensionType = '';
+		t.is(panel(apply(t, project, change)).displayList.length, 1);
+	}
+});
+
+test('replacement cannot silently detach a separately declared or inserted identity', (t) => {
+	const project = fixture(true);
+	const base: Child = { name: 'base', kind: 'graph' };
+	for (const target of ['base', '#n0']) {
+		const replace: Patch = { kind: 'replace', target, child: { kind: 'text', name: 'other' } };
+		refuse(t, project, { ...popup, children: [...popup.children!, base], patch: [replace] }, 'intent_conflict');
+		refuse(
+			t,
+			project,
+			{ component, patch: [{ kind: 'insert', target: 'title', child: base }, replace] },
+			'intent_conflict',
+		);
+	}
+});
+
+const invalidXml = ['\0', '\u0001', '\u000b', '\u000c', '\u001f', '\ufffe', '\uffff', '\ud800', '\udfff'];
+test('XML 1.0 forbidden code points cannot enter component paths, names or text patches', (t) => {
+	for (const invalid of invalidXml) {
+		const value = `x${invalid}y`;
+		const project = fixture(true);
+		for (const request of [
+			{ ...popup, component: `Main/${value}/New` },
+			{ ...popup, component: `Main/${value}` },
+			{ ...popup, children: [{ kind: 'graph', name: value }] },
+			{ ...popup, patch: [{ kind: 'set', target: 'title', props: { text: value } }] },
+		] as AuthorRequest[])
+			refuse(t, project, request, 'invalid_property');
+	}
+});
+
+test('XML legal Unicode, surrogate pairs and escaped whitespace survive creation, patch, states and replay', async (t) => {
+	const label = '奖励🎉';
+	const text = '\t领取🙂 & <OK>\n';
+	const request: AuthorRequest = {
+		component: 'Main/窗口🎁/Panel',
+		create,
+		children: [{ kind: 'text', name: label }],
+		patch: [{ kind: 'set', target: `@${label}`, props: { text } }],
+		states: { '状态🚀': { '页🌱': { [`@${label}.visible`]: true } } },
+		transitions: { '淡入😀': fade },
+	};
+	const { saved } = await reopen(t, apply(t, fixture(), request));
+	t.like(panel(saved).displayList[0], { name: label, text });
+	replay(t, saved, request);
+});
+
+test('ambiguous ComboBox dropdown blocks only candidate definitions and their consumers', (t) => {
+	const project = fixture(true);
+	const combo = definition(project, 'Cell');
+	combo.properties.extensionType = 'ComboBox';
+	combo.properties.dropdown = 'ui://Main/Panel';
+	for (const name of ['Panel', 'ClaimButton']) {
+		collection(project, name, 'list', '', []);
+		definition(project, name).displayList.at(-1)!.name = 'list';
+	}
+	const main = project.packages[0]!;
+	const copy = structuredClone(main.resources.find((r) => r.name === 'Panel')!);
+	main.resources.push({ ...copy, id: 'otherpanel', path: '/other/' });
+	const patch: Patch[] = [{ kind: 'replace', target: 'list', child: { name: 'other', kind: 'graph' } }];
+	for (const name of [component, 'Main/other/Panel']) refuse(t, project, { component: name, patch }, 'ambiguous');
+	refuse(t, project, row, 'ambiguous');
+	const result = apply(t, project, { component: 'Main/ClaimButton', patch });
+	t.is(definition(result, 'ClaimButton').displayList.at(-1)!.name, 'other');
+});

@@ -1,5 +1,5 @@
 import { RelationType } from '@openfairygui/core';
-import type { UamDisplayNode, UamSize } from '@openfairygui/core/uam';
+import type { UamDisplayNode, UamPoint, UamSize } from '@openfairygui/core/uam';
 import { blocker } from './resolve.js';
 import type { Child, EditPlan } from './types.js';
 
@@ -17,6 +17,7 @@ export function placeChildren(
 	child: Child,
 	nodes: UamDisplayNode[],
 	existing: boolean,
+	inheritedAnchor?: UamPoint,
 ) {
 	const { layout } = child;
 	if (!layout) return;
@@ -29,7 +30,7 @@ export function placeChildren(
 			blocker(
 				'unsupported_layout',
 				child.name,
-				'Use fixed resource dimensions and an exactly representable integer pixel layout.',
+				'Use fixed resource dimensions and integer pixel positions after applying any inherited anchor pivot.',
 			),
 		);
 	if (!pixel(layout.gap) || !pixel(parent[dimension]) || parent[dimension] <= 0) return unsupported();
@@ -60,8 +61,12 @@ export function placeChildren(
 	const origin = layout.anchor === 'center' ? remaining / 2 : layout.anchor === 'end' ? remaining : 0;
 	for (const [index, node] of nodes.entries()) {
 		const offset = origin + index * (length + layout.gap);
-		if (!pixel(offset)) return unsupported();
-		node.position[horizontal ? 'x' : 'y'] = offset;
+		// With no instance pivot override, Unity retains the component's pivot. XY is then
+		// the anchor position, not the requested top-left edge, including on the cross axis.
+		const x = (horizontal ? offset : 0) + node.size.width * (inheritedAnchor?.x ?? 0);
+		const y = (horizontal ? 0 : offset) + node.size.height * (inheritedAnchor?.y ?? 0);
+		if (!pixel(x) || !pixel(y)) return unsupported();
+		node.position = { x, y };
 		if (responsive) node.relations.push({ targetNodeId: '', type, usePercent: false });
 	}
 }

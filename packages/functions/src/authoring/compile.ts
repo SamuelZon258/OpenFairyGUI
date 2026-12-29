@@ -18,6 +18,7 @@ import {
 	record,
 	projectDecimal,
 	stableBehaviorName,
+	xmlString,
 	name,
 	tuple,
 	array,
@@ -56,7 +57,7 @@ function validProperty(key: string, value: unknown): boolean {
 		case 'grayed':
 			return typeof value === 'boolean';
 		case 'text':
-			return typeof value === 'string' && !/\r|^[^\S\t\n]|[^\S\t\n]$/u.test(value);
+			return xmlString(value) && !/\r|^[^\S\t\n]|[^\S\t\n]$/u.test(value);
 		case 'color':
 			return typeof value === 'string' && /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(value);
 		case 'alpha':
@@ -143,32 +144,39 @@ function componentDependencies(project: UamProject, scope: UamComponentSelector)
 	const parents = new Map<string, string[]>();
 	const ambiguous = new Map<string, Blocker>();
 	const key = (pkg: string, id: string) => JSON.stringify([pkg, id]);
+	function link(parent: string, child: string) {
+		const list = parents.get(child) ?? [];
+		list.push(parent);
+		parents.set(child, list);
+	}
+	function linkUrl(parent: string, url: string) {
+		if (!url.startsWith('ui://')) return;
+		const result = resolveResource(project, url);
+		if ('code' in result) {
+			if (result.code === 'ambiguous') ambiguous.set(parent, result);
+		} else if (result.resource.kind === 'component') link(parent, key(result.pkg.id, result.resource.id));
+	}
 	for (const pkg of project.packages) {
 		for (const resource of pkg.resources) {
 			if (resource.kind !== 'component') continue;
 			const parent = key(pkg.id, resource.id);
-			for (const node of resource.component.displayList) {
-				let child: string;
-				if (node.kind === 'component') child = key(node.resource.packageId || pkg.id, node.resource.resourceId);
-				else if ('src' in node && 'packageId' in node) child = key(node.packageId || pkg.id, node.src);
-				else if ((node.kind === 'loader' || node.kind === 'loader3D') && node.url.startsWith('ui://')) {
-					const result = resolveResource(project, node.url);
-					if ('code' in result) {
-						if (result.code === 'ambiguous') ambiguous.set(parent, result);
-						continue;
-					}
-					if (result.resource.kind !== 'component') continue;
-					child = key(result.pkg.id, result.resource.id);
-				} else continue;
-				const list = parents.get(child) ?? [];
-				list.push(parent);
-				parents.set(child, list);
+			const { properties, displayList } = resource.component;
+			if (properties.extensionType === 'ComboBox') linkUrl(parent, properties.dropdown);
+			for (const node of displayList) {
+				if (node.kind === 'component')
+					link(parent, key(node.resource.packageId || pkg.id, node.resource.resourceId));
+				else if ('src' in node && 'packageId' in node) link(parent, key(node.packageId || pkg.id, node.src));
+				else if (node.kind === 'loader' || node.kind === 'loader3D') linkUrl(parent, node.url);
+				else if ((node.kind === 'list' || node.kind === 'tree') && !node.autoClearItems) {
+					// Only encoded items instantiate a child; Unity falls back to the default for a null or empty URL.
+					for (const item of node.listItems) linkUrl(parent, item.url || node.defaultItem);
+				}
 			}
 		}
 	}
 	const ancestors = new Set([key(scope.packageId, scope.componentResourceId)]);
 	for (const id of ancestors) for (const parent of parents.get(id) ?? []) ancestors.add(parent);
-	// An unrelated Loader must not block the batch. Propagate uncertainty only to its consumers.
+	// An unrelated ambiguous URL must not block the batch. Propagate uncertainty only to its consumers.
 	for (const [id, issue] of ambiguous) {
 		for (const parent of parents.get(id) ?? []) if (!ambiguous.has(parent)) ambiguous.set(parent, issue);
 	}

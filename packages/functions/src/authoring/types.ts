@@ -100,8 +100,13 @@ export function array(value: unknown): value is unknown[] {
 	);
 }
 
+/** XML 1.0 Char, matched by code point so valid pairs pass and lone surrogates do not. */
+export function xmlString(value: unknown): value is string {
+	return typeof value === 'string' && !/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(value);
+}
+
 export function name(value: unknown): value is string {
-	return typeof value === 'string' && value.trim().length > 0;
+	return xmlString(value) && value.trim().length > 0;
 }
 
 /** Controller and transition names are individual XML attributes. Never resolve a normalized alias. */

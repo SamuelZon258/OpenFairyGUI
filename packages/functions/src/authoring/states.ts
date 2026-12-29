@@ -10,7 +10,7 @@ import type {
 	UamTextGearBinding,
 } from '@openfairygui/core/uam';
 import { behaviorContext, blocker, finishBehaviors, type BehaviorContext } from './resolve.js';
-import { name, projectDecimal, record, stableBehaviorName, type EditPlan, type States } from './types.js';
+import { name, projectDecimal, record, stableBehaviorName, xmlString, type EditPlan, type States } from './types.js';
 
 interface NodeStates {
 	text: Map<string, string>;
@@ -61,7 +61,7 @@ function collectPage(
 		if (field === 'text' || field === 'title') {
 			const compatible =
 				field === 'title' ? hasTitle(node) : ['text', 'richText', 'textInput'].includes(node.kind);
-			if (typeof value !== 'string' || !compatible) invalid();
+			if (!xmlString(value) || !compatible) invalid();
 			else if (value.includes('|'))
 				context.plan.blockers.push(
 					blocker('invalid_property', key, 'Remove |, the native text gear delimiter.'),

@@ -105,6 +105,47 @@ function matches(node: UamDisplayNode, child: Child, asset: ResourceMatch | unde
 	);
 }
 
+// Unity's native extensions bind these children by name, without an explicit UAM reference.
+const extensionMembers = new Map<string, string[]>([
+	['Button', ['title', 'icon']],
+	['Label', ['title', 'icon']],
+	['ComboBox', ['title', 'icon']],
+	['ProgressBar', ['title', 'bar', 'bar_v', 'ani']],
+	['Slider', ['title', 'bar', 'bar_v', 'grip']],
+	['ScrollBar', ['grip', 'bar', 'arrow1', 'arrow2']],
+]);
+
+function nativeReference(project: UamProject, panel: UamComponentResource, node: UamDisplayNode) {
+	const extension = panel.component.properties.extensionType;
+	if (extensionMembers.get(extension)?.includes(node.name))
+		return blocker('node_referenced', `#${node.id}`, `Keep the native ${extension} member "${node.name}".`);
+	if (node.name !== 'list') return;
+	for (const pkg of project.packages) {
+		for (const resource of pkg.resources) {
+			if (resource.kind !== 'component') continue;
+			const { extensionType, dropdown } = resource.component.properties;
+			if (extensionType !== 'ComboBox' || !dropdown.startsWith('ui://')) continue;
+			const source = resolveResource(project, dropdown);
+			if ('code' in source) {
+				if (source.code !== 'ambiguous') continue;
+				// An ambiguous URL matters only if this definition is one of its candidates.
+				const owner = project.packages.find((p) => p.resources.includes(panel));
+				if (
+					owner &&
+					!('code' in resolveResource({ ...project, packages: [{ ...owner, resources: [panel] }] }, dropdown))
+				)
+					return source;
+			} else if (source.resource === panel) {
+				return blocker(
+					'node_referenced',
+					`#${node.id}`,
+					`Keep the native list used by ComboBox ${pkg.name}/${resource.name}.`,
+				);
+			}
+		}
+	}
+}
+
 function referenced(project: UamProject, panel: UamComponentResource, node: UamDisplayNode) {
 	const { id, name } = node;
 	const { properties, displayList, relations, transitions, controllers } = panel.component;
@@ -264,6 +305,11 @@ export function editChildren({
 			conflict(node.name);
 			return;
 		}
+		const native = nativeReference(project, panel, node);
+		if (native) {
+			blockers.push(native);
+			return;
+		}
 		if (referenced(project, panel, node) || ('group' in node && node.group)) {
 			blockers.push(
 				blocker(
@@ -319,6 +365,7 @@ export function editChildren({
 			return;
 		}
 		if (old) {
+			if (names.get(old.name) === old) return conflict(old.name);
 			const slot = detach(old);
 			if (slot === undefined) return;
 			index = slot;
@@ -341,7 +388,15 @@ export function editChildren({
 			if (child.layout) layouts.add(id);
 			return node;
 		});
-		placeChildren(plan, panel.component.size, child, nodes, false);
+		const source = asset?.resource.kind === 'component' ? asset.resource.component.properties : undefined;
+		placeChildren(
+			plan,
+			panel.component.size,
+			child,
+			nodes,
+			false,
+			source?.pivotAsAnchor ? source.pivot : undefined,
+		);
 		for (const node of nodes) attach(node, index++);
 	}
 	for (const child of declarations) if (ordered.has(child)) add(child);

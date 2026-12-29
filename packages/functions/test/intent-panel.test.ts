@@ -656,3 +656,34 @@ test('distinct page names, interior padding, escaped edges and empty text surviv
 	);
 	t.deepEqual(compileIntent(edited, edit), { operations: [], affected: [], blockers: [], warnings: [] });
 });
+
+test('standalone and combined T2 helpers refuse XML 1.0 forbidden names, page names and text', (t) => {
+	const project = fixture();
+	const model = panel(project);
+	for (const invalid of ['\u0000', '\u001b', '\ufffe', '\uffff', '\ud800', '\udfff']) {
+		const value = `x${invalid}y`;
+		for (const states of [
+			{ [value]: { Ready: { 'title.text': 'title' } } },
+			{ s: { [value]: { 'title.text': 'title' } } },
+			{ s: { Ready: { 'title.text': value } } },
+			{ s: { Ready: { 'claimButton.title': value } } },
+		] as States[]) {
+			blocked(t, compileStates(model, states, scope));
+			blocked(t, compileIntent(project, { ...request, states }));
+		}
+		const transitions = { [value]: intro };
+		blocked(t, compileTransitions(model, transitions, scope));
+		blocked(t, compileIntent(project, { ...request, transitions }));
+	}
+});
+
+test('Unicode controller, page and text Gear values with escaped whitespace survive reopen and replay', async (t) => {
+	const project = fixture();
+	const input = {
+		component,
+		states: { '状态🏆': { '就绪💡': { 'claimButton.title': '\t领奖🎁\n', 'title.text': '合法🌏' } } },
+		transitions: { '淡入✨': intro },
+	};
+	const saved = await reopen(t, apply(t, project, compileIntent(project, input)));
+	t.deepEqual(compileIntent(saved, input), { operations: [], affected: [], warnings: [], blockers: [] });
+});
