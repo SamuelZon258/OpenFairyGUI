@@ -67,7 +67,7 @@ MCP 提供 Backend 会话编辑能力；发布已保存工程与可信本地产�
 | 架构与协议 | [架构总览](./docs/architecture-overview.md) · [完整文档索引](./docs/README.md) · [API Reference](https://fairygui.dev/api/) |
 | 参与开发 | [开发与验证](./docs/guide/development.md) · [开发任务指引](./docs/guide/task-recipes.md) |
 
-**设计提案（未发布）**：[面向 AI 的无头创作与发布](./docs/superpowers/specs/2026-12-29-headless-authoring-design.md)
+**设计提案（未发布）**：[面向 AI 的无头创作与发布](./docs/superpowers/specs/2026-12-29-headless-authoring-design.md) · [P0–P6 实施计划](./docs/superpowers/plans/2026-12-29-p0-editor-coverage.md)
 
 ## 当前状态与边界
 

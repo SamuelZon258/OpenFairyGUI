@@ -28,7 +28,7 @@ This directory contains the English documentation used by the static website. It
 | [Packages and Tools](./guide/packages.md) | Choose the right package and runtime entrypoint. |
 | [Website Home](./index.md) | Entry points for guides, translated references, and the API. |
 
-**Design proposal (not shipped):** [Headless authoring and publishing for AI agents](./superpowers/specs/2026-12-29-headless-authoring-design.md)
+**Design proposal (not shipped):** [Headless authoring and publishing for AI agents](./superpowers/specs/2026-12-29-headless-authoring-design.md) · [P0–P6 implementation plans](./superpowers/plans/2026-12-29-p0-editor-coverage.md)
 
 ## Conventions
 

@@ -67,7 +67,7 @@ MCP provides Backend session editing. Publishing saved projects and limited reco
 | Architecture and protocols | [Architecture Overview](./docs/en/architecture-overview.md) · [Complete Documentation Index](./docs/en/README.md) · [API Reference](https://fairygui.dev/api/) |
 | Contributing | [Development and Verification](./docs/en/guide/development.md) · [Development Task Recipes](./docs/en/guide/task-recipes.md) |
 
-**Design proposal (not shipped):** [Headless authoring and publishing for AI agents](./docs/en/superpowers/specs/2026-12-29-headless-authoring-design.md)
+**Design proposal (not shipped):** [Headless authoring and publishing for AI agents](./docs/en/superpowers/specs/2026-12-29-headless-authoring-design.md) · [P0–P6 implementation plans](./docs/en/superpowers/plans/2026-12-29-p0-editor-coverage.md)
 
 ## Status and boundaries
 
