@@ -28913,10 +28913,10 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"type": "string"
 				},
 				"images": {
-					"$ref": "#/$defs/Array_1099aecd7f"
+					"$ref": "#/$defs/Array_b0a6ecb5b7"
 				},
 				"issues": {
-					"$ref": "#/$defs/Array_fc7052400e"
+					"$ref": "#/$defs/Array_c34a1b8d55"
 				}
 			},
 			"required": [
@@ -28928,13 +28928,13 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Array_1099aecd7f": {
+		"Array_b0a6ecb5b7": {
 			"type": "array",
 			"items": {
-				"$ref": "#/$defs/__type_646a7c435f"
+				"$ref": "#/$defs/__type_e589a7bc0b"
 			}
 		},
-		"__type_646a7c435f": {
+		"__type_e589a7bc0b": {
 			"type": "object",
 			"properties": {
 				"id": {
@@ -28951,6 +28951,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"pngDigest": {
 					"type": "string"
+				},
+				"nodes": {
+					"$ref": "#/$defs/Array_24bbeb7730"
 				}
 			},
 			"required": [
@@ -28958,7 +28961,8 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"page",
 				"viewport",
 				"frame",
-				"pngDigest"
+				"pngDigest",
+				"nodes"
 			],
 			"additionalProperties": false
 		},
@@ -28970,13 +28974,51 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"type": "number"
 			}
 		},
-		"Array_fc7052400e": {
+		"Array_24bbeb7730": {
 			"type": "array",
 			"items": {
-				"$ref": "#/$defs/__type_6ab4825770"
+				"$ref": "#/$defs/__type_1df2ee21ac"
 			}
 		},
-		"__type_6ab4825770": {
+		"__type_1df2ee21ac": {
+			"type": "object",
+			"properties": {
+				"selector": {
+					"type": "string"
+				},
+				"bounds": {
+					"$ref": "#/$defs/Shape_208406a252"
+				},
+				"visible": {
+					"type": "boolean"
+				},
+				"alpha": {
+					"type": "number"
+				},
+				"touchable": {
+					"type": "boolean"
+				},
+				"grayed": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"selector",
+				"bounds",
+				"visible",
+				"alpha",
+				"touchable",
+				"grayed"
+			],
+			"additionalProperties": false
+		},
+		"Array_c34a1b8d55": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__type_88740ecda7"
+			}
+		},
+		"__type_88740ecda7": {
 			"type": "object",
 			"properties": {
 				"image": {
@@ -28994,6 +29036,27 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"warning"
 					]
 				},
+				"reason": {
+					"type": "string"
+				},
+				"observed": {
+					"$ref": "#/$defs/Shape_c788b29017"
+				},
+				"expected": {
+					"$ref": "#/$defs/Shape_c788b29017"
+				},
+				"part": {
+					"enum": [
+						"label",
+						"node"
+					]
+				},
+				"overlap": {
+					"type": "string"
+				},
+				"receivers": {
+					"$ref": "#/$defs/Array_5444db1618"
+				},
 				"measured": {
 					"$ref": "#/$defs/Shape_76e2e81993"
 				},
@@ -29005,9 +29068,28 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"image",
 				"node",
 				"code",
-				"severity"
+				"severity",
+				"reason"
 			],
 			"additionalProperties": false
+		},
+		"Shape_c788b29017": {
+			"anyOf": [
+				{
+					"type": "string"
+				},
+				{
+					"type": "number"
+				},
+				{
+					"type": "boolean",
+					"const": false
+				},
+				{
+					"type": "boolean",
+					"const": true
+				}
+			]
 		},
 		"Array_12ec61a298": {
 			"type": "array",
@@ -35173,5 +35255,5 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		}
 	],
-	"digest": "074a76168d3df5fb4715fe195e3ce0c3fa19f2fcc8bfb01ced5e64a78b4b56b5"
+	"digest": "6f320adc7d1637fc67c9f7ffa8d18e2614ec37b8fef19a8dae63d4cdb4f1662b"
 };

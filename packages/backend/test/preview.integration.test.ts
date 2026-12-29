@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import test from 'ava';
+import { ControllerActionType, GearType, TransitionActionType } from '@openfairygui/core';
 import { authorFixture, edit, liveTree } from './authoring-host.js';
-import { previewControl, spec } from './preview-control.js';
+import { previewControl, rewardControl, spec } from './preview-control.js';
 import assert from 'node:assert/strict';
-import { readFile, appendFile, writeFile } from 'node:fs/promises';
+import { cp, rm, readFile, appendFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { runPublisher, inspectOutput, verifyOutput } from '@openfairygui/functions/node';
 import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
@@ -47,6 +49,7 @@ for (const fault of [
 	'replayed log',
 	'untrusted input',
 	'wrong state',
+	'missing expected node',
 	'missing metrics',
 	'empty quad',
 	'invalid clip',
@@ -100,6 +103,9 @@ for (const fault of [
 				case 'untrusted input':
 					frame.click.trusted = false;
 					break;
+				case 'missing expected node':
+					frame.nodes[1].name = 'overlay';
+					break;
 				case 'wrong state':
 					frame.nodes[1].text = 'Wrong';
 					break;
@@ -138,6 +144,32 @@ for (const fault of [
 		assert('digest' in draft);
 		const result = await verifyPreview(draft, spec, control.host);
 		t.false(result.ok);
+		if (fault === 'missing expected node')
+			t.like(result.preview?.issues[0], {
+				node: 0,
+				code: 'state_mismatch',
+				reason: 'missing_node',
+				expected: 'title',
+				observed: false,
+			});
+		if (fault === 'untrusted input')
+			t.like(result.preview?.issues[0], {
+				node: 1,
+				code: 'hit_unverified',
+				reason: 'trusted_input',
+				observed: false,
+				expected: true,
+			});
+		if (fault === 'wrong state' || fault === 'blank') {
+			t.like(
+				result.preview?.issues[0],
+				fault === 'blank'
+					? { code: 'pixel_mismatch', reason: 'visible_pixels', expected: true, observed: false }
+					: { code: 'state_mismatch', reason: 'text', node: 1 },
+			);
+			t.deepEqual(result.evidence, []);
+			t.false(JSON.stringify(result).includes('Wrong'));
+		}
 		t.is(commits, 0);
 		host.preview = control.bind();
 		const blocked = await runAuthoring(root, edit, host);
@@ -170,7 +202,7 @@ test('readiness gaps aggregate before apply, including a missing approved unity 
 	const { host, root, calls } = await authorFixture(t, 'native', 'unity');
 	const control = await previewControl('unity');
 	control.host.authorized = () => false;
-	control.host.check = async () => ({ runtime: false, fonts: false, glyphs: false, materials: false });
+	control.host.readiness = async () => ({ runtime: false, fonts: false, glyphs: false, materials: false });
 	host.preview = control.bind();
 	for (const mode of ['preview', 'save'] as const) {
 		const result = await runAuthoring(root, { ...edit, mode }, host);
@@ -411,7 +443,17 @@ test('a blocked click returns private-free structured diagnostics and the matchi
 	host.preview = control.bind();
 	const result = await runAuthoring(root, edit, host);
 	t.is(result.status, 'blocked');
-	t.deepEqual(result.preview?.issues, [{ image: 0, node: 1, code: 'hit_blocked', severity: 'error' }]);
+	t.like(result.preview?.issues[0], {
+		image: 0,
+		node: 1,
+		code: 'hit_blocked',
+		severity: 'error',
+		reason: 'click',
+		expected: 1,
+		observed: 0,
+	});
+	t.regex(result.preview!.issues[0].receivers![0], /^sha256:[a-f0-9]{64}$/);
+	t.like(result.preview?.images[0].nodes[1], { selector: 'title', bounds: [0, 0, 32, 16], visible: true });
 	t.is(result.preview?.images[0].frame, 0);
 	t.false(JSON.stringify(result).includes('private/'));
 });
@@ -482,4 +524,409 @@ test('a stale target or mismatched profile cannot reach a Unity-only capture', a
 	}
 	t.is(control.captures.length, 0);
 	t.deepEqual(await liveTree(root), before);
+});
+
+for (const fault of [
+	'sparse viewport',
+	'sparse features',
+	'sparse rgb',
+	'sparse frame',
+	'sparse input',
+	'zero samples',
+	'too many samples',
+	'too many nodes',
+	'too many issues',
+] as const)
+	test(`required preview refuses ${fault} without publishing`, async (t) => {
+		const { root, host, commit, calls } = await authorFixture(t, 'native', 'web');
+		const before = await liveTree(root);
+		let commits = 0;
+		const acquire = commit.acquireExclusive;
+		commit.acquireExclusive = async (...args) => {
+			commits++;
+			return acquire(...args);
+		};
+		const control = await previewControl();
+		const request = structuredClone(spec);
+		const capture = control.host.capture,
+			expect = control.host.expect;
+		if (fault === 'sparse viewport') request.viewports = new Array(1);
+		if (fault === 'too many samples') request.pages = Array(65).fill({});
+		if (fault === 'sparse rgb')
+			control.host.expect = (page, frame) => {
+				const value = expect(page, frame);
+				value.features[0].rgb = new Array(3) as [number, number, number];
+				return value;
+			};
+		if (fault === 'sparse features')
+			control.host.expect = (page, frame) => ({ ...expect(page, frame), features: new Array(1) });
+		control.host.capture = async (input) => {
+			if (fault === 'sparse viewport' || fault === 'zero samples') return [];
+			if (fault === 'sparse frame') return new Array(1);
+			const frames = await capture(input);
+			const item = frames[0];
+			if (fault === 'sparse input') {
+				item.click.receivers = new Array(1);
+				control.records[0].frame = structuredClone(item);
+			}
+			if (fault === 'too many nodes' || fault === 'too many issues') {
+				for (let i = 0; i < (fault === 'too many nodes' ? 127 : 100); i++)
+					item.nodes.push({
+						...item.nodes[1],
+						name: `n${i}`,
+						order: i + 1,
+						masked: true,
+						measurement: { ...item.nodes[1].measurement!, width: 1, overflow: 'visible' },
+					});
+				control.records[0].frame = structuredClone(item);
+			}
+			return frames;
+		};
+		host.preview = bindPreview(request, control.host);
+		const result = await runAuthoring(root, edit, host);
+		t.is(result.status, 'blocked');
+		if (fault.startsWith('too many')) t.is(result.blockers[0]?.code, 'preview_limit');
+		if (['sparse viewport', 'sparse rgb', 'sparse features'].includes(fault)) t.is(control.captures.length, 0);
+		t.is(commits, 0);
+		t.is(calls.length, 0);
+		t.deepEqual(await liveTree(root), before);
+	});
+
+for (const fault of ['replaced check', 'revoked', 'replaced readiness', 'revoked after expect'] as const)
+	test(`adapter disclosure stops on ${fault}`, async (t) => {
+		const { root, host, calls } = await authorFixture(t, 'native', 'web');
+		const control = await previewControl();
+		let disclosed = 0,
+			granted = fault !== 'revoked';
+		control.host.authorized = () => granted;
+		const inspect = async () => {
+			disclosed++;
+			return control.ready;
+		};
+		if (fault === 'revoked') control.host.check = inspect;
+		const expect = control.host.expect;
+		if (fault === 'revoked after expect')
+			control.host.expect = (page, frame) => {
+				granted = false;
+				return expect(page, frame);
+			};
+		host.preview = control.bind();
+		if (fault === 'replaced check') control.host.check = inspect;
+		if (fault === 'replaced readiness') control.host.readiness = inspect;
+		const result = await runAuthoring(root, edit, host);
+		t.is(disclosed, 0);
+		t.is(result.status, 'blocked');
+		t.is(control.captures.length, 0);
+		t.is(calls.length, 0);
+	});
+
+for (const branch of ['missing', 'night'])
+	test(`preview refuses unsupported branch ${branch} before conversion`, async (t) => {
+		const { root, host } = await authorFixture(t, 'native', 'web', (doc, profile) => {
+			profile.branch = branch;
+			doc.getRoot().setBranches(['night']);
+			const pkg = doc.getRoot().getPackage('Bag')!.setBranchNames(['night']);
+			pkg.addResource(
+				doc
+					.createComponent('Badge')
+					.setId('day')
+					.setExported(true)
+					.setPath('/')
+					.setSize(20, 20)
+					.setBranchItemIds(['dark']),
+			);
+			pkg.addResource(
+				doc
+					.createComponent('Badge')
+					.setId('dark')
+					.setExported(true)
+					.setPath('/')
+					.setSize(90, 90)
+					.setBranch('night'),
+			);
+		});
+		if (branch === 'missing') await rm(path.join(root, 'openfairygui.json'));
+		const control = await previewControl();
+		control.host.branch = branch;
+		host.preview = control.bind();
+		const result = await runAuthoring(root, { ...edit, mode: 'preview' }, host);
+		t.is(result.blockers[0]?.code, 'preview_branch', JSON.stringify(result));
+		t.falsy(result.draftId);
+		t.is(control.captures.length, 0);
+	});
+
+for (const nested of [false, true])
+	test(`Unity refuses a competing ${nested ? 'nested' : 'panel'} autoplay timeline before dispatch`, async (t) => {
+		const { root, host, calls } = await authorFixture(t, 'native', 'unity', (doc) => {
+			const pkg = doc.getRoot().getPackage('Bag')!,
+				panel = pkg.listComponents()[0];
+			const owner = nested ? doc.createComponent('Nested').setPath('/').setId('nested').setSize(32, 16) : panel;
+			if (nested) {
+				pkg.addResource(owner);
+				owner.addChild(doc.createGTextField('text').setId('txt').setSize(32, 16));
+				panel.addChild(doc.createGComponent('nested').setId('child').setSrc('nested'));
+			}
+			owner.addTransition(
+				doc
+					.createTransition('move')
+					.setAutoPlay(true)
+					.addItem(
+						doc
+							.createTransitionItem()
+							.setActionType(TransitionActionType.XY)
+							.setTargetId('txt')
+							.setTween(true)
+							.setDuration(12)
+							.setStartValue(['0', '0'])
+							.setEndValue(['10', '0']),
+					),
+			);
+		});
+		const control = await previewControl('unity');
+		host.preview = control.bind();
+		const result = await runAuthoring(root, edit, host);
+		t.is(result.blockers[0]?.code, 'preview_timeline', JSON.stringify(result));
+		t.falsy(result.draftId);
+		t.is(calls.length, 0);
+		t.is(control.captures.length, 0);
+	});
+
+for (const fault of [
+	'missing',
+	'forged',
+	'stale',
+	'wrong candidate',
+	'wrong toolchain',
+	'revoked inspection',
+	'changed during check',
+	'stale before capture',
+	'stale under lease',
+	'none',
+] as const)
+	test(`Unity Main edit with separately verified Shared artifacts: ${fault}`, async (t) => {
+		const { base, root, commit, host, calls } = await authorFixture(t, 'native', 'unity', (_, profile) => {
+			profile.outputs = [
+				{ role: 'resource', owner: 'package', template: '{publishName}_fui.bytes', required: true },
+				{
+					role: 'atlas',
+					owner: 'package',
+					template: '{publishName}_atlas0.png',
+					packages: ['Shared'],
+					required: true,
+				},
+			];
+		});
+		const project = await createRewardPanelProject(base);
+		await rm(path.join(root, 'assets'), { recursive: true });
+		await cp(path.join(path.dirname(project), 'assets'), path.join(root, 'assets'), { recursive: true });
+		commit.publish.packages = ['Main'];
+		const before = await liveTree(root);
+		const control = await rewardControl();
+		const changed = ['pkgshare/red'];
+		const request: AuthorRequest = { ...rewardPanelRequest, mode: 'publish' };
+		const draft = await stageAuthoring(root, rewardPanelRequest, host);
+		assert('digest' in draft, JSON.stringify(draft));
+		const shared = new Map<string, string>();
+		if (fault !== 'missing') {
+			const { plan, blockers } = await preflightPublish(commit.publish.projectPath, changed, {
+				...commit.publish,
+				packages: ['Shared'],
+			});
+			assert(plan, JSON.stringify(blockers));
+			t.deepEqual(plan.publishPackages, ['Shared']);
+			commit.publish.packages = ['Shared'];
+			const job = await host.workflow!.job!({ ...draft, changed, plan });
+			commit.publish.packages = ['Main'];
+			if (fault === 'wrong toolchain') commit.toolchainId = 'test-v2';
+			let active = true;
+			if (fault === 'revoked inspection') {
+				const acquire = job.host.acquire;
+				job.host.acquire = async () => {
+					const lease = await acquire();
+					lease.inspection!.acquire = async () => ({ current: () => active, async release() {} });
+					return lease;
+				};
+			}
+			const run = await runPublisher(plan, job.sandbox, job.host);
+			const facts = await inspectOutput(plan, run);
+			const verified = verifyOutput(plan, run, facts);
+			assert(verified.ok, JSON.stringify(verified));
+			for (const file of verified.files) shared.set(file.path, file.digest);
+			control.host.dependencies = { plan, verified: fault === 'forged' ? structuredClone(verified) : verified };
+			if (fault === 'wrong candidate')
+				request.patch = [{ kind: 'set', target: 'title', props: { text: 'Different' } }];
+			const corrupt = () => appendFile(path.join(job.sandbox.resourceRoot, 'Shared_atlas0.png'), ' ');
+			if (fault === 'revoked inspection') active = false;
+			if (fault === 'changed during check')
+				control.host.check = async () => {
+					await corrupt();
+					return control.ready;
+				};
+			if (fault === 'stale') await corrupt();
+			if (fault === 'stale before capture') {
+				const run = host.workflow!.job!;
+				host.workflow!.job = async (input) => {
+					await corrupt();
+					return run(input);
+				};
+			}
+			if (fault === 'stale under lease') {
+				const acquire = commit.acquireExclusive;
+				commit.acquireExclusive = async (...args) => {
+					await corrupt();
+					return acquire(...args);
+				};
+			}
+		}
+		const published: string[] = [];
+		const prepare = host.workflow!.job!;
+		host.workflow!.job = async (input) => {
+			published.push(input.digest);
+			t.deepEqual(input.plan.publishPackages, ['Main']);
+			t.deepEqual(input.plan.loadPackages, ['Main', 'Shared']);
+			return prepare(input);
+		};
+		host.preview = control.bind();
+		const result = await runAuthoring(root, request, host);
+		const main = calls.filter((x) => x !== changed);
+		if (fault === 'none') {
+			t.is(result.status, 'committed', JSON.stringify(result));
+			t.is(control.captures.length, 1);
+			t.is(result.preview?.images.length, 9);
+			const input = control.captures[0];
+			const hash = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+			const hashes = input.assets.map(({ name, bytes }) => [name, hash(bytes)]);
+			t.deepEqual(hashes, [
+				...shared,
+				['Main_fui.bytes', hash(await readFile(path.join(root, 'ui/Main_fui.bytes')))],
+			]);
+			t.is(input.manifestDigest, hash(Buffer.from(JSON.stringify(hashes))));
+			t.is(input.digest, draft.digest);
+			t.deepEqual(
+				result.changes?.map((c) => c.path),
+				['assets/Main/RewardPanel.xml', 'Main_fui.bytes'],
+			);
+			t.deepEqual(main, [['type:pkgdemo1/reward01'], ['type:pkgdemo1/reward01']]);
+			t.is(published[0], draft.digest);
+			t.not(published[1], draft.digest);
+			t.is(calls.length, 3);
+		} else {
+			t.is(result.status, 'blocked', JSON.stringify(result));
+			t.deepEqual(await liveTree(root), before);
+			t.is(control.captures.length, fault === 'stale under lease' ? 1 : 0);
+			if (!fault.startsWith('stale ')) {
+				t.is(main.length, 0, JSON.stringify(result));
+				t.is(result.blockers[0]?.code, 'preview_dependencies_required', JSON.stringify(result));
+				t.falsy(result.draftId);
+			}
+		}
+	});
+
+test('public layout diagnostics identify nested clipping, overlap and hashed unsafe names', async (t) => {
+	const { host, root } = await authorFixture(t, 'native', 'web');
+	const control = await previewControl();
+	const capture = control.host.capture;
+	control.host.capture = async (input) => {
+		const frames = await capture(input);
+		const item = frames[0],
+			node = item.nodes[1];
+		node.measurement!.label = {
+			quad: [
+				[24, 0],
+				[40, 0],
+				[40, 16],
+				[24, 16],
+			],
+			clips: [],
+			masked: false,
+		};
+		item.nodes.push(
+			{ ...node, name: 'overlay', order: 2, measurement: undefined, text: undefined },
+			{ ...node, name: 'D:/private/path', order: 3, measurement: undefined, text: undefined },
+		);
+		control.records[0].frame = structuredClone(item);
+		return frames;
+	};
+	host.preview = control.bind();
+	const result = await runAuthoring(root, { ...edit, mode: 'preview' }, host);
+	t.is(result.status, 'previewed');
+	t.like(result.preview?.issues[0], {
+		node: 1,
+		code: 'clipped',
+		reason: 'visible_area',
+		part: 'label',
+		observed: 128,
+		expected: 256,
+	});
+	t.like(result.preview?.issues[1], { reason: 'overlap', overlap: 'overlay' });
+	t.regex(result.preview!.issues[2].overlap!, /^sha256:[a-f0-9]{64}$/);
+	t.false(JSON.stringify(result).includes('private/'));
+});
+
+for (const clock of ['controller action', 'Gear tween'])
+	test(`Unity rejects nested ${clock} before dispatch`, async (t) => {
+		const { root, host, calls } = await authorFixture(t, 'native', 'unity', (doc) => {
+			const pkg = doc.getRoot().getPackage('Bag')!;
+			const nested = doc.createComponent('Nested').setPath('/').setId('nested').setSize(32, 16);
+			pkg.listComponents()[0].addChild(doc.createGComponent('nested').setId('child').setSrc('nested'));
+			pkg.addResource(nested);
+			const text = doc.createGTextField('text').setId('text').setSize(32, 16);
+			nested.addChild(text);
+			const controller = doc
+				.createController('tabs')
+				.addPage(doc.createControllerPage('First').setId('one'))
+				.addPage(doc.createControllerPage('Second').setId('two'));
+			nested.addController(controller);
+			if (clock === 'Gear tween')
+				text.addGear(
+					doc
+						.createGear()
+						.setGearType(GearType.XY)
+						.setController(controller)
+						.setPages('one,two')
+						.setValues('0,0|4,0')
+						.setTween(true),
+				);
+			else {
+				nested.addController(
+					doc.createController('other').addPage(doc.createControllerPage('Other').setId('other')),
+				);
+				controller.addAction(
+					doc
+						.createControllerAction('swap')
+						.setActionType(ControllerActionType.ChangePage)
+						.setControllerName('other')
+						.setTargetPage('other')
+						.setFromPage(['one'])
+						.setToPage(['two']),
+				);
+			}
+		});
+		const control = await previewControl('unity');
+		host.preview = control.bind();
+		const result = await runAuthoring(root, edit, host);
+		t.is(result.blockers[0]?.code, 'preview_timeline', JSON.stringify(result));
+		t.falsy(result.draftId);
+		t.is(calls.length, 0);
+		t.is(control.captures.length, 0);
+	});
+
+test('direct preview rechecks draft grants immediately before disclosing the project', async (t) => {
+	const { root, host } = await authorFixture(t, 'native', 'web');
+	const draft = await stageAuthoring(root, { ...edit, mode: 'draft' }, host);
+	assert('digest' in draft);
+	const control = await previewControl();
+	let checks = 0;
+	control.host.authorized = () => {
+		host.permissionId = 'expired';
+		return true;
+	};
+	control.host.check = async () => {
+		checks++;
+		return control.ready;
+	};
+	const result = await verifyPreview(draft, spec, control.host);
+	t.false(result.ok);
+	t.is(checks, 0);
+	t.is(control.captures.length, 0);
 });

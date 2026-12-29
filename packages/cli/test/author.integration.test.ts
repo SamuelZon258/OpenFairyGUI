@@ -264,9 +264,9 @@ async function profileCli(base: string, command: 'author' | 'publish', ...extra:
 	await fs.writeFile(file, JSON.stringify(edit));
 	const module = pathToFileURL(path.resolve('packages/backend/test/authoring-host.ts')).href;
 	let preload = `import {authorTestHost} from '${module}'; globalThis[Symbol.for('openfairygui.cli.authorHost')]=(await authorTestHost(${JSON.stringify(base)})).host;`;
-	if (extra.includes('preview')) {
+	if (extra.includes('preview') || extra.includes('save')) {
 		const helper = pathToFileURL(path.resolve('packages/backend/test/preview-control.ts')).href;
-		preload += `import {previewControl} from '${helper}';globalThis[Symbol.for('openfairygui.cli.authorHost')].preview=(await previewControl()).bind();`;
+		preload += `import {previewControl} from '${helper}';globalThis[Symbol.for('openfairygui.cli.authorHost')].preview=(await previewControl('web',${extra.includes('save')})).bind();`;
 	}
 	const run = spawnSync(
 		process.execPath,
@@ -1227,5 +1227,26 @@ test.serial('CLI preview returns the image index through the bound host without 
 	});
 	t.is(response.result.preview.images.length, 1);
 	t.false(JSON.stringify(response).includes('private/'));
+	t.deepEqual(await liveTree(root), before);
+});
+
+test.serial('CLI blocked preview retains actionable safe node and receiver details', async (t) => {
+	const { base, root } = await authorFixture(t, 'native', 'web');
+	const before = await liveTree(root);
+	const result = await profileCli(base, 'author', '--mode', 'save');
+	t.like(result, {
+		status: 1,
+		result: {
+			status: 'blocked',
+			preview: {
+				images: [
+					{ nodes: [{ selector: 'self' }, { selector: 'title', visible: true, bounds: [0, 0, 32, 16] }] },
+				],
+				issues: [{ node: 1, code: 'hit_blocked', reason: 'click', observed: 0, expected: 1 }],
+			},
+		},
+	});
+	t.is(result.result.preview.issues[0].receivers[0], 'overlay');
+	t.false(JSON.stringify(result).includes('private/'));
 	t.deepEqual(await liveTree(root), before);
 });

@@ -48,7 +48,7 @@ Functions 仅在 Node 入口提供独立的 `runPublisher`。可信宿主先提�
 
 Functions Node 的 `captureWeb` 独立于发布器和提交流程。宿主绑定只读候选摘要和临时 Web 资源清单摘要，提供受限浏览器和固定运行库。适配器复制并核对字节，只向独立结果目录写入[Web 模拟证据](./guide/examples.md)，不授予发布或提交权限。
 
-Backend Node 的 `bindPreview` 绑定预览规格和可信采集器。`verifyPreview` 核对暂存清单、Functions 内存 Web 转换或已验证的 Unity 资源，以及本次运行时日志、像素、输入和布局。要求精确 Unity 的发布先验收隔离候选，再预览并复用它提交。公开结果只包含图像索引和结构化诊断，不含私有路径或原始帧。
+Backend Node 的 `bindPreview` 绑定预览规格和可信采集器。`verifyPreview` 核对暂存清单、Functions 内存 Web 转换或已验证的 Unity 资源，以及本次运行时日志、像素、输入和布局。要求精确 Unity 的发布先验收隔离候选，再预览并复用它提交。公开结果只包含图像索引和结构化诊断，不含私有路径或原始帧。 仅供加载的 Unity 依赖来自同一候选的独立验收任务，提交时复核，但不扩大发布写入范围。
 
 只有 Backend Node 入口可以把原始草稿和已验收的发布结果组合成[逐文件提交](./editor-publish-settings.md#node-提交与恢复)。宿主提供实时授权、独占期和目标卷上的唯一私有日志。会话队列串行化本地调用，不能排除外部写入者。每一步先记录意图再改文件，最终结果和归属一起推进。未恢复的操作阻止新提交。此能力独立于普通会话保存和浏览器 API。
 

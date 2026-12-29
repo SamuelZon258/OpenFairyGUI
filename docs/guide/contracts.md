@@ -185,7 +185,7 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 下表只摘要顶层参数；嵌套字段和具体结果请读取对应 schema。SHA-256 变化表示生成契约发生变化，不等同于包版本号。
 
 <!-- contracts:start -->
-SHA-256: `074a76168d3df5fb4715fe195e3ce0c3fa19f2fcc8bfb01ced5e64a78b4b56b5`
+SHA-256: `6f320adc7d1637fc67c9f7ffa8d18e2614ec37b8fef19a8dae63d4cdb4f1662b`
 
 | 操作 | 参数（`?` 表示可选） |
 |---|---|

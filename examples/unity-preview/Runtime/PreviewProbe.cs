@@ -115,15 +115,27 @@ namespace OpenFairyGUI.Examples
                 if (shared.id != "pkgshare" || shared.name != "Shared" || main.id != "pkgdemo1" || main.name != "Main")
                     throw new InvalidOperationException("Unexpected package identity");
                 panel = (GComponent)main.CreateObject("RewardPanel");
+                // The verified candidate gate checks controller actions, Gear settings and the two intro tracks.
+                // GetGear().tweenConfig would allocate a new active config; never use it for inspection.
+                if (panel.GetType() != typeof(GComponent) || panel.Transitions.Count != 1
+                    || panel.Controllers.Count != 1 || panel.numChildren != 5)
+                    throw new InvalidOperationException("Unexpected panel clock or binding");
                 var background = (GGraph)panel.GetChildAt(0);
                 var title = (GTextField)panel.GetChildAt(1);
                 var icon = (GImage)panel.GetChildAt(2);
                 var button = (GButton)panel.GetChildAt(3);
                 var mark = (GTextField)panel.GetChildAt(4);
+                if (button.GetType() != typeof(GButton) || button.Transitions.Count != 0
+                    || button.Controllers.Count != 0 || button.numChildren != 2
+                    || button.GetChildAt(0).GetType() != typeof(GGraph) || button.GetChildAt(0).id != "button-bg"
+                    || button.GetChildAt(1).GetType() != typeof(GTextField)
+                    || background.GetType() != typeof(GGraph) || title.GetType() != typeof(GTextField)
+                    || icon.GetType() != typeof(GImage) || mark.GetType() != typeof(GTextField))
+                    throw new InvalidOperationException("Unexpected nested clock or binding");
                 GTextField label = button.GetTextField();
                 Controller state = panel.GetControllerAt(0);
                 Transition intro = panel.GetTransitionAt(0);
-                if (panel.packageItem.id != "reward01" || panel.numChildren != 5 || background.id != "panel-bg"
+                if (panel.packageItem.id != "reward01" || intro.playing || background.id != "panel-bg"
                     || title.id != "reward-title" || icon.id != "reward-icon" || button.id != "claim-button"
                     || label.id != "button-title" || mark.id != "claimed-mark" || state.name != "rewardState"
                     || state.pageCount != 3 || state.GetPageName(index) != page || intro.name != "intro"

@@ -6,7 +6,7 @@ import { bindPreview, type PreviewHost, type PreviewRecord } from '../src/node.j
 
 export const spec: PreviewSpec = { component: 'Bag/Panel', pages: [{}], viewports: [[32, 16]], frames: [0] };
 const hash = (value: Uint8Array) => createHash('sha256').update(value).digest('hex');
-export async function previewControl(mode: 'web' | 'unity' = 'web') {
+export async function previewControl(mode: 'web' | 'unity' = 'web', blocked = false) {
 	const blank = await sharp({ create: { width: 32, height: 16, channels: 4, background: '#202020' } })
 		.png()
 		.toBuffer();
@@ -85,6 +85,10 @@ export async function previewControl(mode: 'web' | 'unity' = 'web') {
 				pngDigest: hash(png),
 				click: { target: 'title', trusted: true, count: 1, receivers: ['title'], x: 16, y: 8 },
 			};
+			if (blocked) {
+				frame.click.count = 0;
+				frame.click.receivers = ['overlay', 'private/receiver'];
+			}
 			records.push({
 				captureId: input.captureId,
 				frame: structuredClone(frame),
@@ -100,4 +104,113 @@ export async function previewControl(mode: 'web' | 'unity' = 'web') {
 		},
 	};
 	return { host, ready, records, captures, bind: () => bindPreview(spec, host) };
+}
+
+/** Synthetic predicates only, paired with actual temporary Main and Shared publication bytes. */
+export async function rewardControl() {
+	const control = await previewControl('unity');
+	const { host, records, captures } = control;
+	const request: PreviewSpec = {
+		component: 'Main/RewardPanel',
+		pages: ['Locked', 'Claimable', 'Claimed'].map((rewardState) => ({ rewardState })),
+		transition: 'intro',
+		frames: [0, 6, 12],
+		viewports: [[32, 20]],
+	};
+	host.packages = ['Shared', 'Main'];
+	host.expect = ({ rewardState }) => ({
+		features: [
+			{ node: 'claimButton', rgb: [255, 0, 0], minimum: 512, stageAnchor: { x: 0, y: 0, width: 32, height: 16 } },
+		],
+		nodes: [{ name: 'claimButton', visible: true }],
+		click: { target: 'claimButton', count: rewardState === 'Claimable' ? 1 : 0 },
+	});
+	const image = async (background: string) =>
+		sharp({ create: { width: 32, height: 20, channels: 4, background: '#000000' } })
+			.composite([{ input: { create: { width: 32, height: 16, channels: 4, background } }, left: 0, top: 0 }])
+			.png()
+			.toBuffer();
+	const images = await Promise.all(['#000000', '#bf0000', '#ff0000'].map(image));
+	const node: PreviewNode = {
+		name: 'claimButton',
+		x: 0,
+		y: 0,
+		width: 32,
+		height: 20,
+		visible: true,
+		grayed: false,
+		touchable: true,
+		alpha: 1,
+		order: 0,
+		quad: [
+			[0, 0],
+			[32, 0],
+			[32, 20],
+			[0, 20],
+		],
+		masked: false,
+		clips: [],
+	};
+	host.capture = async (input) => {
+		captures.push(input);
+		const frames: FrameEvidence[] = [];
+		for (const [p, page] of request.pages.entries())
+			for (const [i, frame] of request.frames.entries()) {
+				const png = images[i];
+				const item: FrameEvidence = {
+					captureId: input.captureId,
+					mode: 'unity-target',
+					digest: input.digest,
+					manifestDigest: input.manifestDigest,
+					runtime: host.runtime,
+					component: request.component,
+					viewport: request.viewports[0],
+					page,
+					frame,
+					transition: 'intro',
+					offsetX: 0,
+					offsetY: [24, 6, 0][i],
+					nodes: [
+						{ ...node, name: request.component, alpha: [0, 0.75, 1][i] },
+						{
+							...node,
+							title: ['未达成', '领取奖励', '已领取'][p],
+							touchable: p === 1,
+							grayed: p !== 1,
+							measurement: {
+								width: 32,
+								height: 20,
+								textWidth: 25,
+								textHeight: 14,
+								overflow: 'hidden',
+								label: { quad: node.quad, clips: [], masked: false },
+							},
+						},
+						{ ...node, name: 'claimedMark', visible: p === 2, touchable: false },
+					],
+					png: 'private/test',
+					pngDigest: hash(png),
+					click: {
+						target: 'claimButton',
+						trusted: true,
+						x: 16,
+						y: 10,
+						count: Number(p === 1),
+						receivers: [p === 1 ? 'claimButton' : 'stage'],
+					},
+				};
+				frames.push(item);
+				records.push({
+					captureId: input.captureId,
+					frame: structuredClone(item),
+					png,
+					background: images[0],
+					glyphs: true,
+					materials: true,
+				});
+			}
+		return frames;
+	};
+	host.read = async (id, i) => records.filter((record) => record.captureId === id)[i];
+	return { ...control, bind: () => bindPreview(request, host) };
 }

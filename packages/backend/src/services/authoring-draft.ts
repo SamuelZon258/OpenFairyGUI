@@ -175,6 +175,8 @@ export function authorEvidence(plan: EditPlan) {
 }
 
 interface DraftOrigin {
+	/** Synchronous grant check for disclosure after an asynchronous inventory or adapter check. */
+	authorized(): boolean;
 	current(): Promise<void>;
 	component?: string;
 	project: UamProject;
@@ -231,7 +233,8 @@ export async function stageNodeDraft(
 				'Explicitly request plan or draft. Full editing, preview, save and publish are unavailable.',
 			);
 		const { mode, ...description } = intent ?? { mode: 'draft', saved: true };
-		const { planId } = host;
+		const { planId, permissionId, privateRoot: store } = host;
+		const roots = [...host.allowedProjectRoots];
 		if (planId !== undefined && (mode !== 'draft' || execution?.saved)) stale();
 		const scope = await authorize(fileSystem, projectPath, host);
 		const { root, privateRoot, fairyPath } = scope;
@@ -401,6 +404,11 @@ export async function stageNodeDraft(
 		);
 		const draft = { id, baseline, digest, projectPath: copy, plan };
 		origins.set(draft, {
+			authorized: () =>
+				host.planId === planId &&
+				host.permissionId === permissionId &&
+				host.privateRoot === store &&
+				isDeepStrictEqual(host.allowedProjectRoots, roots),
 			current,
 			component: intent?.component,
 			project: prepared.edited,

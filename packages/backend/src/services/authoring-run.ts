@@ -2,7 +2,13 @@ import path from 'node:path';
 import { isDeepStrictEqual as equal } from 'node:util';
 import type { UamComponentResource, UamProject } from '@openfairygui/core/uam';
 import { isPublishPath, type Blocker, type PublishPlan } from '@openfairygui/functions';
-import { inspectOutput, runPublisher, verifyOutput } from '@openfairygui/functions/node';
+import {
+	inspectOutput,
+	runPublisher,
+	verifyOutput,
+	recheckVerifiedOutput,
+	isVerifiedOutput,
+} from '@openfairygui/functions/node';
 import type { BackendFileSystem } from '../runtime.js';
 import type { AuthorHost, AuthorRequest, AuthorResult, AuthorWorkflow, Draft } from '../runtime/authoring.js';
 import { authorEvidence, draftOrigin, requestData, stageNodeDraft } from './authoring-draft.js';
@@ -344,6 +350,7 @@ export async function runNodeAuthoring(
 		const gate = previewBinding(preview);
 		let required = previewOnly;
 		let checked = false;
+		const dependency = gate?.host.mode === 'unity' ? gate.host.dependencies : undefined;
 		const commit = workflow?.commit;
 		const selection = saved ? structuredClone(workflow?.selection) : undefined;
 		const grant = commit && grants(commit);
@@ -358,7 +365,11 @@ export async function runNodeAuthoring(
 			equal(host.allowedProjectRoots, roots) &&
 			host.preview === preview &&
 			(!retry || retry.authorized()) &&
-			(!checked || !required || gate?.current() === true) &&
+			(!checked ||
+				!required ||
+				(gate?.current() === true &&
+					(!dependency ||
+						isVerifiedOutput(dependency.verified, dependency.plan, dependency.verified.digest)))) &&
 			(previewOnly ||
 				(workflow !== undefined &&
 					workflow === host.workflow &&
@@ -385,7 +396,9 @@ export async function runNodeAuthoring(
 			ensure(authorized());
 			if (previewOnly) {
 				const policy = await previewPolicy(path.dirname(fairyPath));
-				const blockers = await checkPreview(gate, policy, intent?.component, after, false, candidateDigest);
+				const blockers = await checkPreview(gate, policy, intent?.component, after, candidateDigest, {
+					authorized,
+				});
 				checked = true;
 				if (!blockers.length) ensure(authorized());
 				return blockers;
@@ -466,14 +479,12 @@ export async function runNodeAuthoring(
 				required = ctx.profile.preview !== 'none';
 				if (required)
 					blockers.push(
-						...(await checkPreview(
-							gate,
-							ctx.profile,
-							intent?.component,
-							after,
+						...(await checkPreview(gate, ctx.profile, intent?.component, after, candidateDigest, {
 							publishing,
-							candidateDigest,
-						)),
+							plan: projected,
+							commit,
+							authorized,
+						})),
 					);
 				checked = true;
 				if (retry) ensure(equal(retry.changed, changed));
@@ -559,14 +570,21 @@ export async function runNodeAuthoring(
 			if (publishing && gate.host.mode === 'unity') {
 				phase = 'publisher';
 				ensure(workflow && prepared);
+				if (dependency) await recheckVerifiedOutput(dependency.verified, dependency.plan, draft.digest);
 				candidate = await publish(workflow, prepared, draft, false, current, authorized, result);
 				if (!candidate) return result;
 				await current();
 				phase = 'preview';
 			}
-			const report = await verifyDraft(draft, gate, candidate, (recheck) => {
-				renew = recheck;
-			});
+			const report = await verifyDraft(
+				draft,
+				gate,
+				candidate,
+				(recheck) => {
+					renew = recheck;
+				},
+				authorized,
+			);
 			await current();
 			result.preview = report.preview;
 			result.evidence.push(...report.evidence);

@@ -573,3 +573,32 @@ test('MCP preview preserves the bound index and rejects model or registration ov
 		await server.close();
 	}
 });
+
+test('MCP blocked preview retains actionable safe node and receiver details', async (t) => {
+	const { host, root } = await authorFixture(t, 'native', 'web');
+	host.preview = (await previewControl('web', true)).bind();
+	const server = createOpenFairyGuiMcpServer({ authorHost: host });
+	const client = createMcpTestClient('blocked-preview');
+	const [ct, st] = InMemoryTransport.createLinkedPair();
+	await Promise.all([client.connect(ct), server.connect(st)]);
+	try {
+		const result = await client.callTool({
+			name: 'openfairygui_host_author',
+			arguments: { projectPath: root, request: { ...edit, mode: 'preview' } },
+		});
+		t.true(result.isError);
+		t.like(result.structuredContent, {
+			status: 'blocked',
+			preview: {
+				images: [
+					{ nodes: [{ selector: 'self' }, { selector: 'title', visible: true, bounds: [0, 0, 32, 16] }] },
+				],
+				issues: [{ node: 1, code: 'hit_blocked', reason: 'click', expected: 1, observed: 0 }],
+			},
+		});
+		t.true(JSON.stringify(result.structuredContent).includes('overlay'));
+		t.false(JSON.stringify(result).includes('private/'));
+	} finally {
+		await Promise.all([client.close(), server.close()]);
+	}
+});

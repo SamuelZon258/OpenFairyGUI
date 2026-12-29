@@ -58,12 +58,32 @@ export interface PreviewIndex {
 	mode: 'web-simulation' | 'unity-target';
 	digest: string;
 	manifestDigest: string;
-	images: Array<{ id: string; page: number; viewport: [number, number]; frame: number; pngDigest: string }>;
+	images: Array<{
+		id: string;
+		page: number;
+		viewport: [number, number];
+		frame: number;
+		pngDigest: string;
+		nodes: Array<{
+			selector: string;
+			bounds: [number, number, number, number];
+			visible: boolean;
+			alpha: number;
+			touchable: boolean;
+			grayed: boolean;
+		}>;
+	}>;
 	issues: Array<{
 		image: number;
 		node: number;
 		code: string;
 		severity: 'warning' | 'error';
+		reason: string;
+		observed?: number | boolean | string;
+		expected?: number | boolean | string;
+		part?: 'node' | 'label';
+		overlap?: string;
+		receivers?: string[];
 		measured?: [number, number];
 		allocated?: [number, number];
 	}>;

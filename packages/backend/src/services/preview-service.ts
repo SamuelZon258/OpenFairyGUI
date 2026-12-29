@@ -2,11 +2,16 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { isDeepStrictEqual as equal } from 'node:util';
 import type { UamProject } from '@openfairygui/core/uam';
-import { isPublishPath, parsePublishProfile, type Blocker, type PublishProfile } from '@openfairygui/functions';
+import {
+	isPublishPath,
+	parsePublishProfile,
+	type Blocker,
+	type PublishProfile,
+	type PublishPlan,
+} from '@openfairygui/functions';
 import {
 	convertWebPreview,
-	diagnoseFrames,
-	recheckVerifiedOutput,
+	isVerifiedOutput,
 	visiblePixels,
 	type FrameEvidence,
 	type PreviewNode,
@@ -16,8 +21,10 @@ import {
 import type { AuthorHost, AuthorRequest, Draft, PreviewIndex } from '../runtime/authoring.js';
 import { draftOrigin, requestData } from './authoring-draft.js';
 import { hash, inventory } from './authoring-storage.js';
-import { digest, directory, disjoint, ensure, readEntry } from './commit-storage.js';
+import { digest, directory, ensure, readEntry, type CommitHost } from './commit-storage.js';
 import type { VerifiedPublication } from './output-ownership.js';
+import { indexFrame, PreviewLimit } from './preview-diagnostics.js';
+import { checkUnity, deterministicUnity, unityAssets } from './preview-unity.js';
 import { readPolicyData } from './publish-preflight.js';
 
 interface ExpectedFrame {
@@ -47,6 +54,10 @@ export interface PreviewHost {
 	allowedClips?: string[];
 	/** Already verified, separately authorized, read-only job for Unity outside publish mode. */
 	target?: VerifiedPublication;
+	/** Separately authorized read-only publication of exactly the load-only Unity packages. */
+	dependencies?: VerifiedPublication;
+	/** Independent readiness only. Never receives candidate data. */
+	readiness?(): ReturnType<PreviewHost['check']>;
 	authorized(): boolean;
 	check(
 		project: UamProject,
@@ -89,15 +100,39 @@ export async function previewPolicy(root: string) {
 	return profile;
 }
 
+function dense(values: unknown) {
+	if (!Array.isArray(values) || Object.getPrototypeOf(values) !== Array.prototype) return false;
+	const keys = Reflect.ownKeys(values);
+	return (
+		keys.length === values.length + 1 &&
+		keys.every(
+			(key, i) =>
+				key === 'length' || (key === String(i) && 'value' in Object.getOwnPropertyDescriptor(values, key)!),
+		)
+	);
+}
+function tuple(values: number[], length: number) {
+	return dense(values) && values.length === length && values.every(Number.isFinite);
+}
+function sampleCount({ pages, viewports, frames }: PreviewSpec) {
+	return pages.length * viewports.length * frames.length;
+}
+class UnsupportedTimeline extends Error {}
 function validSpec(spec: PreviewSpec, host: PreviewHost, project: UamProject) {
 	const { component, pages, viewports, frames, transition } = spec;
 	const { runtime, packages, mode } = host;
+	if (![pages, viewports, frames, packages].every(dense) || !sampleCount(spec)) return false;
 	const [packageName, name] = component.split('/');
 	const matches = project.packages
 		.filter((pkg) => pkg.name === packageName)
 		.flatMap((pkg) => pkg.resources.filter((item) => item.name === name));
 	if (matches.length !== 1 || matches[0].kind !== 'component') return false;
 	const panel = matches[0].component;
+	if (
+		mode === 'unity' &&
+		!deterministicUnity(project, project.packages.find((p) => p.name === packageName)!.id, panel, transition)
+	)
+		throw new UnsupportedTimeline();
 	for (const page of pages)
 		for (const [key, value] of Object.entries(page)) {
 			const controllers = panel.controllers.filter((item) => item.name === key);
@@ -124,17 +159,18 @@ function validSpec(spec: PreviewSpec, host: PreviewHost, project: UamProject) {
 				'laya' in runtime &&
 				runtime.laya === '3.3.10' &&
 				!!runtime.chromium.trim() &&
+				dense(runtime.scripts) &&
 				runtime.scripts.length > 0 &&
 				runtime.scripts.every(sha) &&
 				!('unity' in runtime)) &&
 		pages.length > 0 &&
 		pages.every(
 			(page) =>
-				!Array.isArray(page) &&
+				Object.getPrototypeOf(page) === Object.prototype &&
 				Object.entries(page).every(([k, v]) => k.trim() && typeof v === 'string' && v.trim()),
 		) &&
 		viewports.length > 0 &&
-		viewports.every((view) => view.length === 2 && view.every((n) => Number.isSafeInteger(n) && n > 0)) &&
+		viewports.every((view) => tuple(view, 2) && view.every((n) => Number.isSafeInteger(n) && n > 0)) &&
 		(transition === undefined
 			? equal(frames, [0])
 			: component === 'Main/RewardPanel' &&
@@ -153,9 +189,18 @@ function settings(host: PreviewHost) {
 }
 function createGate(spec: PreviewSpec, host: PreviewHost) {
 	const pins = structuredClone(settings(host));
-	const { authorized, check, expect, capture, read, correct, target } = host;
+	const { authorized, readiness, check, expect, capture, read, correct, target, dependencies } = host;
+	const pinnedDependency = dependencies && {
+		plan: structuredClone(dependencies.plan),
+		verified: dependencies.verified,
+	};
 	const pinnedTarget = target && { plan: structuredClone(target.plan), verified: target.verified };
-	const current = () =>
+	const pinned = () =>
+		host.readiness === readiness &&
+		host.dependencies === dependencies &&
+		(!dependencies ||
+			(dependencies.verified === pinnedDependency?.verified &&
+				equal(dependencies.plan, pinnedDependency.plan))) &&
 		host.authorized === authorized &&
 		host.check === check &&
 		host.expect === expect &&
@@ -164,9 +209,9 @@ function createGate(spec: PreviewSpec, host: PreviewHost) {
 		host.correct === correct &&
 		host.target === target &&
 		(!target || (target.verified === pinnedTarget?.verified && equal(target.plan, pinnedTarget.plan))) &&
-		equal(pins, settings(host)) &&
-		authorized.call(host) === true;
-	return { host, spec: structuredClone(spec), current };
+		equal(pins, settings(host));
+	const current = () => pinned() && authorized.call(host) === true && pinned();
+	return { host, spec: structuredClone(spec), current, pinned, check, readiness, capture, read, expect, correct };
 }
 type Gate = ReturnType<typeof createGate>;
 const bindings = new WeakMap<NonNullable<AuthorHost['preview']>, Gate>();
@@ -180,97 +225,159 @@ export function bindPreview(spec: PreviewSpec, host: PreviewHost): NonNullable<A
 	return callback;
 }
 
+const limit = () =>
+	blocker('limit', 'Use at most 64 samples, 128 nodes and receivers per sample, and 256 issues per preview.');
 export async function checkPreview(
 	gate: Gate | undefined,
 	profile: PublishProfile | undefined,
 	component: string | undefined,
 	project: UamProject,
-	publishing: boolean,
 	candidateDigest: () => Promise<string>,
+	{
+		publishing = false,
+		plan,
+		commit,
+		authorized = () => true,
+		target,
+	}: {
+		publishing?: boolean;
+		plan?: PublishPlan;
+		commit?: CommitHost;
+		authorized?: () => boolean;
+		target?: VerifiedPublication;
+	} = {},
 ): Promise<Blocker[]> {
 	if (!gate) return [unavailable()];
-	const { host, spec, current } = gate;
+	const { host, spec } = gate;
+	const current = () => authorized() && gate.current() && authorized();
 	const blockers: Blocker[] = [];
+	const denied = () => blocker('authorization', 'Renew the preview grant and pinned runtime.');
 	try {
+		if (!gate.pinned() || !authorized()) return [denied()];
+		if (
+			host.branch !== '' ||
+			(profile && profile.branch !== '') ||
+			![0, 1].includes(project.settings.publish?.branchProcessing ?? 0) ||
+			new Set(project.branches).size !== project.branches.length
+		)
+			return [
+				blocker('branch', 'Use the default branch, unique project branches and a supported processing mode.'),
+			];
+		if (sampleCount(spec) > 64) return [limit()];
 		if (
 			!validSpec(spec, host, project) ||
 			(component !== undefined && spec.component !== component) ||
 			(profile &&
 				((profile.preview !== 'none' && profile.preview !== host.mode) ||
-					profile.branch !== host.branch ||
 					(host.mode === 'unity' && profile.target !== 'Unity')))
 		)
-			blockers.push(unavailable());
-		if (host.mode === 'unity' && !publishing) {
-			const job = host.target;
-			const verified =
-				job &&
-				(await recheckVerifiedOutput(job.verified, job.plan, await candidateDigest()).catch(() => undefined));
-			if (!verified || !job || !matchesUnity(job, host, profile))
+			return [unavailable()];
+		if (!current()) blockers.push(denied());
+
+		let renew: (() => Promise<void>) | undefined;
+		if (host.mode === 'unity') {
+			const job = publishing ? target : host.target;
+			const selected = plan ?? job?.plan;
+			if (!selected || (!publishing && !job))
 				blockers.push(
 					blocker(
 						'target_required',
 						'Supply a separately authorized verified Unity job for this exact candidate; save and preview never dispatch one.',
 					),
 				);
+			else if (!blockers.length) {
+				let sum: Promise<string> | undefined;
+				renew = async () => {
+					try {
+						await checkUnity(
+							host,
+							project,
+							spec.component,
+							profile,
+							{ plan: selected, target: job, commit },
+							() => (sum ??= candidateDigest()),
+							current,
+						);
+					} catch {
+						blockers.push(
+							selected.loadPackages.some((n) => !selected.publishPackages.includes(n))
+								? blocker(
+										'dependencies_required',
+										'Supply matching verified Unity artifacts for exactly the load-only packages.',
+									)
+								: blocker(
+										'target_required',
+										'Supply a current verified Unity job for the selected candidate and policy.',
+									),
+						);
+					}
+				};
+				await renew();
+			}
 		}
-		const ready = await host.check(structuredClone(project), structuredClone(spec));
-		for (const key of ['runtime', 'fonts', 'glyphs', 'materials'] as const)
-			if (ready?.[key] !== true)
-				blockers.push(blocker(key, `Provide the approved preview ${key} for every requested state.`));
-		if (!current()) blockers.push(blocker('authorization', 'Renew the preview grant and pinned runtime.'));
-	} catch {
-		blockers.push(unavailable());
+		let ready: Awaited<ReturnType<PreviewHost['check']>> | undefined;
+		if (!blockers.length) {
+			if (!current()) return [denied()];
+			ready = await gate.check.call(host, structuredClone(project), structuredClone(spec));
+			if (current()) await renew?.();
+			else blockers.push(denied());
+		} else if (gate.pinned() && gate.readiness) ready = await gate.readiness.call(host);
+		if (ready || !blockers.length)
+			for (const key of ['runtime', 'fonts', 'glyphs', 'materials'] as const)
+				if (ready?.[key] !== true)
+					blockers.push(blocker(key, `Provide the approved preview ${key} for every requested state.`));
+		if (!current() && !blockers.some((b) => b.code === 'preview_authorization')) blockers.push(denied());
+	} catch (error) {
+		blockers.push(
+			error instanceof UnsupportedTimeline
+				? blocker(
+						'timeline',
+						'Use only the paired intro tracks and static descendants without actions or Gear tweens.',
+					)
+				: unavailable(),
+		);
 	}
 	return blockers;
 }
 
-function matchesUnity({ plan }: VerifiedPublication, host: PreviewHost, profile?: PublishProfile) {
-	return (
-		plan.profile.target === 'Unity' &&
-		plan.profile.branch === host.branch &&
-		(!profile || equal(profile, plan.profile)) &&
-		host.packages.every((name) => plan.publishPackages.includes(name)) &&
-		plan.loadPackages.every((name) => host.packages.includes(name))
+function expectation(gate: Gate, page: Record<string, string>, frame: number, current: () => boolean) {
+	ensure(current());
+	const expected = structuredClone(gate.expect.call(gate.host, { ...page }, frame));
+	ensure(
+		current() &&
+			dense(expected.nodes) &&
+			expected.nodes.length &&
+			dense(expected.features) &&
+			expected.features.length &&
+			expected.features.every(
+				(f) =>
+					tuple(f.rgb, 3) &&
+					f.rgb.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) &&
+					Number.isSafeInteger(f.minimum) &&
+					f.minimum > 0 &&
+					(!f.stageAnchor ||
+						[f.stageAnchor.x, f.stageAnchor.y, f.stageAnchor.width, f.stageAnchor.height].every(
+							Number.isFinite,
+						)),
+			),
 	);
+	return expected;
 }
-
-async function unityAssets(draft: Draft, host: PreviewHost, job: VerifiedPublication, profile?: PublishProfile) {
-	const { plan, verified } = job;
-	const { sandbox, baseline } = await recheckVerifiedOutput(verified, plan, draft.digest);
-	const origin = draftOrigin(draft);
-	ensure(baseline === draft.baseline && matchesUnity(job, host, profile));
-	disjoint(origin.scope.root, origin.scope.privateRoot, path.dirname(sandbox.projectPath));
-	const { dev } = await directory(sandbox.resourceRoot);
-	const assets = [];
-	for (const file of verified.files) {
-		if (file.root !== 'resource') continue;
-		const output = plan.outputs.find((o) => o.root === file.root && o.path === file.path);
-		if (!output?.package || !host.packages.includes(output.package)) continue;
-		const bytes = await readEntry(sandbox.resourceRoot, file.path, dev);
-		ensure(Buffer.isBuffer(bytes) && hash(bytes) === file.digest);
-		assets.push({ name: file.path, bytes });
-	}
-	ensure(assets.length);
-	return { assets, manifestDigest: digest(assets.map(({ name, bytes }) => [name, hash(bytes)])) };
-}
-
 function validateRegion(region: Pick<PreviewNode, 'quad' | 'clips' | 'masked'>) {
-	ensure(typeof region.masked === 'boolean' && Array.isArray(region.clips));
+	ensure(typeof region.masked === 'boolean' && dense(region.clips));
 	for (const quad of [region.quad, ...region.clips])
-		ensure(
-			Array.isArray(quad) &&
-				quad.length === 4 &&
-				quad.every((point) => Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)),
-		);
+		ensure(dense(quad) && quad.length === 4 && quad.every((point) => tuple(point, 2)));
 }
 
-function validateFrame(frame: FrameEvidence, expected: ExpectedFrame) {
+function validateFrame(
+	frame: FrameEvidence,
+	expected: ExpectedFrame,
+	{ lookup, mismatch }: ReturnType<typeof indexFrame>,
+) {
 	const { nodes, click, component, offsetX, offsetY } = frame;
 	const panel = nodes[0];
 	ensure(
 		panel?.name === component &&
-			panel.visible === true &&
 			new Set(nodes.map((n) => n.name)).size === nodes.length &&
 			[offsetX, offsetY].every(Number.isFinite),
 	);
@@ -299,56 +406,66 @@ function validateFrame(frame: FrameEvidence, expected: ExpectedFrame) {
 			ensure(overflow && [width, height, textWidth, textHeight].every((n) => Number.isFinite(n) && n >= 0));
 		}
 	}
-	ensure(
-		expected.nodes.length &&
-			expected.features.length &&
-			expected.features.every((f) => nodes.some((n) => n.name === f.node && n.visible && n.alpha > 0)),
-	);
-	for (const state of expected.nodes) {
-		const node = nodes.find((n) => n.name === state.name);
-		ensure(
-			node &&
-				Object.keys(state).length > 1 &&
-				Object.entries(state).every(([key, value]) => equal(node[key as keyof PreviewNode], value)),
-		);
+
+	mismatch(panel, 'visible', panel.visible, true);
+	for (const feature of expected.features) {
+		const node = lookup(feature.node);
+		if (node) mismatch(node, 'feature_visible', node.visible && node.alpha > 0, true);
 	}
-	const target = nodes.find((n) => n.name === expected.click.target);
+	for (const state of expected.nodes) {
+		const node = lookup(state.name);
+		if (!node) continue;
+		ensure(Object.keys(state).length > 1);
+		for (const [key, value] of Object.entries(state)) {
+			if (key === 'name') continue;
+			ensure(
+				['visible', 'grayed', 'touchable', 'text', 'title'].includes(key) &&
+					typeof value === (key === 'text' || key === 'title' ? 'string' : 'boolean'),
+			);
+			mismatch(node, key, node[key as keyof PreviewNode], value);
+		}
+	}
+	const target = lookup(expected.click.target);
 	ensure(
-		target?.visible &&
-			target.width > 0 &&
+		dense(click.receivers) &&
+			click.receivers.every((r) => typeof r === 'string') &&
+			typeof click.trusted === 'boolean' &&
+			typeof click.target === 'string',
+	);
+	if (!target) return;
+	ensure(
+		target.width > 0 &&
 			target.height > 0 &&
 			click.x >= 0 &&
 			click.y >= 0 &&
 			click.x < frame.viewport[0] &&
 			click.y < frame.viewport[1] &&
-			click.target === target.name &&
-			click.trusted === true &&
 			[click.x, click.y].every(Number.isFinite) &&
 			Math.abs(click.x - target.x - target.width / 2) < 1 &&
 			Math.abs(click.y - target.y - target.height / 2) < 1 &&
 			Number.isSafeInteger(click.count) &&
-			click.count >= 0 &&
-			Array.isArray(click.receivers),
+			click.count >= 0,
 	);
-	if (expected.click.count === 0) ensure(click.count === 0 && !click.receivers.includes(target.name));
-	else ensure(expected.click.count === 1);
+	ensure(expected.click.count === 0 || expected.click.count === 1);
+	mismatch(target, 'visible', target.visible, true);
 	if (frame.transition) {
 		const i = frame.frame / 6;
 		const page = ['Locked', 'Claimable', 'Claimed'].indexOf(frame.page.rewardState);
-		const button = nodes.find((n) => n.name === 'claimButton');
-		ensure(
-			Math.abs(offsetX) <= 0.001 &&
-				Math.abs(offsetY - [24, 6, 0][i]) <= 0.001 &&
-				Math.abs(panel.alpha - [0, 0.75, 1][i]) <= 0.001 &&
-				button?.visible &&
-				button.title === ['未达成', '领取奖励', '已领取'][page] &&
-				button.touchable === (page === 1) &&
-				button.grayed === (page !== 1) &&
-				nodes.find((n) => n.name === 'claimedMark')?.visible === (page === 2) &&
-				click.target === button.name &&
-				(frame.frame !== 12 || expected.click.count === Number(page === 1)),
-		);
-	} else ensure(panel.alpha === 1);
+		const button = lookup('claimButton'),
+			mark = lookup('claimedMark');
+		if (!button || !mark) return;
+		ensure(target === button && (frame.frame !== 12 || expected.click.count === Number(page === 1)));
+		const near = (key: string, value: number, want: number) => {
+			if (Math.abs(value - want) > 0.001) mismatch(panel, key, value, want);
+		};
+		near('offsetX', offsetX, 0);
+		near('offsetY', offsetY, [24, 6, 0][i]);
+		near('alpha', panel.alpha, [0, 0.75, 1][i]);
+		mismatch(button, 'title', button.title, ['未达成', '领取奖励', '已领取'][page]);
+		mismatch(button, 'touchable', button.touchable, page === 1);
+		mismatch(button, 'grayed', button.grayed, page !== 1);
+		mismatch(mark, 'visible', mark.visible, page === 2);
+	} else mismatch(panel, 'alpha', panel.alpha, 1);
 }
 
 async function candidateCurrent(draft: Draft) {
@@ -370,29 +487,41 @@ export async function verifyDraft(
 	gate: Gate,
 	publication?: VerifiedPublication,
 	retain?: (renew: () => Promise<void>) => void,
+	workflowAuthorized: () => boolean = () => true,
 ): Promise<PreviewReport> {
 	const result: PreviewReport = { ok: false, digest: draft.digest, blockers: [], evidence: [] };
 	try {
-		const { spec, host, current } = gate;
-		const { scope, project, component, files } = draftOrigin(draft);
+		const { spec, host } = gate;
+		const job = publication ?? host.target;
+		const origin = draftOrigin(draft);
+		const authorized = () => workflowAuthorized() && origin.authorized();
+		const current = () =>
+			authorized() &&
+			gate.current() &&
+			authorized() &&
+			(host.mode !== 'unity' ||
+				[host.dependencies, job].every((j) => !j || isVerifiedOutput(j.verified, j.plan, draft.digest)));
+		const { scope, project, component, files } = origin;
 		await candidateCurrent(draft);
 		const profile = await previewPolicy(scope.root);
-		result.blockers = await checkPreview(
-			gate,
-			profile,
-			component,
-			project,
-			!!publication,
-			async () => draft.digest,
-		);
+		result.blockers = await checkPreview(gate, profile, component, project, async () => draft.digest, {
+			publishing: !!publication,
+			target: publication,
+			authorized,
+		});
 		if (result.blockers.length) return result;
 		await candidateCurrent(draft);
-		const job = publication ?? host.target;
+
 		ensure(current());
-		const { assets, manifestDigest } =
+		const converted =
 			host.mode === 'web'
 				? await convertWebPreview(draft.projectPath, files, host.packages, host.branch)
-				: await unityAssets(draft, host, job!, profile);
+				: await unityAssets(draft, host, spec.component, job!, profile, current);
+		const { assets, manifestDigest } = converted;
+		const renew = async () => {
+			if ('renew' in converted) await converted.renew();
+			ensure(current());
+		};
 		const captureId = randomUUID();
 		const mode = host.mode === 'web' ? 'web-simulation' : 'unity-target';
 		const index: PreviewIndex = { digest: draft.digest, mode, manifestDigest, images: [], issues: [] };
@@ -403,14 +532,17 @@ export async function verifyDraft(
 					page,
 					pageIndex,
 					frame,
-					expected: structuredClone(host.expect({ ...page }, frame)),
+					expected: expectation(gate, page, frame, current),
 				})),
 			),
 		);
-		ensure(current());
+		ensure(points.length > 0 && points.length === sampleCount(spec));
+		await candidateCurrent(draft);
+		await renew();
 		const receipts: string[] = [];
+		ensure(current());
 		const frames = structuredClone(
-			await host.capture({
+			await gate.capture.call(host, {
 				captureId,
 				digest: draft.digest,
 				manifestDigest,
@@ -418,10 +550,11 @@ export async function verifyDraft(
 				assets: structuredClone(assets),
 			}),
 		);
-		ensure(current() && Array.isArray(frames) && frames.length === points.length);
+		ensure(current() && dense(frames) && frames.length === points.length);
 		for (const [i, { viewport, page, pageIndex, frame, expected }] of points.entries()) {
 			const item = frames[i];
-			const log = structuredClone(await host.read(captureId, i));
+			ensure(current());
+			const log = structuredClone(await gate.read.call(host, captureId, i));
 			ensure(
 				current() &&
 					log.captureId === captureId &&
@@ -441,53 +574,50 @@ export async function verifyDraft(
 					item.pngDigest === hash(log.png),
 			);
 			receipts.push(recordDigest(log));
-			validateFrame(item, expected);
-			ensure(
-				await visiblePixels(
-					Buffer.from(log.png),
-					Buffer.from(log.background),
-					viewport,
-					item.nodes,
-					expected.features,
-					item.nodes[0].alpha,
-				),
-			);
-			const id = `${captureId}:${i}`;
-			index.images.push({ id, page: pageIndex, viewport, frame, pngDigest: item.pngDigest });
-			const issues = diagnoseFrames([item], {
-				allowedClips: host.allowedClips ?? [],
-				targets: expected.click.count === 1 ? [{ node: expected.click.target }] : [],
-			});
-			for (const { node, code, severity } of issues) {
-				const position = item.nodes.findIndex((n) => n.name === node);
-				const measurement = item.nodes[position]?.measurement;
-				const issue: PreviewIndex['issues'][number] = { image: i, node: position, code, severity };
-				if (measurement && (code === 'text_truncated' || code === 'text_overflow')) {
-					issue.measured = [measurement.textWidth, measurement.textHeight];
-					issue.allocated = [measurement.width, measurement.height];
-				}
-				index.issues.push(issue);
-			}
+			if (item.nodes.length > 128 || item.click.receivers.length > 128) throw new PreviewLimit();
+			ensure(dense(item.nodes) && item.nodes.length);
+			const diagnostics = indexFrame(index, item, `${captureId}:${i}`, pageIndex);
+			validateFrame(item, expected, diagnostics);
+			const visible = await visiblePixels(
+				Buffer.from(log.png),
+				Buffer.from(log.background),
+				viewport,
+				item.nodes,
+				expected.features,
+				item.nodes[0].alpha,
+			).catch(() => false);
+			diagnostics.mismatch(item.nodes[0], 'visible_pixels', visible, true);
+			diagnostics.layout(host.allowedClips ?? [], expected.click.target, expected.click.count);
 		}
-		if (host.mode === 'unity') await recheckVerifiedOutput(job!.verified, job!.plan, draft.digest);
+		await renew();
 		await candidateCurrent(draft);
 		ensure(equal(profile, await previewPolicy(scope.root)) && current());
 		result.preview = index;
-		result.evidence = index.images.map((image) => image.id);
+		ensure(
+			index.images.length > 0 &&
+				index.images.length === sampleCount(spec) &&
+				receipts.length === index.images.length,
+		);
 		if (index.issues.some((issue) => issue.severity === 'error'))
-			result.blockers.push(blocker('layout', 'Review the measured layout or input errors.'));
+			result.blockers.push(blocker('layout', 'Review the indexed state, pixel, layout or input errors.'));
 		else {
 			retain?.(async () => {
 				ensure(current());
 				for (const [i, receipt] of receipts.entries())
-					ensure(current() && recordDigest(await host.read(captureId, i)) === receipt);
-				if (host.mode === 'unity') await recheckVerifiedOutput(job!.verified, job!.plan, draft.digest);
+					ensure(current() && recordDigest(await gate.read.call(host, captureId, i)) === receipt);
+				await renew();
 				ensure(current());
 			});
+			result.evidence = index.images.map((image) => image.id);
+			ensure(result.evidence.length);
 			result.ok = true;
 		}
-	} catch {
-		result.blockers.push(blocker('failed', 'Check fresh runtime logs, images, state and candidate identity.'));
+	} catch (error) {
+		result.blockers.push(
+			error instanceof PreviewLimit
+				? limit()
+				: blocker('failed', 'Check fresh runtime logs, images, state and candidate identity.'),
+		);
 	}
 	return result;
 }
@@ -499,7 +629,7 @@ export async function verifyPreview(draft: Draft, spec: PreviewSpec, host: Previ
 export function correctGeometry(gate: Gate, request: AuthorRequest, preview: PreviewIndex) {
 	const { host } = gate;
 	if (
-		!host.correct ||
+		!gate.correct ||
 		!gate.current() ||
 		!preview.issues.some((issue) => issue.code === 'text_truncated') ||
 		preview.issues.some((issue) => issue.severity === 'error' && issue.code !== 'text_truncated')
@@ -519,7 +649,9 @@ export function correctGeometry(gate: Gate, request: AuthorRequest, preview: Pre
 		};
 	}
 	const original = shape(request);
-	const next = requestData(host.correct(structuredClone(request), structuredClone(preview))) as AuthorRequest;
+	const next = requestData(
+		gate.correct.call(host, structuredClone(request), structuredClone(preview)),
+	) as AuthorRequest;
 	ensure(gate.current() && equal(original, shape(next)) && !equal(next, request));
 	return next;
 }

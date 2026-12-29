@@ -13,6 +13,7 @@ export async function convertWebPreview(
 	packages: string[],
 	branch: string,
 ) {
+	if (branch !== '') throw new Error('Only default-branch preview is supported.');
 	const project = path.dirname(projectPath);
 	const { document, complete, diagnostics } = await reader(project, files).readDetailed(projectPath, {
 		hydrateResourceBytes: true,
