@@ -91,6 +91,24 @@ Base protocol conclusions on maintained repository documentation, pinned public 
 
 Check output naming and settings against public documentation, source projects and paired published artifacts for the relevant version; establish field ownership through real XML tags. Verify behavior separately for each version; runtime compatibility alone does not establish a project or publishing protocol. Prefer paired semantic binary checks, not a lone package or header Version difference.
 
+### Public project diagnostics baseline
+
+`agent/editor-matrix/baseline.json` records input versions, action links and summaries of read-only `ofgui validate --json` reports. `pnpm test:repo` runs only the build-independent baseline tests. Run the full replay separately:
+
+```bash
+pnpm build
+node scripts/editor-matrix/baseline.mjs --json
+pnpm test:baseline
+```
+
+`--json` generates only public samples in temporary directories, compares file sets and bytes before and after each validation, and prints to stdout. `test:baseline` also compares the replay with the checked-in JSON. Rebuild and replay after changes to inputs, readers, validation rules, CLI or decoder capabilities. Check the CLI version, per-sample input digests, `complete` and group differences. Explain changes before replacing the baseline with reviewed public output and retesting. Never replace a complete record with incomplete results.
+
+- The control is the unedited Layabox project from `examples/reward-panel-states/index.mjs`. `scripts/editor-matrix/baseline.mjs` builds the Unity cases from public display-list, package metadata and reference validation tests, using images from `examples/publish-restore` for a cross-package ID collision. The font case probes `renderMode` and `samplePointSize` metadata with nonempty synthetic bytes, not font usability.
+- `total` counts diagnostics. `groups` counts occurrences by code and known rule template, retaining unmatched rules as `unknown`. A rule can fire repeatedly; group counts are not feature gaps. CLI exits 1 and 3 with matching reports retain `invalid` and `incomplete`; no report means collection failed. Action IDs only locate entries in `actions.json`, not coverage evidence (in particular the Layabox control cannot count for Unity). Validation does not establish round-trip fidelity or publishing success; save/reload, `native` and `official` publishing are independently unverified.
+- P1 priorities: first address Loader grouping that blocks write-back and protect font fields. Then check cross-package image identity and publishing risks from dangling action targets, image references and corrupt PNGs, keeping negative cases rejected. Improve issue location and recovery guidance last. Do not count stale references or bad assets as model gaps.
+
+Only with separate explicit authorization, use `node scripts/editor-matrix/baseline.mjs --project <path>` for a read-only local check. It prints just the redacted summary to stdout and never refreshes the public baseline. Keep results outside the repository in the authorized environment.
+
 ## Product documentation and repository diagnosis
 
 Installed packages use `ofgui docs` and `ofgui doctor --json` without a checkout. `pnpm contracts:generate` updates contracts and corpus under `packages/backend/src/generated/` and Core's transaction payload table under `packages/core/src/uam/generated/`; package-version, workflow and thin-skill changes also require regeneration and `pnpm contracts:check`. `pnpm pack:check` verifies CLI/MCP corpus parity, versions, doctor and the packaged skill. Repository prerequisites still use `pnpm repo:doctor`; see [installed docs](./installed-docs.md).

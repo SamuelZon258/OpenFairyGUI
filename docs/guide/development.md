@@ -91,6 +91,24 @@ Agent 评测共用 tarball 安装流程。`pnpm eval:agent --runner reference` �
 
 发布命名与设置结合对应版本的公开文档、工程样本和配对发布物核对；字段落点先统计 source XML 的标签分布。不同版本的行为应分别验证，运行时兼容性不能单独证明工程或发布协议。二进制优先源工程/发布物成对验证，不凭单个包或包头 Version 差异下结论。
 
+### 公开工程诊断基线
+
+`agent/editor-matrix/baseline.json` 只记录输入版本、动作索引和只读 `ofgui validate --json` 的汇总。`pnpm test:repo` 在构建前只运行基线的纯测试；完整重放需单独执行：
+
+```bash
+pnpm build
+node scripts/editor-matrix/baseline.mjs --json
+pnpm test:baseline
+```
+
+`--json` 只在临时目录生成公开样例，逐个比较验证前后的文件集与字节，输出到 stdout。`test:baseline` 还会对照已提交的 JSON。输入、读取器、校验规则、CLI 或解码能力变化后重新构建、重放，核对 CLI 版本、各样例输入摘要、`complete` 和分组差异。先查明变化原因，再用审过的公开输出更新基线并复测；不要用不完整结果覆盖完整记录。
+
+- 对照组是 `examples/reward-panel-states/index.mjs` 生成的未编辑 Layabox 工程。其余是 `scripts/editor-matrix/baseline.mjs` 构造的 Unity 小工程，取材于公开的显示列表、包元数据和引用校验测试，跨包同 ID 图片取自 `examples/publish-restore`。字体只探测 `renderMode`、`samplePointSize` 元数据，使用非空模拟字节，不验证字体可用性。
+- `total` 是诊断条数，`groups` 按错误码和已知规则模板计数，无法识别的规则保留为 `unknown`。同一规则可能触发多次，组数也不是功能缺口数。CLI 退出 1 或 3 且有对应报告时保留 `invalid` 或 `incomplete`，无报告则采集失败。动作编号仅用于查找 `actions.json`，不是覆盖证据（尤其不能将 Layabox 对照组计入 Unity）。验证不证明读写保真或发布成功；保存回读和 `native`、`official` 发布各自未验证。
+- P1 按风险排序：先处理阻断写回的 Loader 分组规则和字体字段保护；再核对跨包图片身份及影响发布的悬空动作、图片引用和损坏 PNG，保留反例的拒绝行为；最后改进定位与修复提示。不要把旧引用或坏素材计为模型缺口。
+
+仅在另获明确授权后，才可运行 `node scripts/editor-matrix/baseline.mjs --project <path>` 只读汇总该本地工程。命令只向 stdout 输出脱敏汇总，不刷新公开基线；结果只可留在仓库外的授权环境。
+
 ## 产品文档与仓库诊断
 
 安装包使用 `ofgui docs` 和 `ofgui doctor --json`，不依赖仓库。语料与契约统一由 `pnpm contracts:generate` 更新到 `packages/backend/src/generated/`，Core 事务载荷结构表更新到 `packages/core/src/uam/generated/`；包版本、工作流或薄 Skill 变化也必须生成并运行 `pnpm contracts:check`。`pnpm pack:check` 验证离线 CLI/MCP 语料一致性、版本、doctor 与随包 Skill。仓库环境诊断仍用 `pnpm repo:doctor`，完整区别见[安装版本文档](./installed-docs.md)。

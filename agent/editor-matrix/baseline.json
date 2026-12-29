@@ -1,0 +1,119 @@
+{
+  "cliVersion": "0.7.0",
+  "roundTrip": "unverified",
+  "publish": {
+    "native": "unverified",
+    "official": "unverified"
+  },
+  "samples": [
+    {
+      "id": "reward-panel",
+      "target": "Layabox",
+      "inputSha256": "eafb4006f2a41434a2208213ca33b13551a0d593907126170736f4d69517cb72",
+      "actionIds": [
+        "project.open"
+      ],
+      "validation": {
+        "status": "valid",
+        "complete": true,
+        "total": 0,
+        "groups": []
+      }
+    },
+    {
+      "id": "loader-group",
+      "target": "Unity",
+      "inputSha256": "7a3f8887e64bb97164dcf0085cd14b677b41a4b6bfbee1c4aa710cf1c841e1b6",
+      "actionIds": [
+        "loader.group.set"
+      ],
+      "validation": {
+        "status": "invalid",
+        "complete": true,
+        "total": 2,
+        "groups": [
+          {
+            "code": "invalid_uam",
+            "rule": "loader-group",
+            "count": 2
+          }
+        ]
+      }
+    },
+    {
+      "id": "cross-package-image",
+      "target": "Unity",
+      "inputSha256": "2858f1b260cd0bb61df3066397aad01b8d44766e4861f1f04c3157ca69398ccc",
+      "actionIds": [
+        "resource.reference.crossPackage"
+      ],
+      "validation": {
+        "status": "valid",
+        "complete": true,
+        "total": 0,
+        "groups": []
+      }
+    },
+    {
+      "id": "font-attributes",
+      "target": "Unity",
+      "inputSha256": "caa3f45cad4806ebf568b6a467e2cb72ff87e2b7875f302700a258d0634ce57a",
+      "actionIds": [
+        "font.ttf.render",
+        "font.ttf.size"
+      ],
+      "validation": {
+        "status": "valid",
+        "complete": true,
+        "total": 0,
+        "groups": []
+      }
+    },
+    {
+      "id": "dangling-references",
+      "target": "Unity",
+      "inputSha256": "d1241316578a21f13a0e300b9b3b9b3b67b30c9e08c896f4a9cc8e4bb66cb5be",
+      "actionIds": [
+        "controller.action.changePage",
+        "image.instance.insert"
+      ],
+      "validation": {
+        "status": "invalid",
+        "complete": true,
+        "total": 2,
+        "groups": [
+          {
+            "code": "dangling_resource_reference",
+            "rule": "image-reference",
+            "count": 1
+          },
+          {
+            "code": "invalid_uam",
+            "rule": "action-target",
+            "count": 1
+          }
+        ]
+      }
+    },
+    {
+      "id": "corrupt-image",
+      "target": "Unity",
+      "inputSha256": "15e9599e17014e8e1f7b7371273f6fcc9ab0a8a83ba4cf177635fa454542537f",
+      "actionIds": [
+        "resource.update.single"
+      ],
+      "validation": {
+        "status": "invalid",
+        "complete": true,
+        "total": 1,
+        "groups": [
+          {
+            "code": "corrupt_source",
+            "rule": "invalid-png",
+            "count": 1
+          }
+        ]
+      }
+    }
+  ]
+}
