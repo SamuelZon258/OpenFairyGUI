@@ -5,6 +5,7 @@ import path from 'node:path';
 import test from 'ava';
 import { NodeIO } from '@openfairygui/core/node';
 import { readProjectAsUam, validateUamProject } from '@openfairygui/core/uam';
+import { createNodeBackendFileSystem } from '../src/node.js';
 import { createBackendRuntime } from './helpers.js';
 
 test('editing and reopening source XML preserves gear timing and component controller overrides', async (t) => {
@@ -170,4 +171,138 @@ test('loader group survives a sibling edit', async (t) => {
 	t.deepEqual(xml.match(/\bgroup="[^"]*"/g), ['group="g1"', 'group="g1"']);
 	const after = await readProjectAsUam(new NodeIO(), fairyPath, { hydrateResourceBytes: true });
 	t.deepEqual(validateUamProject(after), []);
+});
+
+test('unrepresented resource attributes allow inspection but block clean, dirty and copied sessions', async (t) => {
+	const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-unsupported-attributes-'));
+	t.teardown(() => fs.rm(directory, { recursive: true, force: true }));
+	const fairyPath = path.join(directory, 'Project.fairy');
+	const assets = path.join(directory, 'assets', 'Main');
+	const branch = path.join(directory, 'assets_night', 'Main');
+	await fs.mkdir(assets, { recursive: true });
+	await fs.mkdir(branch, { recursive: true });
+	await fs.writeFile(fairyPath, '<projectDescription id="attributes" type="Unity" version="3.0"/>');
+	await fs.writeFile(
+		path.join(assets, 'package.xml'),
+		`<packageDescription id="pkg"><resources>
+		<font id="face" name="Face.ttf" renderMode="sdfaa" samplePointSize="60" italicStyle="18" boldWeight="0" atlasPadding="9"/>
+		<component id="host" name="Host.xml"/>
+	</resources></packageDescription>`,
+	);
+	await fs.writeFile(path.join(assets, 'Face.ttf'), 'font probe');
+	await fs.writeFile(
+		path.join(assets, 'Host.xml'),
+		'<component size="20,20"><displayList><text id="title" name="title" xy="0,0" text="Title"/></displayList></component>',
+	);
+	await fs.writeFile(
+		path.join(branch, 'package_branch.xml'),
+		'<branchDescription><resources><image id="icon" name="Icon.svg" disableTrim="true"/></resources></branchDescription>',
+	);
+	await fs.writeFile(path.join(branch, 'Icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>');
+	const snapshot = async () =>
+		Promise.all(
+			(await fs.readdir(directory, { recursive: true, withFileTypes: true })).map(async (entry) => {
+				const file = path.join(entry.parentPath, entry.name);
+				return [file, entry.isDirectory() ? null : await fs.readFile(file)];
+			}),
+		);
+	const sourceBefore = await snapshot();
+	const base = createNodeBackendFileSystem();
+	let targetProbes = 0;
+	const fileSystem = {
+		...base,
+		resolvePath: async (file: string) => {
+			targetProbes++;
+			return base.resolvePath(file);
+		},
+	};
+	const runtime = createBackendRuntime({ fileSystem, allowedProjectRoots: [directory] });
+	const opened = await runtime.openSession({ projectPath: fairyPath });
+	assert(opened.ok);
+	const { sessionId } = opened.data;
+	const copy = path.join(directory, 'copy.fairy');
+	try {
+		t.is(opened.data.uamFidelity, 'unsupported');
+		const state = runtime.readSessionState({ sessionId, expectedRevision: 0 });
+		assert(state.ok);
+		t.false(state.data.readComplete);
+		t.is(state.data.project.unsupportedResourceAttributes?.length, 4);
+		t.like(state.data.project.packages[0]!.resources[0]!, {
+			kind: 'font',
+			metadata: { renderMode: 'sdfaa', samplePointSize: 60 },
+		});
+		t.deepEqual(
+			state.data.readDiagnostics.map(({ code, path }) => [code, path]),
+			[
+				['unsupported_resource_attribute', 'assets/Main/package.xml#resources[0].italicStyle'],
+				['unsupported_resource_attribute', 'assets/Main/package.xml#resources[0].boldWeight'],
+				['unsupported_resource_attribute', 'assets/Main/package.xml#resources[0].atlasPadding'],
+				['unsupported_resource_attribute', 'assets_night/Main/package_branch.xml#resources[0].disableTrim'],
+			],
+		);
+		const validation = runtime.validateSession({ sessionId });
+		assert(validation.ok);
+		t.false(validation.data.complete);
+		t.is(validation.data.status, 'incomplete');
+		t.is(validation.data.diagnostics.length, 4);
+		const clean = await runtime.saveSession({ sessionId, expectedRevision: 0 });
+		assert(!clean.ok);
+		t.is(clean.error.code, 'uam_fidelity_unsupported');
+		const draft = await runtime.applyTransaction({
+			sessionId,
+			expectedRevision: 0,
+			operations: [
+				{
+					kind: 'detachDisplayNode',
+					selector: { packageId: 'pkg', componentResourceId: 'host', displayNodeId: 'title' },
+				},
+			],
+		});
+		assert(draft.ok);
+		const beforeSave = runtime.readSessionState({ sessionId, expectedRevision: 1 });
+		assert(beforeSave.ok);
+		t.true(beforeSave.data.dirty);
+		t.deepEqual(
+			beforeSave.data.project.unsupportedResourceAttributes,
+			state.data.project.unsupportedResourceAttributes,
+		);
+		targetProbes = 0;
+		const dirty = await runtime.saveSession({ sessionId, expectedRevision: 1, targetPath: fairyPath });
+		assert(!dirty.ok);
+		t.is(dirty.error.code, 'uam_fidelity_unsupported');
+		const exported = await runtime.materializeSession({ sessionId, expectedRevision: 1, targetPath: copy });
+		assert(!exported.ok);
+		t.is(exported.error.code, 'uam_fidelity_unsupported');
+		t.is(targetProbes, 0);
+		const afterSave = runtime.readSessionState({ sessionId, expectedRevision: 1 });
+		assert(afterSave.ok);
+		t.deepEqual(afterSave.data, beforeSave.data);
+	} finally {
+		await runtime.closeSession({ sessionId });
+	}
+	const project = await readProjectAsUam(new NodeIO(), fairyPath, { hydrateResourceBytes: true });
+	const memory = runtime.openProjectSession({ project: structuredClone(project) });
+	assert(memory.ok);
+	try {
+		t.is(memory.data.uamFidelity, 'unsupported');
+		const sessionId = memory.data.sessionId;
+		const state = runtime.readSessionState({ sessionId });
+		assert(state.ok);
+		t.false(state.data.readComplete);
+		t.is(state.data.project.unsupportedResourceAttributes?.length, 4);
+		t.is(state.data.readDiagnostics.length, 4);
+		const refused = await runtime.saveSession({ sessionId, expectedRevision: 0 });
+		assert(!refused.ok);
+		t.is(refused.error.code, 'uam_fidelity_unsupported');
+		const result = await runtime.materializeSession({
+			sessionId,
+			expectedRevision: 0,
+			storage: { fairyPath: copy, fileSystem },
+		});
+		assert(!result.ok);
+		t.is(result.error.code, 'uam_fidelity_unsupported');
+	} finally {
+		await runtime.closeSession({ sessionId: memory.data.sessionId });
+	}
+	t.deepEqual(await snapshot(), sourceBefore);
 });

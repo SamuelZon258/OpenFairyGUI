@@ -1,7 +1,7 @@
 import type { LabelInputSettings } from '../properties/g-component.js';
 import type { ControllerHomePageType } from '../properties/controller.js';
 import type { ProjectSettings } from '../types/settings.js';
-import type { ProjectDiagnostic } from '../validation.js';
+import type { ProjectDiagnostic, UnsupportedResourceAttribute } from '../validation.js';
 
 export interface UamPoint {
 	x: number;
@@ -37,6 +37,8 @@ export interface UamRelation {
 }
 
 export interface UamProject {
+	/** Original XML locations that make this snapshot unsuitable for project writes. */
+	readonly unsupportedResourceAttributes?: readonly UnsupportedResourceAttribute[];
 	projectId: string;
 	projectType: number;
 	version: string;

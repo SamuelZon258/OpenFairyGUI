@@ -1,4 +1,5 @@
 import { Graph } from 'property-graph';
+import type { UnsupportedResourceAttribute } from './validation.js';
 import type { Extension } from './extension.js';
 import {
 	type Property,
@@ -76,6 +77,7 @@ export class Document {
 	private _root: Root = new Root(this._graph);
 	private _logger: ILogger = Logger.DEFAULT_INSTANCE;
 	private _projectDir = '';
+	private readonly _unsupportedResourceAttributes: UnsupportedResourceAttribute[] = [];
 
 	private static _GRAPH_DOCUMENTS = new WeakMap<Graph<Property>, Document>();
 
@@ -103,6 +105,15 @@ export class Document {
 	public setLogger(logger: ILogger): Document {
 		this._logger = logger;
 		return this;
+	}
+
+	/** @internal Source loss markers are append-only, even if an edit removes the affected resource. */
+	public addUnsupportedResourceAttribute({ path, packageId, resourceId }: UnsupportedResourceAttribute): void {
+		this._unsupportedResourceAttributes.push(Object.freeze({ path, packageId, resourceId }));
+	}
+
+	public listUnsupportedResourceAttributes(): readonly UnsupportedResourceAttribute[] {
+		return this._unsupportedResourceAttributes.slice();
 	}
 
 	public getProjectDir(): string {

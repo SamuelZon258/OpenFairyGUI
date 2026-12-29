@@ -23,6 +23,10 @@ Desktop integer geometry (size, position, restrictions, margins, clip softness, 
 
 Directory enumeration failures produce `unreadable_source` and an incomplete read. Only an explicitly missing optional assets directory is treated as empty. Adapters can use stat to distinguish files/directories; without stat, ENOTDIR/TypeMismatchError during directory probing means a file, while access failures remain errors. Backend prevents full write-back from incomplete reads.
 
+When a direct child of `resources` in `package.xml` or `package_branch.xml` contains `italicStyle`, `boldWeight`, `atlasPadding` or `disableTrim` (even `0`, `false` or an empty string), detailed reads report `unsupported_resource_attribute` for each occurrence and return `complete: false`. The project remains inspectable. The read-only UAM `unsupportedResourceAttributes` list records relative descriptor paths, resource indices, attribute names and package/resource IDs, not attribute values. `validateProject` reports incompleteness even without separate reader diagnostics.
+
+Neither ordinary nor detailed reads permit writing the affected model back or saving a copy. Core throws `ProjectIOError`. Backend reports `uamFidelity: 'unsupported'` and rejects save and materialization with `uam_fidelity_unsupported`. Preserve the original and use a tool that can represent the fields; do not remove the attributes or markers to bypass the guard.
+
 ## API and CLI
 
 ```ts

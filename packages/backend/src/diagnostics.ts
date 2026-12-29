@@ -210,6 +210,7 @@ export const BACKEND_DIAGNOSTIC_GUIDES = [
 	{ code: 'unsupported_text_field_target', owners: ['core.transaction'], remediation: unsupported },
 	{ code: 'unsupported_display_node_field', owners: ['core.transaction'], remediation: unsupported },
 	{ code: 'unsupported_operation_batch', owners: ['core.transaction'], remediation: unsupported },
+	{ code: 'unsupported_resource_attribute', owners: ['core.validation'], remediation: capability },
 	{ code: 'unsupported_resource_kind', owners: ['core.transaction', 'core.validation'], remediation: unsupported },
 	{ code: 'invalid_project_settings', owners: ['core.transaction'], remediation: payload },
 	{ code: 'invalid_package_settings', owners: ['core.transaction'], remediation: payload },

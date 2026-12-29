@@ -9,6 +9,8 @@ export { Extension } from './extension.js';
 export {
 	createProjectValidationReport,
 	sortProjectDiagnostics,
+	unsupportedResourceAttributeDiagnostic,
+	type UnsupportedResourceAttribute,
 	type ProjectDiagnostic,
 	type ProjectDiagnosticCode,
 	type ProjectDiagnosticSeverity,

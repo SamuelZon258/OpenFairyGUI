@@ -32,6 +32,8 @@ flowchart TD
 
 工程读取、UAM 检查和宿主源数据解码分层；invalid 是确定错误，incomplete 是能力或数据不足。保存仅处理工程拥有的文件，使用暂存、身份复核和回滚，保留不相关根目录内容；清理失败报告备份位置。路径授权、真实文件身份和锁归 Backend/宿主，MCP 注解不是授权。
 
+工程读取器在投影前标记[无法写回的资源属性](./project-validation.md)。Document 与 UAM 在转换和事务中保留原始位置；Functions 将其计入不完整验证，Backend 对文件会话与导入的 UAM 会话执行同一保真保护，Core Writer 也在写入前拒绝。
+
 发布由 Functions 的 Node/Web 宿主执行。MCP 默认不开启发布；显式注入的 publish 回调拥有路径授权、输出范围与插件策略，不改变 Backend 方法集合。CLI tx 每次打开新会话，在同一锁内预演、提交、验证、保存并关闭；跨进程预演不保留会话 revision。
 
 事务预校验先由 `preflight/operation-shape.ts` 检查操作外形及 selector 字面量；外形表受正式事务类型约束。`payload-schema.ts` 按生成的 `uam/generated/operation-payload-schema.ts` 逐字段检查快照载荷的类型、必填与未声明字段、有限数值、固定长度数组、字节和循环引用，报告具体字段路径及所属领域诊断码，不引入 MCP 传输上限。任一结构错误停止后续领域语义检查。诊断文本通过 `describeValue` 避免转换调用方对象，执行中的意外异常转为 `execution_failure`。

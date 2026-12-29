@@ -63,7 +63,7 @@ import type {
 	UamXYGearValue,
 } from './model.js';
 import { normalizeResourceFolderPath } from '../utils/resource-folder.js';
-import { cloneSettings } from './bridge-shared.js';
+import { cloneSettings, retainUnsupportedResourceAttributes } from './bridge-shared.js';
 
 function normalizePackagePublish(publish: UamPackagePublish | null | undefined): UamPackagePublish | null {
 	if (!publish) return null;
@@ -1215,7 +1215,7 @@ function normalizePackage(pkg: UamPackage): UamPackage {
 
 export function normalizeUamProject(project: UamProject): UamProject {
 	const settings = project.settings ?? {};
-	return {
+	const normalized: UamProject = {
 		projectId: project.projectId,
 		projectType: project.projectType ?? 0,
 		version: project.version || '3.0',
@@ -1228,4 +1228,5 @@ export function normalizeUamProject(project: UamProject): UamProject {
 		}),
 		packages: (project.packages ?? []).map(normalizePackage),
 	};
+	return retainUnsupportedResourceAttributes(normalized, project.unsupportedResourceAttributes);
 }

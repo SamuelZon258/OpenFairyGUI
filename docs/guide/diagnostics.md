@@ -325,6 +325,14 @@ URI: `openfairygui://docs/diagnostics/unsupported_operation_batch`
 
 Read the operation schema, capabilities and reported target kind/field. Stop unsupported work or replan using supported operations with equivalent intended semantics. Never silently drop fields or objects to make a transaction pass.
 
+### unsupported_resource_attribute
+
+Owners: `core.validation` · Recovery: `host-action`
+
+URI: `openfairygui://docs/diagnostics/unsupported_resource_attribute`
+
+Read capability/error details. Ask the host to provide the required filesystem, decoder or complete UAM adapter. Preserve the session and unsaved work; do not substitute a lossy path or bypass checks.
+
 ### unsupported_resource_kind
 
 Owners: `core.transaction`, `core.validation` · Recovery: `revise-operation`
@@ -857,5 +865,5 @@ Inspect the execution/cache failure and current session/revision. Preserve sourc
 <!-- product-facts:start -->
 Package: `0.7.0` · Backend contract: `3.0.0` · Capability schema: `15`
 
-Operations: 41 · Backend methods: 17 · CLI commands: 16 · Diagnostic codes: 104
+Operations: 41 · Backend methods: 17 · CLI commands: 16 · Diagnostic codes: 105
 <!-- product-facts:end -->

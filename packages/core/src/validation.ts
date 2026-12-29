@@ -18,6 +18,7 @@ export type ProjectDiagnosticCode =
 	| 'missing_source'
 	| 'unreadable_source'
 	| 'corrupt_source'
+	| 'unsupported_resource_attribute'
 	| 'unsupported_resource_kind'
 	| 'decode_capability_unavailable';
 
@@ -31,6 +32,28 @@ export interface ProjectDiagnostic {
 	resourceId?: string;
 	nodeId?: string;
 	sourcePath?: string;
+}
+
+/** Location of an unrepresented attribute in the original package descriptor. No source values are stored. */
+export interface UnsupportedResourceAttribute {
+	readonly path: string;
+	readonly packageId: string;
+	readonly resourceId: string;
+}
+
+export function unsupportedResourceAttributeDiagnostic({
+	path,
+	packageId,
+	resourceId,
+}: UnsupportedResourceAttribute): ProjectDiagnostic {
+	return {
+		severity: 'warning',
+		code: 'unsupported_resource_attribute',
+		path,
+		packageId,
+		resourceId,
+		message: `Cannot preserve resource attribute at ${path}. Project writeback is disabled.`,
+	};
 }
 
 export interface ProjectValidationReport {
@@ -53,6 +76,7 @@ export function createProjectValidationReport(
 	complete = true,
 ): ProjectValidationReport {
 	const sorted = sortProjectDiagnostics(diagnostics);
+	if (sorted.some(({ code }) => code === 'unsupported_resource_attribute')) complete = false;
 	return {
 		status: sorted.some((diagnostic) => diagnostic.severity === 'error')
 			? 'invalid'

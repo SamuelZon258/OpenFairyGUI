@@ -3,7 +3,16 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { getFixtureProjectPath } from '@openfairygui/test-utils';
-import { Document, liftDocumentToUamProject, materializeUamProject, PropertyType } from '../src/index.js';
+import {
+	applyUamTransaction,
+	Document,
+	liftDocumentToUamProject,
+	materializeUamProject,
+	normalizeUamProject,
+	PropertyType,
+	readProjectAsUam,
+	writeProjectFromUam,
+} from '../src/index.js';
 import { NodeIO } from '../src/node.js';
 
 const _PROJECT_PATH = getFixtureProjectPath('FairyGUI-unity', 'UIProject/FairyGUI-Unity-Examples.fairy');
@@ -470,4 +479,139 @@ test('round-trip: SWF resources survive UAM and hydrated project writes', async 
 	} finally {
 		await fs.rm(tmpDir, { recursive: true, force: true });
 	}
+});
+
+// Synthetic loss probes, not evidence of editor defaults or tag ownership.
+for (const [field, value, tag, name] of [
+	['italicStyle', '23', 'font', 'Face.ttf'],
+	['boldWeight', '0', 'font', 'Face.ttf'],
+	['atlasPadding', '7', 'font', 'Face.ttf'],
+	['disableTrim', 'false', 'image', 'Icon.svg'],
+] as const) {
+	for (const branch of ['', 'night']) {
+		test(`unrepresented field blocks destructive write: ${field} (${branch || 'base'})`, async (t) => {
+			const io = new NodeIO();
+			const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-attribute-'));
+			t.teardown(() => fs.rm(root, { recursive: true, force: true }));
+			const fairyPath = path.join(root, 'Project.fairy');
+			const main = path.join(root, 'assets', 'Main');
+			const assets = branch ? path.join(root, 'assets_night', 'Main') : main;
+			const descriptor = path.join(assets, branch ? 'package_branch.xml' : 'package.xml');
+			const asset = path.join(assets, name);
+			await fs.mkdir(main, { recursive: true });
+			await fs.writeFile(fairyPath, '<projectDescription id="attr" type="Unity" version="3.0"/>');
+			if (branch) {
+				await fs.mkdir(assets, { recursive: true });
+				await fs.writeFile(
+					path.join(main, 'package.xml'),
+					'<packageDescription id="pkg"><resources/></packageDescription>',
+				);
+			}
+			const resource = `<${tag} id="res" name="${name}" path="/" ${field}="${value}"/>`;
+			await fs.writeFile(
+				descriptor,
+				branch
+					? `<branchDescription><resources>${resource}</resources></branchDescription>`
+					: `<packageDescription id="pkg"><resources>${resource}</resources></packageDescription>`,
+			);
+			await fs.writeFile(
+				asset,
+				tag === 'font' ? 'font probe' : '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>',
+			);
+			const snapshot = () =>
+				Promise.all(
+					[fairyPath, path.join(main, 'package.xml'), descriptor, asset].map((file) => fs.readFile(file)),
+				);
+			const sourceBefore = await snapshot();
+			const project = await readProjectAsUam(io, fairyPath, { hydrateResourceBytes: true });
+			const edited = applyUamTransaction(structuredClone(project), [
+				{ kind: 'setResourceFavorite', selector: { packageId: 'pkg', resourceId: 'res' }, favorite: true },
+			]);
+			t.true(edited.packages[0]!.resources[0]!.favorite);
+			const rejection = { name: 'ProjectIOError', message: new RegExp(field) };
+			await t.throwsAsync(writeProjectFromUam(io, edited, fairyPath), rejection);
+			t.deepEqual(await snapshot(), sourceBefore);
+			const detailed = await io.readProjectDetailed(fairyPath, { hydrateResourceBytes: true });
+			t.false(detailed.complete);
+			t.is(detailed.diagnostics.length, 1);
+			const location = {
+				path: `${path.relative(root, descriptor).split(path.sep).join('/')}#resources[0].${field}`,
+				packageId: 'pkg',
+				resourceId: 'res',
+			};
+			t.like(detailed.diagnostics[0]!, { ...location, code: 'unsupported_resource_attribute' });
+			t.deepEqual(edited.unsupportedResourceAttributes, [location]);
+			for (const snapshot of [project, edited]) {
+				t.false(Reflect.deleteProperty(snapshot, 'unsupportedResourceAttributes'));
+				t.true(Object.isFrozen(snapshot.unsupportedResourceAttributes));
+			}
+			const copy = path.join(root, 'copy.fairy');
+			await t.throwsAsync(io.writeProject(detailed.document!, copy), rejection);
+			const lifted = normalizeUamProject(liftDocumentToUamProject(detailed.document!));
+			await t.throwsAsync(io.writeProject(materializeUamProject(lifted, { validate: false }), copy), rejection);
+			await t.throwsAsync(writeProjectFromUam(io, project, copy), rejection);
+			await t.throwsAsync(fs.stat(copy), { code: 'ENOENT' });
+			t.deepEqual(await snapshot(), sourceBefore);
+		});
+	}
+}
+
+test('clean resource descriptors keep supported attributes without synthesizing unverified fields', async (t) => {
+	const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-attribute-clean-'));
+	t.teardown(() => fs.rm(root, { recursive: true, force: true }));
+	const fairyPath = path.join(root, 'Project.fairy');
+	const assets = path.join(root, 'assets', 'Main');
+	const descriptor = path.join(assets, 'package.xml');
+	await fs.mkdir(assets, { recursive: true });
+	await fs.writeFile(fairyPath, '<projectDescription id="clean" type="Unity" version="3.0"/>');
+	await fs.writeFile(
+		descriptor,
+		`<packageDescription id="pkg"><resources>
+		<font id="face" name="Face.ttf" renderMode="sdfaa" samplePointSize="60"/>
+		<image id="icon" name="Icon.svg" qualityOption="source" duplicatePadding="true"/>
+	</resources><publish name="Main"><atlas index="0" name="atlasPadding"/></publish></packageDescription>`,
+	);
+	await fs.writeFile(path.join(assets, 'Face.ttf'), 'font probe');
+	await fs.writeFile(path.join(assets, 'Icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>');
+	const io = new NodeIO();
+	const project = await readProjectAsUam(io, fairyPath, { hydrateResourceBytes: true });
+	t.false('unsupportedResourceAttributes' in project);
+	const edited = applyUamTransaction(project, [
+		{ kind: 'setResourceFavorite', selector: { packageId: 'pkg', resourceId: 'icon' }, favorite: true },
+	]);
+	await writeProjectFromUam(io, edited, fairyPath);
+	t.notRegex(await fs.readFile(descriptor, 'utf8'), /\b(?:italicStyle|boldWeight|atlasPadding|disableTrim)=/);
+	const reread = await readProjectAsUam(io, fairyPath, { hydrateResourceBytes: true });
+	t.like(reread.packages[0]!.resources[0]!, { kind: 'font', metadata: { renderMode: 'sdfaa', samplePointSize: 60 } });
+	t.like(reread.packages[0]!.resources[1]!, {
+		kind: 'image',
+		favorite: true,
+		image: { qualityOption: 'source', duplicatePadding: true },
+	});
+});
+
+test('resource loss guards use direct attributes only and protect cleanup of an incomplete previous project', async (t) => {
+	const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-attribute-location-'));
+	t.teardown(() => fs.rm(root, { recursive: true, force: true }));
+	const fairyPath = path.join(root, 'Project.fairy');
+	const assets = path.join(root, 'assets', 'Main');
+	const descriptor = path.join(assets, 'package.xml');
+	await fs.mkdir(assets, { recursive: true });
+	await fs.writeFile(fairyPath, '<projectDescription id="locations" type="Unity" version="3.0"/>');
+	const source = `<packageDescription id="pkg"><resources>
+		<misc id="one" name="One.txt"><other atlasPadding="8"/></misc>
+	</resources><resources><misc id="two" name="Two.txt" italicStyle=""/></resources>
+	<publish><atlas disableTrim="true"/></publish></packageDescription>`;
+	await fs.writeFile(descriptor, source);
+	const io = new NodeIO();
+	const document = await io.readProject(fairyPath);
+	const previousProject = liftDocumentToUamProject(document);
+	t.deepEqual(previousProject.unsupportedResourceAttributes, [
+		{ path: 'assets/Main/package.xml#resources[1].italicStyle', packageId: 'pkg', resourceId: 'two' },
+	]);
+	const rejection = { name: 'ProjectIOError', message: /italicStyle/ };
+	await t.throwsAsync(io.writeProject(document, fairyPath), rejection);
+	const clean = liftDocumentToUamProject(new Document());
+	await t.throwsAsync(writeProjectFromUam(io, clean, fairyPath, { previousProject }), rejection);
+	t.is(await fs.readFile(descriptor, 'utf8'), source);
 });

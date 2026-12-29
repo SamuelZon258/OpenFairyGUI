@@ -40,3 +40,38 @@ test('validateProjectWeb reports unavailable browser decoding as incomplete', as
 	t.is(report.status, 'incomplete');
 	t.true(report.diagnostics.some((diagnostic) => diagnostic.code === 'decode_capability_unavailable'));
 });
+
+test('validateProject keeps unsupported resource attributes incomplete with or without reader diagnostics', (t) => {
+	const project = {
+		...createMinimalUamProject('validation'),
+		unsupportedResourceAttributes: [
+			{ path: 'assets/Main/package.xml#resources[0].atlasPadding', packageId: 'pkg', resourceId: 'font' },
+			{ path: 'assets/Main/package.xml#resources[0].italicStyle', packageId: 'pkg', resourceId: 'font' },
+			{
+				path: 'assets_night/Main/package_branch.xml#resources[0].atlasPadding',
+				packageId: 'pkg',
+				resourceId: 'font',
+			},
+		],
+	};
+	const report = validateProject(project);
+	t.false(report.complete);
+	t.is(report.status, 'incomplete');
+	t.is(report.diagnostics.length, 3);
+	t.true(report.diagnostics.every(({ code }) => code === 'unsupported_resource_attribute'));
+	const readDiagnostics = [
+		...report.diagnostics.slice(0, 1),
+		{ code: 'missing_source' as const, severity: 'error' as const, path: 'other', message: 'missing' },
+	];
+	const merged = validateProject(project, { readDiagnostics, complete: true });
+	t.false(merged.complete);
+	t.deepEqual(
+		merged.diagnostics.filter(({ code }) => code !== 'missing_source'),
+		report.diagnostics,
+	);
+	t.true(merged.diagnostics.some(({ code }) => code === 'missing_source'));
+	t.is(merged.status, 'invalid');
+	const differentResource = { ...report.diagnostics[0]!, resourceId: 'other' };
+	const distinct = validateProject(project, { readDiagnostics: [differentResource] });
+	t.is(distinct.diagnostics.length, 4);
+});

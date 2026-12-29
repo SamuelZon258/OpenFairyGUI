@@ -29,6 +29,10 @@ SVG 源文件校验接受标准的 `xmlns="http://www.w3.org/2000/svg"` 命名�
 
 工程根、`assets`、分支或资源子目录枚举失败会产生 `unreadable_source`，详细读取返回 `complete: false`；只有可选 `assets` 目录明确不存在时才按空目录处理。返回混合文件/目录条目的适配器可通过 `stat` 区分目录；未提供 `stat` 时，资源子目录探测将 `ENOTDIR` / `TypeMismatchError` 视为普通文件并跳过，其他读取错误仍会报告，失败条目不会登记为空资源目录。Backend 将不完整文件读取标记为不支持完整写回，避免用部分模型覆盖源工程。
 
+`package.xml` 或 `package_branch.xml` 的 `resources` 直接子元素只要出现 `italicStyle`、`boldWeight`、`atlasPadding` 或 `disableTrim`（包括 `0`、`false` 和空串），详细读取就逐项报告 `unsupported_resource_attribute`，并返回 `complete: false`。仍可检查工程；UAM 的只读 `unsupportedResourceAttributes` 记录相对描述文件、资源序号、属性名及包和资源 ID，不存属性值。`validateProject` 即使未另传读取诊断也会报告不完整。
+
+普通及详细读取所得模型都不能写回或另存：Core 抛出 `ProjectIOError`，Backend 会话显示 `uamFidelity: 'unsupported'`，保存和物化返回 `uam_fidelity_unsupported`。保留原件；不要删除属性或标记来绕过检查，改用能完整承载这些字段的工具。
+
 当前纳入严格检查的已建模字段在进入宽松读取器前执行词法检查：布尔值接受 `true`、`false`、`1`、`0`；浮点值必须是有限十进制数，元组长度必须准确；透明度必须在 `0..1`；整数必须符合字段的 `Int32` 约束；枚举必须是当前读取器正式支持的取值。失败时报告 `invalid_project_value`，避免 `parseInt`、`parseFloat` 或默认枚举分支把错误值静默改成看似有效的 UAM。
 
 ## API

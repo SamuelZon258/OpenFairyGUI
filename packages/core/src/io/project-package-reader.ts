@@ -1,4 +1,5 @@
 import { ProjectIOError } from './errors.js';
+import { unsupportedResourceAttributeDiagnostic } from '../validation.js';
 import type { Document } from '../document.js';
 import type { Package } from '../properties/package.js';
 import { normalizeResourceFolderPath } from '../utils/resource-folder.js';
@@ -67,7 +68,12 @@ interface ResourceXmlAttrs extends XmlNode {
 	atlas?: string;
 }
 
-function getOrderedPackageResourceItems(xmlContent: string): Array<{ tagName: string; attrs: ResourceXmlAttrs }> {
+function readOrderedPackageResourceItems(
+	xmlContent: string,
+	ctx: ReaderContext,
+	packageId: string,
+	descriptor: string,
+): Array<{ tagName: string; attrs: ResourceXmlAttrs }> {
 	const ordered = parseXMLPreserveOrder(xmlContent);
 	const descriptionEntry = ordered.find((entry) => 'packageDescription' in entry || 'branchDescription' in entry);
 	if (!descriptionEntry) return [];
@@ -76,23 +82,31 @@ function getOrderedPackageResourceItems(xmlContent: string): Array<{ tagName: st
 			? descriptionEntry.packageDescription
 			: descriptionEntry.branchDescription;
 	const packageChildren = Array.isArray(description) ? (description as OrderedXmlEntry[]) : [];
-	const resourcesEntry = packageChildren.find((entry) => 'resources' in entry);
-	if (!resourcesEntry) return [];
-	const resourcesChildren = Array.isArray(resourcesEntry.resources)
-		? (resourcesEntry.resources as OrderedXmlEntry[])
-		: [];
-
-	return resourcesChildren.flatMap((entry) => {
-		const tagName = Object.keys(entry).find((key) => key !== ':@' && key !== '#text');
-		if (!tagName) return [];
-		const attrs = (entry[':@'] as Record<string, unknown> | undefined) ?? {};
-		return [
-			{
-				tagName,
-				attrs: attrs as ResourceXmlAttrs,
-			},
-		];
-	});
+	const sections = packageChildren.filter((entry) => 'resources' in entry);
+	const items: Array<{ tagName: string; attrs: ResourceXmlAttrs }> = [];
+	let index = 0;
+	for (const section of sections) {
+		if (!Array.isArray(section.resources)) continue;
+		for (const entry of section.resources as OrderedXmlEntry[]) {
+			const tagName = Object.keys(entry).find((key) => key !== ':@' && key !== '#text');
+			if (!tagName) continue;
+			const attrs = (entry[':@'] as ResourceXmlAttrs | undefined) ?? {};
+			// Only the first resources section is modeled. Check every section before projection discards attributes.
+			if (section === sections[0]) items.push({ tagName, attrs });
+			for (const field of ['italicStyle', 'boldWeight', 'atlasPadding', 'disableTrim']) {
+				if (!Object.hasOwn(attrs, field)) continue;
+				const attribute = {
+					path: `${descriptor}#resources[${index}].${field}`,
+					packageId,
+					resourceId: attrs.id ?? '',
+				};
+				ctx.document.addUnsupportedResourceAttribute(attribute);
+				ctx.addDiagnostic(unsupportedResourceAttributeDiagnostic(attribute));
+			}
+			index++;
+		}
+	}
+	return items;
 }
 
 export function linkPackageBranchItems(doc: Document): void {
@@ -154,6 +168,13 @@ export async function readPackageDescription(
 	if (!branchName) {
 		const packageId = readXmlAttr<string>(desc, PROJECT_XML_PROTOCOL.packageDescription.attrs.id) || '';
 		pkg.setId(packageId);
+	}
+	const descriptor = branchName
+		? `assets_${branchName}/${dirName}/package_branch.xml`
+		: `assets/${dirName}/package.xml`;
+	const orderedResources = readOrderedPackageResourceItems(content, ctx, pkg.getId(), descriptor);
+
+	if (!branchName) {
 		const serializedBranchNames = readXmlAttr<string>(
 			desc,
 			PROJECT_XML_PROTOCOL.packageDescription.attrs.branchNames,
@@ -268,7 +289,6 @@ export async function readPackageDescription(
 		? fs.join(ctx.basePath, `assets_${branchName}`, dirName)
 		: fs.join(ctx.basePath, 'assets', dirName);
 	const resources = desc.resources;
-	const orderedResources = getOrderedPackageResourceItems(content);
 	const folderEntries =
 		orderedResources.length > 0
 			? orderedResources.filter((entry) => entry.tagName === 'folder').map((entry) => entry.attrs)

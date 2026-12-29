@@ -37,7 +37,7 @@ function createCapabilityUnavailableError(message: string): BackendCapabilityUna
 function createUamFidelityUnsupportedError(session: BackendSessionState): UamFidelityUnsupportedError {
 	return {
 		code: 'uam_fidelity_unsupported',
-		message: 'The source project contains formal properties that the current UAM cannot preserve.',
+		message: 'The current UAM cannot guarantee lossless writeback of this source project.',
 		sessionId: session.sessionId,
 		canonicalPathKey: session.canonicalPathKey,
 	};
@@ -173,12 +173,11 @@ export class PersistenceService {
 		if (!session || session.closed) {
 			return failure('authoring', startedAt, createSessionNotFoundError(input.sessionId));
 		}
-		const fileSystem = session.fileSystem ?? input.fileSystem;
-		if (!fileSystem) {
+		if (input.expectedRevision !== undefined && input.expectedRevision !== session.revision) {
 			return failure(
 				'authoring',
 				startedAt,
-				createCapabilityUnavailableError('saveSession requires an injected BackendFileSystem adapter.'),
+				createStaleWriteError(session, input.expectedRevision),
 				toSessionSnapshot(session, this.context.capabilities),
 				{
 					sessionId: session.sessionId,
@@ -186,11 +185,25 @@ export class PersistenceService {
 				},
 			);
 		}
-		if (input.expectedRevision !== undefined && input.expectedRevision !== session.revision) {
+		if (session.uamFidelity === 'unsupported') {
 			return failure(
 				'authoring',
 				startedAt,
-				createStaleWriteError(session, input.expectedRevision),
+				createUamFidelityUnsupportedError(session),
+				toSessionSnapshot(session, this.context.capabilities),
+				{
+					sessionId: session.sessionId,
+					revision: session.revision,
+				},
+			);
+		}
+
+		const fileSystem = session.fileSystem ?? input.fileSystem;
+		if (!fileSystem) {
+			return failure(
+				'authoring',
+				startedAt,
+				createCapabilityUnavailableError('saveSession requires an injected BackendFileSystem adapter.'),
 				toSessionSnapshot(session, this.context.capabilities),
 				{
 					sessionId: session.sessionId,
@@ -216,18 +229,6 @@ export class PersistenceService {
 				sessionId: session.sessionId,
 				revision: session.revision,
 			});
-		}
-		if (session.uamFidelity === 'unsupported') {
-			return failure(
-				'authoring',
-				startedAt,
-				createUamFidelityUnsupportedError(session),
-				toSessionSnapshot(session, this.context.capabilities),
-				{
-					sessionId: session.sessionId,
-					revision: session.revision,
-				},
-			);
 		}
 
 		const committedPaths: string[] = [];
@@ -347,6 +348,19 @@ export class PersistenceService {
 			);
 		}
 
+		if (session.uamFidelity === 'unsupported') {
+			return failure(
+				'authoring',
+				startedAt,
+				createUamFidelityUnsupportedError(session),
+				toSessionSnapshot(session, this.context.capabilities),
+				{
+					sessionId: session.sessionId,
+					revision: session.revision,
+				},
+			);
+		}
+
 		const storageTarget = input.storage ? storageCanonicalTarget(input.storage) : null;
 		const fileSystem = storageTarget?.fileSystem ?? input.fileSystem ?? session.fileSystem;
 		if (!fileSystem) {
@@ -391,19 +405,6 @@ export class PersistenceService {
 				'authoring',
 				startedAt,
 				targetViolation,
-				toSessionSnapshot(session, this.context.capabilities),
-				{
-					sessionId: session.sessionId,
-					revision: session.revision,
-				},
-			);
-		}
-
-		if (session.uamFidelity === 'unsupported') {
-			return failure(
-				'authoring',
-				startedAt,
-				createUamFidelityUnsupportedError(session),
 				toSessionSnapshot(session, this.context.capabilities),
 				{
 					sessionId: session.sessionId,

@@ -33,7 +33,13 @@ import type {
 	UamTextNode,
 	UamXYGearBinding,
 } from './model.js';
-import { cloneListItems, cloneSettings, liftEdgeInsets, liftRelations } from './bridge-shared.js';
+import {
+	cloneListItems,
+	cloneSettings,
+	liftEdgeInsets,
+	liftRelations,
+	retainUnsupportedResourceAttributes,
+} from './bridge-shared.js';
 
 type LiftableDisplayNodeBase = {
 	getId(): string;
@@ -973,7 +979,7 @@ function liftComponentProperties(resource: ReturnType<Document['createComponent'
 
 export function liftDocumentToUamProject(doc: Document): UamProject {
 	const root = doc.getRoot();
-	return {
+	const project: UamProject = {
 		projectId: root.getProjectId(),
 		projectType: root.getProjectType(),
 		version: root.getVersion(),
@@ -1015,4 +1021,5 @@ export function liftDocumentToUamProject(doc: Document): UamProject {
 			};
 		}),
 	};
+	return retainUnsupportedResourceAttributes(project, doc.listUnsupportedResourceAttributes());
 }

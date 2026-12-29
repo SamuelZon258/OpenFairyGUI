@@ -18,6 +18,12 @@
     "reason": "提交后写出临时工程并重新读取，核对 state 的首页类型与值。"
   },
   {
+    "id": "font.ttf.padding", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "unverified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#unrepresented resource attributes allow inspection but block clean, dirty and copied sessions",
+    "reason": "未找到 atlasPadding 的配对工程 XML；合成样例只验证与 italicStyle、boldWeight 一同出现时能定位并阻止有损保存，不证明缺省值或往返。"
+  },
+  {
     "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
@@ -42,6 +48,12 @@
     "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f", "FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/read-project-package.test.ts#package.xml resources preserve image qualityOption and TMP font import attrs",
     "reason": "读取编辑器 UI 工程中 Builder 包的 au3n10 图片，核对质量模式为 source。"
+  },
+  {
+    "id": "image.trim.disable", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "unverified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#unrepresented resource attributes allow inspection but block clean, dirty and copied sessions",
+    "reason": "未找到 disableTrim 的配对工程 XML；合成分支样例只验证能定位并阻止有损保存，不证明缺省值、往返或发布裁剪行为。"
   },
   {
     "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",

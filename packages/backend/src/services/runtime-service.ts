@@ -1,4 +1,5 @@
 import { capturedDirectoriesEqual, capturedFilesEqual, createCaptureFileSystem } from './capture-project.js';
+import { unsupportedResourceAttributeDiagnostic } from '@openfairygui/core';
 import { type FileSystem, ProjectReader, ProjectWriter } from '@openfairygui/core/project-io';
 import {
 	liftDocumentToUamProject,
@@ -301,6 +302,8 @@ export class RuntimeService {
 				: canonicalProjectPath.toLowerCase());
 		// Normalize before claiming a path: malformed native input must not leave a reservation behind.
 		const project = normalizeUamProject(input.project);
+		const readDiagnostics =
+			project.unsupportedResourceAttributes?.map(unsupportedResourceAttributeDiagnostic) ?? [];
 		const limit = this.context.sessions.checkCapacity();
 		if (limit) return failure('runtime', startedAt, limit);
 		const reservation = this.context.sessions.reserve(sessionId, { canonicalPathKey, canonicalProjectPath });
@@ -315,9 +318,9 @@ export class RuntimeService {
 			sessionLock: null,
 			fileSystem: storage?.fileSystem,
 			project,
-			readDiagnostics: [],
-			readComplete: true,
-			uamFidelity: 'full',
+			readDiagnostics,
+			readComplete: readDiagnostics.length === 0,
+			uamFidelity: readDiagnostics.length === 0 ? 'full' : 'unsupported',
 			revision: 0,
 			lastSavedRevision: 0,
 			pendingStaleSourceFiles: new Map(),

@@ -91,6 +91,7 @@ export class ProjectReader {
 						'invalid_component_xml',
 						'invalid_settings_json',
 						'unreadable_source',
+						'unsupported_resource_attribute',
 						'unsupported_resource_kind',
 					].includes(diagnostic.code),
 				),

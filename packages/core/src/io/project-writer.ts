@@ -1,6 +1,6 @@
 import { GComponent } from '../properties/g-component.js';
 import { assertLabelInputXmlSupported } from './display-object-xml-instance-writer.js';
-import { ProjectIOError } from './errors.js';
+import { assertResourceAttributesWritable, ProjectIOError } from './errors.js';
 import type { Document } from '../document.js';
 import type { Component } from '../properties/component.js';
 import type { ImageResource } from '../properties/image-resource.js';
@@ -139,6 +139,7 @@ export class ProjectWriter {
 	}
 
 	async write(doc: Document, projectPath: string, options: ProjectWriteOptions = {}): Promise<void> {
+		assertResourceAttributesWritable(doc.listUnsupportedResourceAttributes());
 		const fs = this._fs;
 		const root = doc.getRoot();
 		const basePath = fs.dirname(projectPath);

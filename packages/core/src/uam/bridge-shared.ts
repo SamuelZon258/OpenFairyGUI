@@ -1,6 +1,22 @@
 import type { ProjectSettings } from '../types/settings.js';
-import type { UamEdgeInsets, UamListItemData, UamRelation } from './model.js';
+import type { UamEdgeInsets, UamListItemData, UamProject, UamRelation } from './model.js';
 import { UAM_SUPPORTED_MATERIALIZATION_SCOPE } from './model.js';
+
+/** Keep loss locations on ordinary copies without making them an editable project setting. */
+export function retainUnsupportedResourceAttributes(
+	project: UamProject,
+	attributes: UamProject['unsupportedResourceAttributes'],
+): UamProject {
+	if (attributes?.length) {
+		Object.defineProperty(project, 'unsupportedResourceAttributes', {
+			enumerable: true,
+			value: Object.freeze(
+				attributes.map(({ path, packageId, resourceId }) => Object.freeze({ path, packageId, resourceId })),
+			),
+		});
+	}
+	return project;
+}
 
 export function cloneSettings(settings: ProjectSettings): ProjectSettings {
 	return structuredClone(settings);

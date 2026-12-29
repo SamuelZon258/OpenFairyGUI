@@ -10559,6 +10559,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"missing_source",
 						"unreadable_source",
 						"corrupt_source",
+						"unsupported_resource_attribute",
 						"unsupported_resource_kind",
 						"decode_capability_unavailable",
 						"unsupported_operation",
@@ -10818,6 +10819,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		"UamProject_85ce95a6cd": {
 			"type": "object",
 			"properties": {
+				"unsupportedResourceAttributes": {
+					"$ref": "#/$defs/ReadonlyArray_3e6f357f02"
+				},
 				"projectId": {
 					"type": "string",
 					"minLength": 1,
@@ -10856,6 +10860,32 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"branches",
 				"settings",
 				"packages"
+			],
+			"additionalProperties": false
+		},
+		"ReadonlyArray_3e6f357f02": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/UnsupportedResourceAttribute_e90d5f6ebc"
+			}
+		},
+		"UnsupportedResourceAttribute_e90d5f6ebc": {
+			"type": "object",
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"packageId": {
+					"type": "string"
+				},
+				"resourceId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"path",
+				"packageId",
+				"resourceId"
 			],
 			"additionalProperties": false
 		},
@@ -11371,6 +11401,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"missing_source",
 						"unreadable_source",
 						"corrupt_source",
+						"unsupported_resource_attribute",
 						"unsupported_resource_kind",
 						"decode_capability_unavailable",
 						"unsupported_operation",
@@ -20343,6 +20374,32 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
+		"ReadonlyArray_3e6f357f02_wire": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/UnsupportedResourceAttribute_e90d5f6ebc_wire"
+			}
+		},
+		"UnsupportedResourceAttribute_e90d5f6ebc_wire": {
+			"type": "object",
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"packageId": {
+					"type": "string"
+				},
+				"resourceId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"path",
+				"packageId",
+				"resourceId"
+			],
+			"additionalProperties": false
+		},
 		"Array_1839f529ce_wire": {
 			"type": "array",
 			"items": {
@@ -20378,6 +20435,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"missing_source",
 						"unreadable_source",
 						"corrupt_source",
+						"unsupported_resource_attribute",
 						"unsupported_resource_kind",
 						"decode_capability_unavailable"
 					]
@@ -20926,6 +20984,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"missing_source",
 						"unreadable_source",
 						"corrupt_source",
+						"unsupported_resource_attribute",
 						"unsupported_resource_kind",
 						"decode_capability_unavailable"
 					]
@@ -22263,6 +22322,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"settings": {
 					"$ref": "#/$defs/ProjectSettings_eb04257954_read"
+				},
+				"unsupportedResourceAttributes": {
+					"$ref": "#/$defs/ReadonlyArray_3e6f357f02_read"
 				},
 				"branches": {
 					"$ref": "#/$defs/Array_5444db1618_read"
@@ -28491,6 +28553,32 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": true
 		},
+		"ReadonlyArray_3e6f357f02_read": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/UnsupportedResourceAttribute_e90d5f6ebc_read"
+			}
+		},
+		"UnsupportedResourceAttribute_e90d5f6ebc_read": {
+			"type": "object",
+			"properties": {
+				"path": {
+					"type": "string"
+				},
+				"packageId": {
+					"type": "string"
+				},
+				"resourceId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"path",
+				"packageId",
+				"resourceId"
+			],
+			"additionalProperties": true
+		},
 		"CliEnvelope_605d1f5dcd": {
 			"anyOf": [
 				{
@@ -28714,6 +28802,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"missing_source",
 						"unreadable_source",
 						"corrupt_source",
+						"unsupported_resource_attribute",
 						"unsupported_resource_kind",
 						"decode_capability_unavailable"
 					]
@@ -30607,6 +30696,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"missing_source",
 						"unreadable_source",
 						"corrupt_source",
+						"unsupported_resource_attribute",
 						"unsupported_resource_kind",
 						"decode_capability_unavailable"
 					]
@@ -33369,6 +33459,16 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		},
 		{
+			"code": "unsupported_resource_attribute",
+			"owners": [
+				"core.validation"
+			],
+			"remediation": {
+				"kind": "host-action",
+				"message": "Read capability/error details. Ask the host to provide the required filesystem, decoder or complete UAM adapter. Preserve the session and unsaved work; do not substitute a lossy path or bypass checks."
+			}
+		},
+		{
 			"code": "unsupported_resource_kind",
 			"owners": [
 				"core.transaction",
@@ -34034,5 +34134,5 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		}
 	],
-	"digest": "2748674de762ba7f5535035b5a7abb607322d68922ee1dce9d6a636ba9fc231c"
+	"digest": "cc530009690ce1e47913d4e1c5aab08587f2c57538f91b26644c61f286efdc68"
 };

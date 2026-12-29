@@ -1,3 +1,4 @@
+import { assertResourceAttributesWritable } from '../io/errors.js';
 import type { PlatformIO } from '../io/platform-io.js';
 import type { ProjectReadOptions } from '../io/project-io-contracts.js';
 import type { UamProject } from './model.js';
@@ -35,6 +36,8 @@ export async function writeProjectFromUam(
 	projectPath: string,
 	options: WriteProjectFromUamOptions = {},
 ): Promise<void> {
+	assertResourceAttributesWritable(project.unsupportedResourceAttributes);
+	assertResourceAttributesWritable(options.previousProject?.unsupportedResourceAttributes);
 	await io.writeProject(materializeUamProject(project), projectPath, {
 		staleSourceFiles: options.previousProject ? staleSourceFiles(options.previousProject, project) : [],
 		staleResourceFolders: options.previousProject ? staleResourceFolders(options.previousProject, project) : [],

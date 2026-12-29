@@ -1,3 +1,5 @@
+import type { UnsupportedResourceAttribute } from '../validation.js';
+
 /** A malformed or unsupported source project or project I/O operation. */
 export class ProjectIOError extends Error {
 	readonly code = 'project_io_error';
@@ -5,6 +7,10 @@ export class ProjectIOError extends Error {
 		super(message, options);
 		this.name = 'ProjectIOError';
 	}
+}
+
+export function assertResourceAttributesWritable(attributes?: readonly UnsupportedResourceAttribute[]): void {
+	if (attributes?.length) throw new ProjectIOError(`Cannot preserve resource attribute at ${attributes[0]!.path}.`);
 }
 
 /** A malformed or unsupported binary package or binary encoding operation. */

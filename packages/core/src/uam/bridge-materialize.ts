@@ -1184,6 +1184,7 @@ function materializeComponentResource(
 export function materializeUamProject(project: UamProject, options: { validate?: boolean } = {}): Document {
 	if (options.validate !== false) assertValidUamProject(project);
 	const doc = new Document();
+	for (const attribute of project.unsupportedResourceAttributes ?? []) doc.addUnsupportedResourceAttribute(attribute);
 	doc.getRoot()
 		.setProjectId(project.projectId)
 		.setProjectType(project.projectType)

@@ -1,5 +1,6 @@
 import {
 	createProjectValidationReport,
+	unsupportedResourceAttributeDiagnostic,
 	type ProjectDiagnostic,
 	type ProjectValidationReport,
 	type UamProject,
@@ -24,6 +25,23 @@ export function validateProject(project: UamProject, options: ValidateProjectOpt
 		...validateUamProject(project),
 		...validateUamReferences(project),
 	];
+	if (project.unsupportedResourceAttributes?.length) {
+		const location = ({
+			path,
+			packageId,
+			resourceId,
+		}: Pick<ProjectDiagnostic, 'path' | 'packageId' | 'resourceId'>) =>
+			JSON.stringify([path, packageId, resourceId]);
+		const reported = new Set(
+			diagnostics.filter(({ code }) => code === 'unsupported_resource_attribute').map(location),
+		);
+		for (const attribute of project.unsupportedResourceAttributes) {
+			const key = location(attribute);
+			if (reported.has(key)) continue;
+			reported.add(key);
+			diagnostics.push(unsupportedResourceAttributeDiagnostic(attribute));
+		}
+	}
 	let complete = options.complete ?? true;
 	if (options.validateSources) {
 		const source = validateUamSourceBytes(project);

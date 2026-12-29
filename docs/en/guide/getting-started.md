@@ -165,5 +165,5 @@ console.log(report.projectType, report.totals.packages);
 <!-- product-facts:start -->
 Package: `0.7.0` · Backend contract: `3.0.0` · Capability schema: `15`
 
-Operations: 41 · Backend methods: 17 · CLI commands: 16 · Diagnostic codes: 104
+Operations: 41 · Backend methods: 17 · CLI commands: 16 · Diagnostic codes: 105
 <!-- product-facts:end -->
