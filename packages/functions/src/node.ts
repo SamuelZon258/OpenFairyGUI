@@ -16,3 +16,14 @@ export {
 	type PublishSandbox,
 } from './adapters/node/run-publisher.js';
 export type { OfficialPublisher } from './adapters/node/official.js';
+export type { ExpectedCode } from './publish/code-contract.js';
+export { inspectOutput, type OutputInspection } from './adapters/node/inspect-output.js';
+export {
+	verifyOutput,
+	isVerifiedOutput,
+	type OutputFacts,
+	type OfficialEvent,
+	type OwnedFile,
+	type Verification,
+	type CodeSymbols,
+} from './publish/verify-output.js';

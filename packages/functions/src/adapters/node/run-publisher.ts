@@ -7,10 +7,12 @@ import { ProjectReader } from '@openfairygui/core/project-io';
 import { liftDocumentToUamProject, type UamProject } from '@openfairygui/core/uam';
 import { resolveCodeGenerationSettings } from '../../codegen-settings.js';
 import type { LoadedPlugin, Plugin } from '../../plugins/types.js';
+import { codeContract, type CodeContract } from '../../publish/code-contract.js';
 import { planPublish, type PublishPlan } from '../../publish/impact.js';
 import { onPackageWritten } from '../../publish/options.js';
 import { isPublishPath, isPublishSegment, type PublishProfile } from '../../publish/profile.js';
 import { type OfficialPublisher, runOfficial } from './official.js';
+import type { OutputInspection } from './inspect-output.js';
 import { beforePromotion, publishNode } from './publish.js';
 
 export interface PublishSandbox {
@@ -43,6 +45,8 @@ export interface PublisherLease {
 		hooks?: Plugin;
 	}>;
 	official?: OfficialPublisher;
+	/** Optional for execution-only callers. Required to inspect this job after release. */
+	inspection?: OutputInspection;
 	timeoutMs: number;
 	/** Recheck authorization, confinement (including this Node process), inventory and hard deadline. */
 	verify(): Promise<boolean>;
@@ -68,7 +72,7 @@ function requireGrant(condition: unknown, reason: string): asserts condition {
 	if (!condition) throw new Error(`runPublisher: ${reason}`);
 }
 
-function hash(data: string | Uint8Array) {
+export function hash(data: string | Uint8Array) {
 	return createHash('sha256').update(data).digest('hex');
 }
 
@@ -133,7 +137,7 @@ function layout(sandbox: PublishSandbox) {
 }
 
 /** Mirror the P2 Draft inventory framing, excluding only the separately granted empty output trees. */
-async function inventory(sandbox: PublishSandbox, baseline: string, completed?: PublishPlan) {
+export async function inventory(sandbox: PublishSandbox, baseline: string, completed?: PublishPlan) {
 	const { project, workspace, roots } = layout(sandbox);
 	await checkAncestors(project);
 	let log: PublishRun['log'];
@@ -202,7 +206,7 @@ async function inventory(sandbox: PublishSandbox, baseline: string, completed?: 
 }
 
 // Reader paths can originate in XML. Only open members of the checked source inventory.
-function reader(project: string, sources: Map<string, string>) {
+export function reader(project: string, sources: Map<string, string>) {
 	const relative = (file: string) => path.relative(project, file).split(path.sep).join('/');
 	function checked(file: string) {
 		requireGrant(file === project || sources.has(relative(file)), 'outside candidate inventory');
@@ -388,6 +392,93 @@ async function execute(lease: PublisherLease, start: (checkDeadline: () => void)
 	}
 }
 
+function grants(lease: PublisherLease) {
+	const { sandbox, baseline, profile, changed, packages, allowFull, plugins, official } = lease;
+	return {
+		sandbox,
+		baseline,
+		profile,
+		changed,
+		packages,
+		allowFull,
+		timeoutMs: lease.timeoutMs,
+		plugins: plugins.map(({ name, publisher, allowed, dependencies }) => ({
+			name,
+			publisher,
+			allowed,
+			dependencies,
+		})),
+		official: official && {
+			executable: official.executable,
+			version: official.version,
+			licensed: official.licensed,
+		},
+	};
+}
+
+export interface RunInspection {
+	snapshot: ReturnType<typeof grants>;
+	plan: PublishPlan;
+	acquire: OutputInspection['acquire'];
+	parseOfficialLog?: OutputInspection['parseOfficialLog'];
+	expectedCode: CodeContract[];
+	matches(plan: PublishPlan, run?: PublishRun): boolean;
+}
+
+function prepareInspection(lease: PublisherLease, plan: PublishPlan) {
+	const host = lease.inspection;
+	if (host === undefined) return;
+	const snapshot = structuredClone(grants(lease));
+	requireGrant(
+		typeof host.acquire === 'function' &&
+			(plan.profile.publisher !== 'official' || typeof host.parseOfficialLog === 'function'),
+		'missing inspection capability',
+	);
+	const { acquire, parseOfficialLog, expectedCode } = host;
+	const launcher = lease.official?.spawn;
+	const hooks = lease.plugins.map(({ hooks }) => [hooks?.onPublishStart, hooks?.genCode, hooks?.onPublishEnd]);
+	const current = () =>
+		lease.inspection === host &&
+		host.acquire === acquire &&
+		host.parseOfficialLog === parseOfficialLog &&
+		host.expectedCode === expectedCode &&
+		lease.official?.spawn === launcher &&
+		hooks.every(([start, generate, end], index) => {
+			const plugin = lease.plugins[index]?.hooks;
+			return plugin?.onPublishStart === start && plugin?.genCode === generate && plugin?.onPublishEnd === end;
+		}) &&
+		isDeepStrictEqual(snapshot, grants(lease));
+	return {
+		check() {
+			requireGrant(current(), 'inspection grant changed');
+		},
+		derive: expectedCode?.bind(host),
+		bind(run: PublishRun, code: CodeContract[]) {
+			const original = structuredClone(run);
+			inspections.set(run, {
+				snapshot,
+				plan,
+				acquire: acquire.bind(host),
+				parseOfficialLog: parseOfficialLog?.bind(host),
+				expectedCode: code,
+				matches: (requested, execution) =>
+					(execution === undefined || execution === run) &&
+					isDeepStrictEqual(run, original) &&
+					isDeepStrictEqual(requested, plan) &&
+					current(),
+			});
+		},
+	};
+}
+
+const inspections = new WeakMap<PublishRun, RunInspection>();
+
+export function takeInspection(run: PublishRun) {
+	const binding = inspections.get(run);
+	inspections.delete(run);
+	return binding;
+}
+
 const used = new WeakSet<PublisherLease>();
 
 /** Dispatch only under a fresh host lease; this does not verify or commit the resulting files. */
@@ -407,6 +498,7 @@ export async function runPublisher(
 	requireGrant(lease && !used.has(lease) && typeof lease.release === 'function', 'fresh isolation lease required');
 	used.add(lease);
 	try {
+		const inspection = prepareInspection(lease, plan);
 		requireGrant(
 			typeof lease.verify === 'function' &&
 				typeof lease.drain === 'function' &&
@@ -474,8 +566,16 @@ export async function runPublisher(
 			const stat = await fs.lstat(official.executable);
 			requireGrant(stat.isFile() && stat.nlink === 1, 'invalid official executable');
 		}
+		// Derive the independent contract before dispatch, while both output roots are empty.
+		inspection?.check();
+		const expectedCode = inspection ? codeContract(document, candidate, plan, inspection.derive) : [];
+		if (inspection?.derive) {
+			inspection.check();
+			await inventory(sandbox, lease.baseline);
+		}
 		const events: PublishRun['events'] = [];
 		const exitCode = await execute(lease, (checkDeadline) => {
+			inspection?.check();
 			const hooks = verifiedHooks(
 				lease,
 				plan.profile,
@@ -488,7 +588,17 @@ export async function runPublisher(
 				: native(document, plan, sandbox, hooks, events, checkDeadline);
 		});
 		const { files, log } = await inventory(sandbox, lease.baseline, plan);
-		return { publisher, digest: sandbox.digest, exitCode, timedOut: false, files, events, ...(log && { log }) };
+		const run = {
+			publisher,
+			digest: sandbox.digest,
+			exitCode,
+			timedOut: false,
+			files,
+			events,
+			...(log && { log }),
+		};
+		inspection?.bind(run, expectedCode);
+		return run;
 	} finally {
 		await lease.release();
 	}

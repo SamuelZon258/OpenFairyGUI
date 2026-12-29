@@ -234,6 +234,22 @@ Native sounds, misc, SWF, skeleton files and separately copied skeleton textures
 - Official dispatch requires host-approved Windows Editor 6.1.4 and the default branch. The confined launcher receives an argument array: `-batchmode -nographics -p <copy> -logFile <log>` and, for selections, `-b Bag,GameSetting`. Only an authorized full run omits `-b`. There is no shell, `-o` or fallback.
 - `PublishRun` records the candidate digest, exit code, actual relative filenames and raw byte digests. Timeout rejects the run. Undeclared outputs or source drift block it. Native events indicate binary writes only. An official log is recorded by private path and digest without inferring package events. Empty events, missing files and exit code zero do not prove acceptance. Public tests use a local stand-in for argument and lifecycle checks, not a real editor, license, plugin or system sandbox.
 
+## Node artifact acceptance
+
+Hosts requiring verification must supply `inspection` and the [independent log and code contracts](./publish-plugins.md) on the lease from the start. Execution-only results cannot be upgraded later. Use the same process and Functions Node module instance:
+
+```ts
+const run = await runPublisher(plan, sandbox, host);
+const facts = await inspectOutput(plan, run);
+const report = verifyOutput(plan, run, facts);
+```
+
+- `inspection.acquire()` must reauthorize the original job and provide read-only confinement. `release()` ends reading; `current()` must still reliably track snapshot freshness, authorization and exclusive protection afterwards. Return false if these conditions cannot be maintained or rechecked. Sources, actual outputs, the official log and digests are checked before and after inspection. One inspection per run, one verification per original observation; JSON copies do not qualify.
+- Compare package identity, exports, dependencies, components, references and transitions against source and settings, and loose files against raw source bytes. Reconcile every page, dimensions, sprite coverage and source pixels, including split alpha, against binary declarations and policy paths. Even an optional declaration cannot claim an unrelated file. Only precisely recoverable subsets pass; unsupported projections, names, pixel conversions or code rules block acceptance. Native mode requires per-package write events, not an official log.
+- Execution or authorization errors can reject the job outright. Failed verification always returns `ok: false, files: []`. On success `digest` identifies the candidate; each file has a logical root, relative path, role and raw SHA-256 digest. `isVerifiedOutput(report, plan, digest)` checks in-process authenticity and validity. It does not replace rechecking authorization, candidate and actual bytes before committing.
+
+Only an authorized Windows host can preload `globalThis[Symbol.for('openfairygui.official-smoke')]` and invoke `node scripts/consumer/official-smoke.mjs --profile <trusted-id>`. The argument is not a path or module. The host handles authorization, independent copies, confined fault injection, protected-directory digests and private archiving outside the project. Record single, multiple, full and four failure cases separately for public samples and project plugins. Unauthorized or unexecuted runs do not count as passing. Public tests use simulated evidence, not a real editor.
+
 ## Current publish output-path resolution
 
 An explicitly supplied output directory takes priority over settings. Without one, the current selection order is:

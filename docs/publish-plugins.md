@@ -9,6 +9,10 @@ Node 的 `preflightPublish` 是独立的只读检查，不扫描或加载插件�
 
 隔离入口 `runPublisher` 不发现插件，副本不含 `plugins/`。宿主在受限环境中固定依赖与模块身份，只给策略直接指定的原生插件提供已加载的 hooks，按策略顺序传给 `publishNode`（没有则传 `[]`）。启动 hook 不能重写选择、输出或候选模型；hook 失败中止执行。每个必需插件至少要有一个可执行的 hook；若只提供 `genCode` 且全局 `allowGenCode` 为 `false`，则在原生发布前阻断。原生适配器在各 hook 调用前后和暂存资源目录替换前检查超时。官方路径不接收 Node hooks，宿主必须约束编辑器实际可加载的项目、用户和全局插件。无法约束加载或后续写入时不得运行。
 
+需要验收时，宿主必须在发起作业时提供 `PublisherLease.inspection`。有代码输出的官方或自定义插件配置还须提供独立的 `expectedCode(candidate, plan)`，在启动前只根据候选源和已批准规则返回完整 UTF-8 文本及声明、组件 URL 和成员类型、逐 URL 的 Binder 注册语句、共享枚举条目。每个类文件对应一个组件；不能证明映射就阻断。验收核对实际代码，只有 CRLF/LF 可归一化，不接受注释中的标记替代代码。无插件的内建生成使用源模型与目标模板并另查 API；纯资源作业不要求代码契约。
+
+官方模式还要求宿主提供经该版本验证的 `parseOfficialLog(bytes)`，解析完整原始日志，不能直接返回成功标志。遇到未知诊断必须拒绝。验收要求所有插件及依赖在首包前都有加载记录，每包恰有一次开始及随后结束；错误、未知事件和重复记录均阻断。仅区分启动期已知的 NullGfxDevice 着色器事件。这里的结构化事件不是官方日志语法；仓库没有默认官方解析器或项目插件实现。
+
 只有 Node adapter（`@openfairygui/functions/node` 的 `publishNode()`）会从工程 `plugins/` 目录自动发现和加载 publish 插件。
 
 - 低层 `publish()` 内核不访问 Node 文件系统；它只执行调用方通过 `PublishOptions.plugins` 注入的 hooks。

@@ -240,6 +240,22 @@ ProjectWriter 会为每个工程分支保留 `assets_<branch>/`，并为包内�
 - 官方路径只接受宿主核准的 Windows 6.1.4 和默认分支。向受限启动器传递参数数组 `-batchmode -nographics -p <副本> -logFile <日志>`；选择发布另传 `-b 包一,包二`，只有获准的全量才省略。不使用 shell 或 `-o`，不切换发布器。
 - `PublishRun` 记录候选摘要、退出码、实际相对文件名及原始字节摘要；超时拒绝返回结果。未声明的输出或源漂移会阻断。原生事件只证明包二进制已写入，官方日志只记录私有路径与摘要，不推断包事件。空事件、缺文件、退出码 0 都不是验收证明。公开测试只用本地替身验证传参和生命周期，不验证真实编辑器、许可、插件或系统隔离。
 
+## Node 产物验收
+
+需要验收的宿主须从一开始就在租约中提供 `inspection` 及[独立的日志与代码契约](./publish-plugins.md)。仅执行的结果不能事后升级。使用同一进程、同一 Functions Node 模块实例：
+
+```ts
+const run = await runPublisher(plan, sandbox, host);
+const facts = await inspectOutput(plan, run);
+const report = verifyOutput(plan, run, facts);
+```
+
+- `inspection.acquire()` 必须重新核准原作业并保证只读隔离；`release()` 结束读取，`current()` 此后仍须可靠反映快照、授权和独占保护是否有效。无法维持或复核这些条件时返回 false。检查前后重新核对源、实际文件、官方日志和摘要。每个作业只检查一次，原始证据只验收一次，不能使用 JSON 副本。
+- 对照源和设置比较包身份、导出、依赖、组件、引用和动效，核对散文件原始字节。按二进制声明和策略路径核对每一页、尺寸、精灵覆盖和源像素，包括分离 Alpha；声明了可选路径也不能接管多余文件。仅接受可以精确回读的子集；不支持的投影、命名、像素变换或代码规则一律阻断。原生模式要求逐包写入事件，不要求官方日志。
+- 执行或权限异常可直接拒绝作业；未通过验收的报告始终为 `ok: false, files: []`。成功的 `digest` 是候选摘要，文件记录逻辑根、相对路径、角色及原始字节 SHA-256。`isVerifiedOutput(report, plan, digest)` 检查进程内真伪和有效性，不替代正式提交前对权限、候选与原始文件的复核。
+
+仅授权的 Windows 宿主可预加载 `globalThis[Symbol.for('openfairygui.official-smoke')]`，再以 `node scripts/consumer/official-smoke.mjs --profile <受信ID>` 调用。参数不是模块或路径。宿主负责授权、每例独立副本和隔离故障注入、保护目录摘要及工程外私有归档。公开样例和项目插件分别记录单包、多包、全量和四种失败；未授权或未执行不算通过。公开测试使用模拟证据，不验证真实编辑器。
+
 ## 当前发布输出路径解析
 
 发布时显式传入的输出目录优先于设置文件。未传入时，当前选择顺序如下：
