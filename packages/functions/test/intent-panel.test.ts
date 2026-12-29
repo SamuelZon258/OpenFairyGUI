@@ -740,3 +740,26 @@ for (const [type, field, value, property] of [
 		t.deepEqual(change.blockers, []);
 		t.true(change.operations.length > 0);
 	});
+
+for (const kind of ['controller', 'page', 'page ID', 'transition', 'track'])
+	test(`duplicate ${kind} candidates distinguish scoped entries by index`, (t) => {
+		const project = seeded(t);
+		const model = panel(project);
+		const controller = model.controllers[0];
+		const timeline = model.transitions[0];
+		if (kind === 'controller') model.controllers.push(controller);
+		if (kind === 'page') controller.pages.push({ ...controller.pages[0], id: 'z' });
+		if (kind === 'page ID') controller.pages.push({ ...controller.pages[0], name: 'Other' });
+		if (kind === 'transition') model.transitions.push(timeline);
+		if (kind === 'track') timeline.items.push(timeline.items[0]);
+		const plan = compileIntent(project, request);
+		blocked(t, plan);
+		const issue = plan.blockers.find((b) => b.code === 'ambiguous')!;
+		t.is(issue.candidates.length, 2);
+		t.is(new Set(issue.candidates).size, 2);
+		for (const candidate of issue.candidates) {
+			t.true(candidate.startsWith('main/reward01/'));
+			t.true(candidate.includes(kind === 'track' || kind === 'transition' ? 'intro' : 'rewardState'));
+			t.regex(candidate, /\[\d+\]/);
+		}
+	});

@@ -26,6 +26,7 @@ function endpoint(parts: unknown[], value: number, index: number) {
 
 /** An intro track starts at frame zero. Later non-overlapping keyframes are not replacement candidates. */
 function mergeTrack(
+	parent: string,
 	transition: UamTransitionModel,
 	targetNodeId: string,
 	track: Track,
@@ -37,7 +38,19 @@ function mergeTrack(
 	const target = `${transition.name}.${track}`;
 	const items = transition.items.filter((i) => i.actionType === actionType && i.targetNodeId === targetNodeId);
 	const starts = items.filter((i) => i.time === 0);
-	if (starts.length > 1) return blocker('ambiguous', target, 'Resolve duplicate tracks at frame zero.');
+	if (starts.length > 1)
+		return blocker(
+			'ambiguous',
+			target,
+			'Resolve duplicate tracks at frame zero.',
+			transition.items.flatMap((item, index) =>
+				item.actionType === actionType && item.targetNodeId === targetNodeId && item.time === 0
+					? [
+							`${parent}/${transition.name}/items[${index}] ${targetNodeId ? '#' + targetNodeId : 'self'} ${track} (${item.duration} frames, ease ${item.easeType})`,
+						]
+					: [],
+			),
+		);
 	const old = starts[0];
 	const repeat = old?.repeat ?? 0;
 	if (items.some((item) => item.time !== 0 && (repeat < 0 || item.time < duration * (1 + repeat))))
@@ -117,9 +130,22 @@ export function appendTransitions({ owner, plan, target }: BehaviorContext, tran
 			invalid(transitionName, 'Use a built-in easing name such as QuadOut.');
 			continue;
 		}
-		const matches = owner?.component.transitions.filter((t) => t.name === transitionName) ?? [];
+		const parent = `${owner?.scope.packageId}/${owner?.scope.componentResourceId}`;
+		const timelines = owner?.component.transitions ?? [];
+		const matches = timelines.filter((t) => t.name === transitionName);
 		if (matches.length > 1) {
-			plan.blockers.push(blocker('ambiguous', transitionName, 'Use a unique transition name.'));
+			plan.blockers.push(
+				blocker(
+					'ambiguous',
+					transitionName,
+					'Use a unique transition name.',
+					timelines.flatMap((t, index) =>
+						t.name === transitionName
+							? [`${parent}/transitions[${index}] ${t.name} (${t.fps} fps, ${t.items.length} items)`]
+							: [],
+					),
+				),
+			);
 			continue;
 		}
 		const old = matches[0];
@@ -156,7 +182,7 @@ export function appendTransitions({ owner, plan, target }: BehaviorContext, tran
 				continue;
 			}
 			if (targetNodeId === undefined) continue;
-			const issue = mergeTrack(transition, targetNodeId, track, input[track]!, duration, ease);
+			const issue = mergeTrack(parent, transition, targetNodeId, track, input[track]!, duration, ease);
 			if (issue) plan.blockers.push(issue);
 		}
 		if (owner && (!old || transition.items.some((item, index) => old.items[index] !== item)))

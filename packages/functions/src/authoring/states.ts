@@ -271,7 +271,26 @@ export function appendStates(context: BehaviorContext, states: States) {
 			invalid(controllerName);
 			continue;
 		}
-		const matches = owner?.component.controllers.filter((c) => c.name === controllerName) ?? [];
+		const controllers = owner?.component.controllers ?? [];
+		const matches = controllers.filter((c) => c.name === controllerName);
+		const parent = `${owner?.scope.packageId}/${owner?.scope.componentResourceId}`;
+		if (matches.length > 1) {
+			plan.blockers.push(
+				blocker(
+					'ambiguous',
+					controllerName,
+					'Use a unique controller name.',
+					controllers.flatMap((c, index) =>
+						c.name === controllerName
+							? [
+									`${parent}/controllers[${index}] ${c.name} (${c.pages.length} pages, ${c.actions.length} actions)`,
+								]
+							: [],
+					),
+				),
+			);
+			continue;
+		}
 		const existing = matches[0];
 		const controller: UamControllerModel = existing
 			? { ...existing, pages: [...existing.pages] }
@@ -286,10 +305,22 @@ export function appendStates(context: BehaviorContext, states: States) {
 					pages: [],
 					actions: [],
 				};
-		const ids = new Set(controller.pages.map((p) => p.id));
-		if (matches.length > 1 || ids.size !== controller.pages.length || ids.has('')) {
+		const ids = new Set<string>();
+		const invalidIds = new Set<string>();
+		for (const { id } of controller.pages) {
+			if (!id || ids.has(id)) invalidIds.add(id);
+			ids.add(id);
+		}
+		const pageCandidate = (page: UamControllerModel['pages'][number], index: number) =>
+			`${parent}/${controllerName}/pages[${index}] ${page.name} (#${page.id})`;
+		if (invalidIds.size) {
 			plan.blockers.push(
-				blocker('ambiguous', controllerName, 'Resolve duplicate controllers or invalid page IDs.'),
+				blocker(
+					'ambiguous',
+					controllerName,
+					'Resolve invalid or duplicate page IDs.',
+					controller.pages.flatMap((p, index) => (invalidIds.has(p.id) ? [pageCandidate(p, index)] : [])),
+				),
 			);
 			continue;
 		}
@@ -307,7 +338,7 @@ export function appendStates(context: BehaviorContext, states: States) {
 						'ambiguous',
 						`${controllerName}.${pageName}`,
 						'Use a unique page name.',
-						pagesByName.map((p) => p.id),
+						controller.pages.flatMap((p, index) => (p.name === pageName ? [pageCandidate(p, index)] : [])),
 					),
 				);
 				continue;
