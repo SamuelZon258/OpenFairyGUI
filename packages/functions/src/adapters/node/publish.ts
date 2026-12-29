@@ -90,7 +90,14 @@ async function loadNodePublishPlugins(document: Document, assetsPath: string | u
 	return loadPlugins(document, path.join(projectDir, 'plugins'));
 }
 
-async function publishToStagedOutput(output: string, run: (staging: string) => Promise<void>): Promise<void> {
+/** @internal Confined runs must still be active at both rename boundaries. */
+export const beforePromotion = Symbol('beforePromotion');
+
+async function publishToStagedOutput(
+	output: string,
+	run: (staging: string) => Promise<void>,
+	checkDeadline?: () => void,
+): Promise<void> {
 	const [fs, path, { randomUUID }] = await Promise.all([
 		importNative<typeof import('node:fs/promises')>('node:fs/promises'),
 		importNative<typeof import('node:path')>('node:path'),
@@ -122,18 +129,19 @@ async function publishToStagedOutput(output: string, run: (staging: string) => P
 
 	try {
 		await run(staging);
+		checkDeadline?.();
+		if (!existed) {
+			await fs.rename(staging, target);
+			return;
+		}
+		await fs.rename(target, backup);
 	} catch (error) {
 		await fs.rm(staging, { recursive: true, force: true });
 		throw error;
 	}
-	if (!existed) {
-		await fs.rename(staging, target);
-		return;
-	}
-
-	// ponytail: two-step rename preserves rollback; use directory exchange if zero reader gap becomes required.
-	await fs.rename(target, backup);
 	try {
+		// Cancellation while awaiting the first rename must restore the backup.
+		checkDeadline?.();
 		await fs.rename(staging, target);
 	} catch (error) {
 		await fs.rename(backup, target);
@@ -170,8 +178,9 @@ export async function publishNode(options: PublishNodeOptions): Promise<PublishN
 		atlas,
 		encoder: configuredEncoder,
 		plugins: configuredPlugins,
+		[beforePromotion]: checkDeadline,
 		...publishOptions
-	} = options;
+	} = options as PublishNodeOptions & { [beforePromotion]?: () => void };
 	const files = new Set<string>();
 	const [fs, path] = await Promise.all([
 		importNative<typeof import('node:fs/promises')>('node:fs/promises'),
@@ -229,7 +238,7 @@ export async function publishNode(options: PublishNodeOptions): Promise<PublishN
 		);
 	};
 	if (publishOptions.output) {
-		await publishToStagedOutput(publishOptions.output, run);
+		await publishToStagedOutput(publishOptions.output, run, checkDeadline);
 	} else {
 		await run(undefined);
 	}

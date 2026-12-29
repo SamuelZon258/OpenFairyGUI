@@ -5,12 +5,13 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Document, FileSystem } from '@openfairygui/core';
 import { ProjectReader } from '@openfairygui/core/project-io';
 import { liftDocumentToUamProject, type UamProject } from '@openfairygui/core/uam';
+import { resolveCodeGenerationSettings } from '../../codegen-settings.js';
 import type { LoadedPlugin, Plugin } from '../../plugins/types.js';
 import { planPublish, type PublishPlan } from '../../publish/impact.js';
 import { onPackageWritten } from '../../publish/options.js';
 import { isPublishPath, isPublishSegment, type PublishProfile } from '../../publish/profile.js';
 import { type OfficialPublisher, runOfficial } from './official.js';
-import { publishNode } from './publish.js';
+import { beforePromotion, publishNode } from './publish.js';
 
 export interface PublishSandbox {
 	projectPath: string;
@@ -218,7 +219,20 @@ function reader(project: string, sources: Map<string, string>) {
 		writeFileRaw: readOnly,
 		readFile: (file) => fs.readFile(checked(file), 'utf8'),
 		readFileRaw: (file) => fs.readFile(checked(file)),
-		exists: async (file) => sources.has(relative(file)),
+		async exists(file) {
+			const name = relative(file);
+			if (sources.has(name)) return true;
+			// A case-insensitive lookup may find a saved setting or package that an exact
+			// inventory lookup misses. Never let the reader silently substitute defaults.
+			requireGrant(isPublishPath(name), 'outside candidate inventory');
+			try {
+				await fs.lstat(path.join(project, name));
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+				throw error;
+			}
+			throw new Error('Noncanonical candidate path.');
+		},
 		readdir: async (dir) =>
 			(await fs.readdir(checked(dir))).filter(
 				(name) => sources.get(relative(path.join(dir, name))) === 'directory',
@@ -265,7 +279,12 @@ function checkSettings(project: UamProject, sandbox: PublishSandbox, plan: Publi
 	}
 }
 
-function verifiedHooks(lease: PublisherLease, profile: PublishProfile, checkDeadline: () => void) {
+function verifiedHooks(
+	lease: PublisherLease,
+	profile: PublishProfile,
+	allowGenCode: boolean,
+	checkDeadline: () => void,
+) {
 	const plugins = new Map(lease.plugins.map((plugin) => [plugin.name, plugin]));
 	const required = new Set(profile.requiredPlugins);
 	const hooks: LoadedPlugin[] = [];
@@ -277,23 +296,29 @@ function verifiedHooks(lease: PublisherLease, profile: PublishProfile, checkDead
 		);
 		for (const dependency of entry.dependencies) required.add(dependency);
 		if (profile.publisher === 'native' && profile.requiredPlugins.includes(name)) {
-			const plugin = entry.hooks;
-			requireGrant(
-				plugin &&
-					[plugin.onPublishStart, plugin.onPublishEnd, plugin.genCode].some((fn) => typeof fn === 'function'),
-				'missing native hooks',
-			);
-			const { onPublishStart, onPublishEnd, genCode } = plugin;
-			const bound: Plugin = { onPublishEnd, genCode };
-			if (onPublishStart)
+			const { onPublishStart, onPublishEnd, genCode } = entry.hooks ?? {};
+			const bound: Plugin = {};
+			if (allowGenCode && typeof genCode === 'function')
+				bound.genCode = async (...args) => {
+					checkDeadline();
+					await genCode(...args);
+					checkDeadline();
+				};
+			if (typeof onPublishEnd === 'function')
+				bound.onPublishEnd = async (...args) => {
+					checkDeadline();
+					await onPublishEnd(...args);
+					checkDeadline();
+				};
+			if (typeof onPublishStart === 'function')
 				bound.onPublishStart = async (document, options) => {
 					// Low-level start hooks can rewrite the publish request. An authorized run cannot.
-					checkDeadline();
 					const before = liftDocumentToUamProject(document);
 					const dir = document.getProjectDir();
 					Object.freeze(options.packages);
 					Object.freeze(options.atlas);
 					Object.freeze(options.fs);
+					checkDeadline();
 					await onPublishStart(document, Object.freeze(options));
 					checkDeadline();
 					requireGrant(
@@ -302,6 +327,7 @@ function verifiedHooks(lease: PublisherLease, profile: PublishProfile, checkDead
 						'plugin changed candidate',
 					);
 				};
+			requireGrant(bound.onPublishStart || bound.onPublishEnd || bound.genCode, 'missing executable native hook');
 			hooks.push(Object.freeze({ name, plugin: Object.freeze(bound), failureMode: 'abort' }));
 		} else requireGrant(!entry.hooks, 'unexpected native hooks');
 	}
@@ -324,6 +350,7 @@ async function native(
 		packages: [...plan.publishPackages],
 		branch: plan.profile.branch,
 		plugins,
+		[beforePromotion]: checkDeadline,
 		[onPackageWritten](name: string) {
 			checkDeadline();
 			events.push({ package: name, type: 'binary-written' });
@@ -449,7 +476,13 @@ export async function runPublisher(
 		}
 		const events: PublishRun['events'] = [];
 		const exitCode = await execute(lease, (checkDeadline) => {
-			const hooks = verifiedHooks(lease, plan.profile, checkDeadline);
+			const hooks = verifiedHooks(
+				lease,
+				plan.profile,
+				resolveCodeGenerationSettings(document).allowGenCode,
+				checkDeadline,
+			);
+			checkDeadline();
 			return publisher === 'official'
 				? runOfficial(plan, sandbox, official!)
 				: native(document, plan, sandbox, hooks, events, checkDeadline);

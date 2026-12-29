@@ -512,3 +512,114 @@ test('internal native observer sees completed binary writes only, not failed or 
 	);
 	t.deepEqual(events, ['write', 'Bag']);
 });
+
+for (const hook of ['genCode', 'onPublishEnd'] as const) {
+	test(`T2 P1-1: cancellation during ${hook} stops following hooks and staging promotion`, async (t) => {
+		const { prepare, profile, lease, sandbox, calls } = await fixture(t);
+		const invoked: string[] = [];
+		let resume: () => void;
+		const cancelled = new Promise<void>((resolve) => {
+			resume = resolve;
+		});
+		lease.timeoutMs = 400;
+		lease.drain = async (cancel) => {
+			calls.drains.push(cancel);
+			resume();
+			return true;
+		};
+		profile.requiredPlugins = ['first', 'second'];
+		lease.plugins = profile.requiredPlugins.map((name) => ({
+			name,
+			publisher: 'native',
+			allowed: true,
+			dependencies: [],
+			hooks: {
+				async [hook]() {
+					invoked.push(name);
+					if (name === 'first') await cancelled;
+				},
+			},
+		}));
+		const { run } = await prepare();
+		await t.throwsAsync(run, { message: /timed out/ });
+		t.deepEqual({ invoked, outputs: await fs.readdir(sandbox.resourceRoot) }, { invoked: ['first'], outputs: [] });
+		t.deepEqual((await fs.readdir(path.dirname(sandbox.resourceRoot))).sort(), ['code', 'ui']);
+		t.deepEqual(calls.drains, [true]);
+		t.is(calls.releases, 1);
+	});
+}
+
+test('T2 P1-1: staging cancellation restores the previous directory and removes only its own scratch', async (t) => {
+	const { publishNode, beforePromotion } = await import('../src/adapters/node/publish.js');
+	for (const stage of ['new', 'before-backup', 'after-backup']) {
+		const { doc, sandbox } = await fixture(t);
+		const output = sandbox.resourceRoot;
+		const parent = path.dirname(output);
+		await fs.mkdir(parent, { recursive: true });
+		if (stage !== 'new') {
+			await fs.mkdir(output);
+			await fs.writeFile(path.join(output, 'original'), 'preserve');
+		}
+		let checks = 0;
+		const options = {
+			document: doc,
+			output,
+			plugins: [],
+			[beforePromotion]() {
+				if (++checks === (stage === 'after-backup' ? 2 : 1)) throw new Error('cancelled');
+			},
+		};
+		await t.throwsAsync(publishNode(options), { message: /cancelled/ });
+		t.deepEqual(await fs.readdir(parent), stage === 'new' ? [] : ['ui']);
+		if (stage !== 'new') {
+			t.deepEqual(await fs.readdir(output), ['original']);
+			t.is(await fs.readFile(path.join(output, 'original'), 'utf8'), 'preserve');
+		}
+	}
+});
+
+test.serial(
+	'T2 P1-2: resource-only publication rejects a mandatory genCode-only plugin when generation is disabled',
+	async (t) => {
+		const native = mock.method(Document.prototype, 'transform');
+		t.teardown(() => native.mock.restore());
+		for (const mode of ['enabled', 'mixed', 'disabled']) {
+			const { doc, prepare, lease, profile, sandbox } = await fixture(t);
+			doc.getRoot().setSettings({
+				publish: { path: 'build/ui', codeGeneration: { allowGenCode: mode === 'enabled' } },
+			});
+			const invoked: string[] = [];
+			profile.requiredPlugins = ['required'];
+			lease.plugins = [
+				{
+					name: 'required',
+					publisher: 'native',
+					allowed: true,
+					dependencies: [],
+					hooks: {
+						genCode() {
+							invoked.push('code');
+						},
+						onPublishEnd:
+							mode === 'mixed'
+								? () => {
+										invoked.push('end');
+									}
+								: undefined,
+					},
+				},
+			];
+			const { run } = await prepare();
+			native.mock.resetCalls();
+			if (mode === 'disabled') {
+				await t.throwsAsync(run, { message: /executable native hook/ });
+				t.is(native.mock.callCount(), 0);
+				t.deepEqual(await fs.readdir(sandbox.resourceRoot), []);
+				t.deepEqual(invoked, []);
+			} else {
+				t.is((await run()).files.length, 2);
+				t.deepEqual(invoked, [mode === 'enabled' ? 'code' : 'end']);
+			}
+		}
+	},
+);

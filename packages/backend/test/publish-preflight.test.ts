@@ -5,8 +5,10 @@ import path from 'node:path';
 import { Document, ProjectType } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import type { PublishProfile } from '@openfairygui/functions';
+import { runPublisher, type PublisherLease } from '@openfairygui/functions/node';
 import test, { type ExecutionContext } from 'ava';
 import { preflightPublish, type PublishPreflightHost } from '../src/node.js';
+import { hash, inventory } from '../src/services/authoring-storage.js';
 
 async function fixture(t: ExecutionContext) {
 	const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-preflight-'));
@@ -417,3 +419,83 @@ test.serial('P1-3: font evidence never opens unauthorized packages, hardlinks or
 		probe.mock.restore();
 	}
 });
+
+for (const spelling of ['Publish.json', 'publish.json']) {
+	const noncanonical = spelling === 'publish.json';
+	const handoff = noncanonical && process.platform !== 'win32' ? test.skip : test;
+	handoff(`T2 P1-3: preflightPublish to runPublisher with branch variant and ${spelling}`, async (t) => {
+		const { root, doc, pkg, host, profile, run, save } = await fixture(t);
+		doc.getRoot()
+			.setBranches(['en'])
+			.setSettings({ publish: { path: 'out', branchProcessing: 1 } });
+		pkg.setBranchNames(['en']);
+		pkg.addResource(
+			doc
+				.createComponent('Panel')
+				.setId('panelen')
+				.setBranch('en')
+				.setPath('/')
+				.setSize(64, 64)
+				.setExported(true),
+		);
+		await save();
+		if (noncanonical)
+			await fs.rename(path.join(root, 'settings/Publish.json'), path.join(root, 'settings', spelling));
+		t.true((await fs.readdir(path.join(root, 'settings'))).includes(spelling));
+		const io = new NodeIO();
+		const saved = await io.readProject(host.projectPath);
+		t.is(saved.getRoot().getSettings().publish?.branchProcessing, 1);
+		t.deepEqual(saved.getRoot().getPackage('Main')!.listBranchNames(), ['en']);
+		const changed = ['main0001/panel'];
+		const preflight = await run(changed);
+		t.deepEqual(preflight.blockers, []);
+		t.is(preflight.plan?.scope, 'selection');
+		const workspace = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-handoff-')));
+		t.teardown(() => fs.rm(workspace, { recursive: true, force: true }));
+		const project = path.join(workspace, 'project');
+		const files = await inventory(root, 'Game.fairy', project);
+		t.true(files.has(`settings/${spelling}`));
+		const baseline = hash('saved baseline');
+		const sandbox = {
+			projectPath: path.join(project, 'Game.fairy'),
+			resourceRoot: path.join(project, 'out'),
+			codeRoot: path.join(project, 'code'),
+			logPath: path.join(workspace, 'publish.log'),
+			digest: hash(JSON.stringify({ baseline, files: [...files] })),
+		};
+		await fs.mkdir(sandbox.resourceRoot);
+		await fs.mkdir(sandbox.codeRoot);
+		const lease: PublisherLease = {
+			sandbox,
+			baseline,
+			changed,
+			profile,
+			packages: host.packages,
+			allowFull: false,
+			plugins: [],
+			timeoutMs: 5000,
+			verify: async () => true,
+			drain: async () => true,
+			release: async () => {},
+		};
+		const dispatch = () => runPublisher(preflight.plan!, sandbox, { acquire: async () => lease });
+		if (noncanonical) {
+			await t.throwsAsync(dispatch, { message: /invalid candidate/ });
+			t.deepEqual(await fs.readdir(sandbox.resourceRoot), []);
+		} else {
+			const result = await dispatch();
+			t.deepEqual(
+				result.files.map((file) => file.path),
+				['Main_fui.bytes'],
+			);
+			const binary = await io.readBinary(path.join(sandbox.resourceRoot, 'Main_fui.bytes'));
+			const main = binary.getRoot().getPackage('Main')!;
+			t.deepEqual(main.listBranchNames(), []);
+			t.deepEqual(
+				main.listComponents().map((component) => component.getId()),
+				['panel'],
+			);
+		}
+		t.deepEqual(await inventory(root, 'Game.fairy'), files);
+	});
+}
