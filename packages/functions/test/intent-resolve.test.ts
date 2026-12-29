@@ -304,14 +304,45 @@ test('pending root creation checks exports in its destination package without in
 	);
 });
 
-test('Loader component URLs participate in cycle detection without guessing ambiguous targets', (t) => {
-	const project = fixture();
-	const main = project.packages[0]!;
+function loaderComponent() {
 	const doc = new Document();
 	const other = doc.createComponent('Other').setId('other').setPath('/');
 	other.addChild(doc.createGLoader('nested').setId('nested').setUrl('ui://Main/RewardPanel'));
 	doc.createPackage('Main').setId('main').addResource(other);
-	const resource = liftDocumentToUamProject(doc).packages[0]!.resources[0]!;
+	return liftDocumentToUamProject(doc).packages[0]!.resources[0]!;
+}
+
+for (const dependency of ['cycle', 'ambiguous']) {
+	test(`private Loader component reports ${dependency} and not_exported without resolving dependent aliases`, (t) => {
+		const project = fixture();
+		const main = project.packages[0]!;
+		if (dependency === 'ambiguous')
+			main.resources.push({ ...main.resources[1]!, id: 'alsoReward', path: '/other/' });
+		const other = loaderComponent();
+		other.exported = false;
+		project.packages[1]!.resources.push(other);
+		const request: AuthorRequest = {
+			component,
+			children: [
+				{ kind: 'component', name: 'inner', resource: 'Shared/Other' },
+				{ kind: 'component', name: 'copy', resource: '@inner' },
+			],
+		};
+		const plan = compileIntent(project, request);
+		t.deepEqual(plan.operations, []);
+		t.deepEqual(plan.blockers.map((b) => b.code).sort(), [dependency, 'not_exported']);
+		other.exported = true;
+		t.deepEqual(
+			compileIntent(project, request).blockers.map((b) => b.code),
+			[dependency],
+		);
+	});
+}
+
+test('Loader component URLs participate in cycle detection without guessing ambiguous targets', (t) => {
+	const project = fixture();
+	const main = project.packages[0]!;
+	const resource = loaderComponent();
 	main.resources[0] = resource;
 	const loader = resource.kind === 'component' && resource.component.displayList[0];
 	if (!loader || loader.kind !== 'loader') throw new Error('Missing Loader');

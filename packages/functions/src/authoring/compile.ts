@@ -209,17 +209,15 @@ function resolveAssets(
 			blockers.push(blocker('kind_mismatch', child.name, 'Use a resource compatible with this child.'));
 			continue;
 		}
+		const previousBlockerCount = blockers.length;
 		if (scope && asset.resource.kind === 'component') {
 			checkDependency ??= componentDependencies(project, scope);
 			const issue = checkDependency(asset, ref);
-			if (issue) {
-				blockers.push(issue);
-				continue;
-			}
+			if (issue) blockers.push(issue);
 		}
 		if (destinationPackageId !== undefined && destinationPackageId !== asset.pkg.id && !asset.resource.exported)
 			blockers.push(blocker('not_exported', ref, 'Choose an exported cross-package resource.'));
-		else resolved.set(child, asset);
+		if (blockers.length === previousBlockerCount) resolved.set(child, asset);
 	}
 	return resolved;
 }
