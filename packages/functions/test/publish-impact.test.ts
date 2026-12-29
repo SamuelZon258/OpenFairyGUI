@@ -540,10 +540,19 @@ for (const target of [ProjectType.Unity, ProjectType.CocosCreator, ProjectType.L
 		};
 		t.false(invalid());
 		for (const field of unity
-			? ['URL', 'CreateInstance', 'ConstructFromXML', 'class', 'UI_Button']
+			? ['URL', 'CreateInstance', 'ConstructFromXML', 'class', 'UI_Button', 'UIPackage']
 			: ['constructor', 'onConstruct', 'createInstance']) {
 			member.name = field;
 			t.true(invalid(), field);
+		}
+		if (unity) {
+			project.settings.publish.codeGeneration = { memberNamePrefix: '__' };
+			for (const name of ['arglist', 'makeref', 'reftype', 'refvalue']) {
+				member.name = name;
+				t.true(invalid(), name);
+			}
+			member.name = 'ordinary';
+			t.false(invalid());
 		}
 		member.name = 'title';
 		project.settings.publish.codeGeneration = { memberNamePrefix: 'bad-' };

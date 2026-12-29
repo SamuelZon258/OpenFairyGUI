@@ -1163,25 +1163,27 @@ test.serial('final diagnostics: throwing private observer cannot mask failed ver
 	t.false(JSON.stringify(result).includes('private observer'));
 });
 
-for (const [setting, value] of [
+for (const [setting, value, child] of [
 	['memberNamePrefix', 'bad-'],
 	['classNamePrefix', '9bad'],
 	['packageName', 'Game..UI'],
 	['packageName', 'Game.class'],
-	['memberNamePrefix', ''],
+	['memberNamePrefix', '', 'URL'],
+	['memberNamePrefix', '', 'UIPackage'],
+	['memberNamePrefix', '__', 'arglist'],
 ] as const)
-	test.serial(`final built-in API stops before edit: ${setting}=${value}`, async (t) => {
+	test.serial(`final built-in API stops before edit: ${setting}=${value}${child ?? ''}`, async (t) => {
 		const { root, host, calls } = await authorFixture(t, 'native', 'none', (doc) => {
 			const settings = doc.getRoot().getSettings();
 			doc.getRoot().setSettings({
 				...settings,
 				publish: { ...settings.publish, codeGeneration: { codePath: 'code', [setting]: value } },
 			});
-			if (!value)
+			if (child)
 				doc.getRoot()
 					.getPackage('Bag')!
 					.listComponents()[0]
-					.addChild(doc.createGTextField('URL').setId('link'));
+					.addChild(doc.createGTextField(child).setId('link'));
 		});
 		const before = await liveTree(root);
 		const result = await runAuthoring(root, edit, host);
