@@ -30,6 +30,7 @@ import {
 	prepareNodeOwnership,
 	type VerifiedPublication,
 } from './output-ownership.js';
+import { checkPreview, correctGeometry, previewBinding, previewPolicy, verifyDraft } from './preview-service.js';
 import { preflightNodePublish, type PublishPreflight } from './publish-preflight.js';
 
 function issue(code: string, target: string, next: string): Blocker {
@@ -259,11 +260,20 @@ async function publish(
 }
 
 // The low-level commit grant and the high-level permission must both remain live, including after queueing.
-function guardedCommit(host: CommitHost, authorized: () => boolean): CommitHost {
+function guardedCommit(host: CommitHost, authorized: () => boolean, renew?: () => Promise<void>): CommitHost {
 	const acquireExclusive: CommitHost['acquireExclusive'] = async (id, action) => {
 		ensure(authorized());
 		const lease = await host.acquireExclusive(id, action);
 		ensure(typeof lease?.release === 'function');
+		if (renew) {
+			try {
+				ensure(authorized() && lease.current() === true);
+				await renew();
+			} catch (error) {
+				await lease.release();
+				throw error;
+			}
+		}
 		let lost = false;
 		return {
 			current() {
@@ -287,6 +297,7 @@ export async function runNodeAuthoring(
 	system: BackendFileSystem,
 	createRuntime: NonNullable<AuthorHost['createRuntime']>,
 	saved = false,
+	retry?: { current: () => Promise<void>; authorized: () => boolean; files: Map<string, string>; changed?: string[] },
 ): Promise<AuthorResult> {
 	const result = blocked();
 	let phase = 'authorization';
@@ -330,18 +341,24 @@ export async function runNodeAuthoring(
 		let prepared: Preparation | undefined;
 		let destinations: string | undefined;
 		const preview = host.preview;
+		const gate = previewBinding(preview);
+		let required = previewOnly;
+		let checked = false;
 		const commit = workflow?.commit;
 		const selection = saved ? structuredClone(workflow?.selection) : undefined;
 		const grant = commit && grants(commit);
 		const job = publishing ? workflow?.job : undefined;
 		// The outer grant may be a separate live object from commit.author, including on MCP calls.
-		const { permissionId, privateRoot } = host;
+		const { permissionId, privateRoot, planId } = host;
 		const roots = [...host.allowedProjectRoots];
 		const authorized = () =>
 			host.permissionId === permissionId &&
+			host.planId === planId &&
 			host.privateRoot === privateRoot &&
 			equal(host.allowedProjectRoots, roots) &&
 			host.preview === preview &&
+			(!retry || retry.authorized()) &&
+			(!checked || !required || gate?.current() === true) &&
 			(previewOnly ||
 				(workflow !== undefined &&
 					workflow === host.workflow &&
@@ -358,9 +375,21 @@ export async function runNodeAuthoring(
 			result.commitId = pending.ref.id;
 			return issue('recovery_required', 'authorization', 'Recover the pending transaction first.');
 		}
-		async function beforeEdit(fairyPath: string, before: UamProject, after: UamProject) {
+		async function beforeEdit(
+			fairyPath: string,
+			before: UamProject,
+			after: UamProject,
+			candidateDigest: () => Promise<string>,
+		) {
+			await retry?.current();
 			ensure(authorized());
-			if (previewOnly) return [];
+			if (previewOnly) {
+				const policy = await previewPolicy(path.dirname(fairyPath));
+				const blockers = await checkPreview(gate, policy, intent?.component, after, false, candidateDigest);
+				checked = true;
+				if (!blockers.length) ensure(authorized());
+				return blockers;
+			}
 			ensure(workflow && commit);
 			const blockers: Blocker[] = [];
 			let ctx: Context | undefined;
@@ -434,8 +463,20 @@ export async function runNodeAuthoring(
 				);
 				const recovery = await recoveryBlocker(ctx);
 				if (recovery) blockers.push(recovery);
-				if (ctx.profile.preview !== 'none' && typeof preview !== 'function')
-					blockers.push(issue('preview_required', 'preview', 'Provide the required preview adapter.'));
+				required = ctx.profile.preview !== 'none';
+				if (required)
+					blockers.push(
+						...(await checkPreview(
+							gate,
+							ctx.profile,
+							intent?.component,
+							after,
+							publishing,
+							candidateDigest,
+						)),
+					);
+				checked = true;
+				if (retry) ensure(equal(retry.changed, changed));
 				prepared = { ctx, changed, original, projected, targets };
 				destinations = await destinationBaseline(prepared, workflow, blockers);
 			} catch {
@@ -486,9 +527,11 @@ export async function runNodeAuthoring(
 			return result.commitId ? { ...staged, commitId: result.commitId } : staged;
 		}
 		const draft = staged;
+		if (retry) ensure(!equal(draftOrigin(draft).files, retry.files));
 		result.draftId = draft.id;
 		result.evidence = authorEvidence(draft.plan);
 		const current = async () => {
+			await retry?.current();
 			const origin = draftOrigin(draft);
 			ensure(
 				equal(origin.scope, await authorize(system, projectPath, host)) &&
@@ -508,29 +551,54 @@ export async function runNodeAuthoring(
 			}
 		};
 		await current();
-		if (previewOnly || prepared?.ctx.profile.preview !== 'none') {
+		let candidate: VerifiedPublication | undefined;
+		let renew: (() => Promise<void>) | undefined;
+		if (required) {
 			phase = 'preview';
-			ensure(preview && host.preview === preview);
-			const report = structuredClone(await preview(structuredClone(draft)));
-			ensure(
-				report.ok === true &&
-					report.digest === draft.digest &&
-					Array.isArray(report.evidence) &&
-					report.evidence.length &&
-					[...report.evidence].every(
-						(item) => typeof item === 'string' && /^[a-z0-9][a-z0-9_.:-]{0,255}$/i.test(item),
-					),
-			);
+			ensure(gate && authorized());
+			if (publishing && gate.host.mode === 'unity') {
+				phase = 'publisher';
+				ensure(workflow && prepared);
+				candidate = await publish(workflow, prepared, draft, false, current, authorized, result);
+				if (!candidate) return result;
+				await current();
+				phase = 'preview';
+			}
+			const report = await verifyDraft(draft, gate, candidate, (recheck) => {
+				renew = recheck;
+			});
 			await current();
+			result.preview = report.preview;
 			result.evidence.push(...report.evidence);
+			if (!report.ok) {
+				result.blockers.push(...report.blockers);
+				if (!retry && intent && planId === undefined && report.preview) {
+					const correction = correctGeometry(gate, intent, report.preview);
+					if (correction) {
+						await current();
+						const revised = await runNodeAuthoring(
+							projectPath,
+							correction,
+							host,
+							system,
+							createRuntime,
+							false,
+							{ current, authorized, files: draftOrigin(draft).files, changed: prepared?.changed },
+						);
+						if (revised.status === 'unchanged') return result;
+						return { ...revised, draftId: revised.draftId ?? draft.id };
+					}
+				}
+				return result;
+			}
 			if (previewOnly) return { ...result, status: 'previewed' };
 		}
 		ensure(workflow && commit && prepared);
-		const writer = guardedCommit(commit, authorized);
+		const writer = guardedCommit(commit, authorized, renew);
 		let changes;
 		if (publishing) {
 			phase = 'publisher';
-			const candidate = await publish(workflow, prepared, draft, false, current, authorized, result);
+			candidate ??= await publish(workflow, prepared, draft, false, current, authorized, result);
 			if (!candidate) return result;
 			let unedited: VerifiedPublication | undefined;
 			await current();

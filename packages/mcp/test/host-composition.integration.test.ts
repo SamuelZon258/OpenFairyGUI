@@ -1,3 +1,4 @@
+import { previewControl } from '../../backend/test/preview-control.js';
 import { readFileSync } from 'node:fs';
 import { authorFixture, edit, liveTree } from '../../backend/test/authoring-host.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
@@ -544,5 +545,31 @@ test('final identical publish retry: MCP reports the interrupted journal, not un
 		t.is(calls.length, 2);
 	} finally {
 		await Promise.all([client.close(), server.close()]);
+	}
+});
+
+test('MCP preview preserves the bound index and rejects model or registration overrides', async (t) => {
+	const { host, root, calls } = await authorFixture(t, 'native', 'web');
+	const before = await liveTree(root);
+	host.preview = (await previewControl()).bind();
+	const server = createOpenFairyGuiMcpServer({ authorHost: host });
+	const client = createMcpTestClient('preview');
+	const [ct, st] = InMemoryTransport.createLinkedPair();
+	await Promise.all([client.connect(ct), server.connect(st)]);
+	try {
+		const name = 'openfairygui_host_author';
+		const args = { projectPath: root, request: { ...edit, mode: 'preview' } };
+		const result = await client.callTool({ name, arguments: args });
+		t.falsy(result.isError, JSON.stringify(result));
+		t.like(result.structuredContent, { status: 'previewed', preview: { mode: 'web-simulation', issues: [] } });
+		t.false(JSON.stringify(result).includes('private/'));
+		t.true((await client.callTool({ name, arguments: { ...args, preview: { mode: 'web' } } })).isError);
+		host.preview = (await previewControl()).bind();
+		t.true((await client.callTool({ name, arguments: args })).isError);
+		t.is(calls.length, 0);
+		t.deepEqual(await liveTree(root), before);
+	} finally {
+		await client.close();
+		await server.close();
 	}
 });

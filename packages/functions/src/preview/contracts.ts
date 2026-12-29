@@ -49,10 +49,14 @@ export interface PreviewNode extends PreviewRegion {
 }
 
 export interface FrameEvidence {
-	mode: 'web-simulation';
+	/** Fresh trusted collection session. Mandatory for a bound authoring preview. */
+	captureId?: string;
+	mode: 'web-simulation' | 'unity-target';
 	digest: string;
 	manifestDigest: string;
-	runtime: { laya: string; scripts: string[]; fairyGUI: string; font: string; chromium: string; pixelRatio: 1 };
+	runtime:
+		| { unity: string; probe: string; fairyGUI: string; font: string; pixelRatio: 1 }
+		| { laya: string; scripts: string[]; fairyGUI: string; font: string; chromium: string; pixelRatio: 1 };
 	component: string;
 	viewport: [number, number];
 	page: Record<string, string>;

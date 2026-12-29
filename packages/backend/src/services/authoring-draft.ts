@@ -175,6 +175,9 @@ export function authorEvidence(plan: EditPlan) {
 }
 
 interface DraftOrigin {
+	current(): Promise<void>;
+	component?: string;
+	project: UamProject;
 	draft: Draft;
 	scope: Awaited<ReturnType<typeof authorize>>;
 	source: Map<string, string>;
@@ -198,7 +201,12 @@ export async function stageNodeDraft(
 	execution?: {
 		saved: boolean;
 		previewOnly: boolean;
-		beforeEdit(fairyPath: string, before: UamProject, after: UamProject): Promise<Blocker[]>;
+		beforeEdit(
+			fairyPath: string,
+			before: UamProject,
+			after: UamProject,
+			candidateDigest: () => Promise<string>,
+		): Promise<Blocker[]>;
 	},
 ): Promise<Draft | AuthorResult> {
 	let scratch: { id: string; directory: string } | undefined;
@@ -236,6 +244,7 @@ export async function stageNodeDraft(
 		if (planId !== undefined) await checkPlan(privateRoot, planId, baseline);
 		async function current() {
 			if (
+				host.planId !== planId ||
 				!isDeepStrictEqual(scope, await authorize(fileSystem, projectPath, host)) ||
 				!isDeepStrictEqual(source, await inventory(root, fairy))
 			)
@@ -270,7 +279,9 @@ export async function stageNodeDraft(
 			if (plan.blockers.length) return { plan };
 			if (!plan.operations.length) {
 				if (!execution?.saved && !execution?.previewOnly) return { plan };
-				plan.blockers = await execution.beforeEdit(fairyPath, project, project);
+				plan.blockers = await execution.beforeEdit(fairyPath, project, project, async () =>
+					hash(JSON.stringify({ baseline, files: [...source] })),
+				);
 				return { plan, expected: source, edited: project, changedSources: [] };
 			}
 			const input = { sessionId, expectedRevision: revision, operations: plan.operations };
@@ -287,18 +298,34 @@ export async function stageNodeDraft(
 			let expectedModel: UamProject | undefined;
 			if (execution) {
 				// The bounded transaction preview omits the model. Project the same batch without mutating the session.
-				const projection = await applyUamTransactionAppAsync({
+				const projectedEdit = await applyUamTransactionAppAsync({
 					project: structuredClone(project),
 					operations: plan.operations,
 				});
-				if (!projection.ok) mismatch();
-				expectedModel = projection.project;
+				if (!projectedEdit.ok) mismatch();
+				expectedModel = projectedEdit.project;
 				// Bounded readSessionState omits sourceBytes; lifting an unhydrated projection writes null.
 				// Never discard actual bytes, including an empty typed array.
 				for (const pkg of expectedModel.packages)
 					for (const resource of pkg.resources)
 						if (resource.kind !== 'component' && resource.sourceBytes === null) delete resource.sourceBytes;
-				plan.blockers = await execution.beforeEdit(fairyPath, project, expectedModel);
+				plan.blockers = await execution.beforeEdit(fairyPath, project, expectedModel, async () => {
+					// Only an already verified Unity job needs byte identity before applying the projection.
+					const projectedFiles = new Map(source);
+					for (const [name, sum] of (await projection(projectedEdit.project, fairy)).files)
+						projectedFiles.set(name, sum);
+					for (const change of preview.impact.files)
+						if (change.kind === 'directory' && change.change === 'added')
+							projectedFiles.set(change.path, 'directory');
+					const files = [...projectedFiles].sort(([a], [b]) => {
+						const x = a.split('/'),
+							y = b.split('/');
+						for (let i = 0; i < Math.min(x.length, y.length); i++)
+							if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+						return x.length - y.length;
+					});
+					return hash(JSON.stringify({ baseline, files }));
+				});
 				if (plan.blockers.length) return { plan };
 			}
 			await current();
@@ -373,7 +400,15 @@ export async function stageNodeDraft(
 			{ flag: 'wx' },
 		);
 		const draft = { id, baseline, digest, projectPath: copy, plan };
-		origins.set(draft, { draft: structuredClone(draft), scope, source, files });
+		origins.set(draft, {
+			current,
+			component: intent?.component,
+			project: prepared.edited,
+			draft: structuredClone(draft),
+			scope,
+			source,
+			files,
+		});
 		return draft;
 	} catch (error) {
 		const { code, next } =

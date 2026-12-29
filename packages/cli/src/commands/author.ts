@@ -80,7 +80,7 @@ export function printAuthorResult(command: 'author' | 'publish', result: AuthorR
 export function registerAuthorCommand(program: Command): void {
 	program
 		.command('author')
-		.description('Plan or draft in isolation; preview, save or publish only through an authorized host')
+		.description('Plan or draft in isolation; preview needs a bound renderer. Only save and publish may commit.')
 		.argument('<project>', 'Project directory or .fairy file')
 		.requiredOption('--request <file>', 'JSON or data-only YAML intent', once)
 		.option('--mode <mode>', 'plan, draft, preview, save or publish (must agree with request.mode)', once)

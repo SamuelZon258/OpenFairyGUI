@@ -194,7 +194,7 @@ export function createOpenFairyGuiMcpServer(options: CreateOpenFairyGuiMcpServer
 			{
 				title: 'Author through the configured host',
 				description:
-					'Use explicit plan or draft for isolation. Preview requires a renderer. With workflow authority save commits sources; default or publish commits sources and verified outputs.',
+					'Use explicit plan or draft for isolation. Preview requires a bound renderer and returns image IDs and layout issues, never private files. With workflow authority save commits sources; default or publish commits sources and verified outputs.',
 				inputSchema: compactToolSchema(
 					() => input,
 					'input',

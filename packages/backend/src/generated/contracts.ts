@@ -1150,6 +1150,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		"output": {
 			"type": "object",
 			"properties": {
+				"preview": {
+					"$ref": "#/$defs/PreviewIndex_b884293777"
+				},
 				"status": {
 					"enum": [
 						"blocked",
@@ -28846,6 +28849,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		"AuthorResult_d4b0b8c716": {
 			"type": "object",
 			"properties": {
+				"preview": {
+					"$ref": "#/$defs/PreviewIndex_b884293777"
+				},
 				"status": {
 					"enum": [
 						"blocked",
@@ -28888,6 +28894,118 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"status",
 				"blockers",
 				"evidence"
+			],
+			"additionalProperties": false
+		},
+		"PreviewIndex_b884293777": {
+			"type": "object",
+			"properties": {
+				"mode": {
+					"enum": [
+						"web-simulation",
+						"unity-target"
+					]
+				},
+				"digest": {
+					"type": "string"
+				},
+				"manifestDigest": {
+					"type": "string"
+				},
+				"images": {
+					"$ref": "#/$defs/Array_1099aecd7f"
+				},
+				"issues": {
+					"$ref": "#/$defs/Array_fc7052400e"
+				}
+			},
+			"required": [
+				"mode",
+				"digest",
+				"manifestDigest",
+				"images",
+				"issues"
+			],
+			"additionalProperties": false
+		},
+		"Array_1099aecd7f": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__type_646a7c435f"
+			}
+		},
+		"__type_646a7c435f": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"page": {
+					"type": "number"
+				},
+				"viewport": {
+					"$ref": "#/$defs/Shape_76e2e81993"
+				},
+				"frame": {
+					"type": "number"
+				},
+				"pngDigest": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"page",
+				"viewport",
+				"frame",
+				"pngDigest"
+			],
+			"additionalProperties": false
+		},
+		"Shape_76e2e81993": {
+			"type": "array",
+			"minItems": 2,
+			"maxItems": 2,
+			"items": {
+				"type": "number"
+			}
+		},
+		"Array_fc7052400e": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__type_6ab4825770"
+			}
+		},
+		"__type_6ab4825770": {
+			"type": "object",
+			"properties": {
+				"image": {
+					"type": "number"
+				},
+				"node": {
+					"type": "number"
+				},
+				"code": {
+					"type": "string"
+				},
+				"severity": {
+					"enum": [
+						"error",
+						"warning"
+					]
+				},
+				"measured": {
+					"$ref": "#/$defs/Shape_76e2e81993"
+				},
+				"allocated": {
+					"$ref": "#/$defs/Shape_76e2e81993"
+				}
+			},
+			"required": [
+				"image",
+				"node",
+				"code",
+				"severity"
 			],
 			"additionalProperties": false
 		},
@@ -33593,14 +33711,6 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_76e2e81993": {
-			"type": "array",
-			"minItems": 2,
-			"maxItems": 2,
-			"items": {
-				"type": "number"
-			}
-		},
 		"Array_2465a11fc5": {
 			"type": "array",
 			"items": {
@@ -35063,5 +35173,5 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		}
 	],
-	"digest": "30dd0126c5b30db36731ca7f288681342b3ef1cbf056f2179d8c3710d1429c61"
+	"digest": "074a76168d3df5fb4715fe195e3ce0c3fa19f2fcc8bfb01ced5e64a78b4b56b5"
 };

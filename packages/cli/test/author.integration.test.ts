@@ -1,3 +1,4 @@
+import { previewControl } from '../../backend/test/preview-control.js';
 import { authorFixture, authorTestHost, edit, liveTree } from '../../backend/test/authoring-host.js';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
@@ -187,7 +188,7 @@ test('intent modes do not bleed: preview, draft, plan, save, unchanged, and reco
 	const { root, host, calls, commit } = await authorFixture(t, 'native', 'web');
 	const before = await liveTree(root);
 	t.is((await runAuthoring(root, edit, host)).status, 'blocked');
-	host.preview = async (draft) => ({ ok: true, digest: draft.digest, evidence: ['frame:1'] });
+	host.preview = (await previewControl()).bind();
 	for (const [mode, status] of [
 		['plan', 'planned'],
 		['draft', 'staged'],
@@ -262,7 +263,11 @@ async function profileCli(base: string, command: 'author' | 'publish', ...extra:
 	const file = path.join(base, 'intent.json');
 	await fs.writeFile(file, JSON.stringify(edit));
 	const module = pathToFileURL(path.resolve('packages/backend/test/authoring-host.ts')).href;
-	const preload = `import {authorTestHost} from '${module}'; globalThis[Symbol.for('openfairygui.cli.authorHost')]=(await authorTestHost(${JSON.stringify(base)})).host;`;
+	let preload = `import {authorTestHost} from '${module}'; globalThis[Symbol.for('openfairygui.cli.authorHost')]=(await authorTestHost(${JSON.stringify(base)})).host;`;
+	if (extra.includes('preview')) {
+		const helper = pathToFileURL(path.resolve('packages/backend/test/preview-control.ts')).href;
+		preload += `import {previewControl} from '${helper}';globalThis[Symbol.for('openfairygui.cli.authorHost')].preview=(await previewControl()).bind();`;
+	}
 	const run = spawnSync(
 		process.execPath,
 		[
@@ -340,7 +345,8 @@ test.serial('required preview is candidate-bound, nonempty and public, even on i
 		};
 		const result = await runAuthoring(root, edit, host);
 		t.is(result.status, 'blocked', bad);
-		t.truthy(result.draftId);
+		t.falsy(result.draftId);
+		t.is(result.blockers[0]?.code, 'preview_required');
 		t.false(JSON.stringify(result).includes(path.basename(base)));
 	}
 	delete host.preview;
@@ -403,7 +409,7 @@ test.serial(
 			component: edit.component,
 			patch: [{ kind: 'insert' as const, target: 'title', child: { kind: 'text' as const, name: 'value' } }],
 		};
-		host.preview = async (draft) => ({ ok: true, digest: draft.digest, evidence: ['frame:1'] });
+		host.preview = (await previewControl()).bind();
 		workflow.check = async () => {
 			delete host.workflow;
 			return [];
@@ -413,18 +419,21 @@ test.serial(
 		t.falsy(revoked.draftId);
 		host.workflow = workflow;
 		workflow.check = async () => [];
-		host.preview = async (draft) => {
+		const control = await previewControl();
+		const capture = control.host.capture;
+		control.host.capture = async (input) => {
 			await fs.mkdir(commit.publish.outputRoots.resource);
 			await fs.writeFile(path.join(root, 'ui/Bag_fui.bytes'), 'manual');
-			return { ok: true, digest: draft.digest, evidence: ['frame:1'] };
+			return capture(input);
 		};
+		host.preview = control.bind();
 		const stale = await runAuthoring(root, structural, host);
 		t.is(stale.status, 'blocked');
 		t.is(calls.length, 0);
 		t.is(await fs.readFile(path.join(root, 'ui/Bag_fui.bytes'), 'utf8'), 'manual');
 		await fs.rm(commit.publish.outputRoots.resource, { recursive: true });
 		t.deepEqual(await liveTree(root), before);
-		host.preview = async (draft) => ({ ok: true, digest: draft.digest, evidence: ['frame:1'] });
+		host.preview = (await previewControl()).bind();
 		const result = await runAuthoring(root, structural, host);
 		t.is(result.status, 'committed', JSON.stringify(result));
 		t.deepEqual(calls, [['type:bag00001/panel'], ['type:bag00001/panel']]);
@@ -1204,5 +1213,19 @@ test.serial('verified saved publish returns exit 3 and a blocked AuthorResult on
 		error: { code: 'validation_incomplete' },
 		result: { status: 'blocked', blockers: [{ code: 'validation_incomplete' }] },
 	});
+	t.deepEqual(await liveTree(root), before);
+});
+
+test.serial('CLI preview returns the image index through the bound host without private paths or writes', async (t) => {
+	const { base, root } = await authorFixture(t, 'native', 'web');
+	const before = await liveTree(root);
+	const response = await profileCli(base, 'author', '--mode', 'preview');
+	t.like(response, {
+		status: 0,
+		success: true,
+		result: { status: 'previewed', preview: { mode: 'web-simulation' } },
+	});
+	t.is(response.result.preview.images.length, 1);
+	t.false(JSON.stringify(response).includes('private/'));
 	t.deepEqual(await liveTree(root), before);
 });

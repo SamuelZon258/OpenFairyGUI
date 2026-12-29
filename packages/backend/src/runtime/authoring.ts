@@ -33,6 +33,7 @@ export interface AuthorWorkflow {
 
 export interface AuthorHost {
 	workflow?: AuthorWorkflow;
+	/** Install only with bindPreview from this same Backend Node instance. */
 	preview?: (draft: Draft) => Promise<{ ok: boolean; digest: string; evidence: string[] }>;
 	allowedProjectRoots: readonly string[];
 	/** Host-controlled, private directory outside the project. Its parent must already exist. */
@@ -52,7 +53,24 @@ export interface Draft {
 	plan: EditPlan;
 }
 
+/** Public, path-free index. Detailed logs and images stay with the authorized host. */
+export interface PreviewIndex {
+	mode: 'web-simulation' | 'unity-target';
+	digest: string;
+	manifestDigest: string;
+	images: Array<{ id: string; page: number; viewport: [number, number]; frame: number; pngDigest: string }>;
+	issues: Array<{
+		image: number;
+		node: number;
+		code: string;
+		severity: 'warning' | 'error';
+		measured?: [number, number];
+		allocated?: [number, number];
+	}>;
+}
+
 export interface AuthorResult {
+	preview?: PreviewIndex;
 	status: 'blocked' | 'planned' | 'staged' | 'previewed' | 'unchanged' | 'committed';
 	blockers: Blocker[];
 	draftId?: string;

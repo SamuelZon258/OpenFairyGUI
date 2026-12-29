@@ -96,6 +96,27 @@ node reward-panel-layout/index.mjs --create
 
 `results` 下的独立目录保存 PNG、背景和原始 JSON（源候选与有序资源清单的独立摘要、运行库与字体标识、节点和点击记录）。这是 `web-simulation`，不是 Unity 实测、发布验收或独立看图结论。既有 OPFS 检查、上方历史截图和单元测试都不能替代本次采集。
 
+### 绑定创作候选的预览（Node）
+
+可信宿主从**同一个实例**的 `@openfairygui/backend/node` 导入 `bindPreview`、`verifyPreview`、`runAuthoring`。模型不能注入适配器、覆盖策略或提供图片、URL、成功报告。首例使用 B 的新副本；`request` 指定同一组件，`adapter` 和创作授权是宿主私有能力。
+
+```js
+const spec = {
+  component: 'Main/RewardPanel',
+  pages: ['Locked', 'Claimable', 'Claimed'].map(rewardState => ({ rewardState })),
+  viewports: [[520, 420], [1040, 840]], transition: 'intro', frames: [0, 6, 12]
+};
+authorHost.preview = bindPreview(spec, adapter);
+const result = await runAuthoring(projectPath, { ...request, mode: 'preview' }, authorHost);
+```
+
+- `verifyPreview(draft, spec, adapter)` 只接收 `stageAuthoring` 的原始草稿对象，返回 `{ok, digest, evidence, blockers, preview?}`，不提交。`runAuthoring` 在仅预览成功时返回 `previewed`。CLI JSON 的 `result.preview` 和 MCP 的 `structuredContent.preview` 传递同一份无路径索引：模式、候选和有序资源摘要、每张图的不透明 ID、PNG 摘要、页序号、视口、帧号，以及含图像/节点序号、严重性和适用文本尺寸的诊断。`blocked` 也可能带诊断图片；ID 由宿主私下解析，不接受调用方提供的路径。
+- `PreviewHost` 固定 `mode`、`branch`、按依赖顺序排列的 `packages` 和 `runtime`（像素比 1、字体与配对 FairyGUI 的 SHA-256，以及 Laya 版本、有序脚本摘要、Chromium 版本，或 Unity 版本与探针摘要）。`authorized()` 持续到释放。`check(project, spec)` 须在预演模型和暂存候选上确认运行时、字体、字形、材质。`expect(page, frame)` 在采集前确定节点属性、像素特征和点击目标/次数。`rewardFeatures` **只适用 Web B**；Unity 需提供针对目标标定的特征，不能照搬 Web 假设。仅支持无歧义的 `包/组件`、精确的控制器与页面名、静态第 0 帧或本例三页 `intro` 序列。
+- Web 模式从清点过的草稿在内存转换 `.fui` 和 PNG，不执行插件或代码生成。在 `capture({captureId, spec, ...input})` 中调用 Functions Node `captureWeb(input, spec, {...approvedWebHost, captureId, digest: input.digest, manifestDigest: input.manifestDigest})`。独立核对固定输入，私下保存本次新建的结果目录并返回有序帧。`read(captureId, index)` 须重读原始日志、实采 PNG 和空舞台字节，按 `PreviewRecord` 返回并附本次字形和材质检查结果。日志和帧均须带本次采集 ID。保护记录直到提交完成，漂移即撤权。门槛复核图像、状态顺序、时间、输入和布局，排他提交时再检查证据。采集器必须可信，摘要校验无法认证不诚实的宿主。
+- `unity` 要求宿主在隔离的配对播放器中使用收到的已验证资源字节。示例源码 `examples/unity-preview/Runtime/PreviewProbe.cs` 针对 FairyGUI-unity `8cc8f214cca79685532eef13372d0a4f74acdf08`。向 `IHost` 注入空的像素对齐挂载点、舞台、匹配的 Shared/Main 字节、仅按清单加载的纹理、真实输入驱动和私有记录器。每个采样点使用新播放器，按视口 → 页 → 帧顺序把实测记录和标签几何转换为 `FrameEvidence`；独立确认实际加载字节、运行库、输入来源、字体和材质。不能只凭回调、日志行或截图认定可信。探针只有源码，不是已安装的播放器或已认证的传输。此处不声称本次 Web、Unity 实测或视觉验收；外观验收还需独立查看本次有序图像并对照同次日志。
+- `plan`/`draft` 不渲染。`preview`、`save` 都不启动发布任务；若要求精确 Unity，须通过 `adapter.target` 提供另行授权且已验证的同一预演摘要产物，否则在应用前阻断。编辑并发布和独立发布先在隔离区验收 Unity 任务，再预览并提交同一候选；首次接管仍可能另需未编辑基线任务。不切换运行时或发布器。
+- 可选 `correct(request, preview)` 只对测得的文本截断提供一次确定性几何修正。请求只能包含显式 `#id` 的 `set` 补丁，保留相同的 `position`/`size` 字段、组件、模式和范围。独立发布、绑定计划、不确定遮挡或点击受阻不触发修正。以相同来源和授权重新暂存，作废旧证据并重新验收，不二次重试。
+
 ## 从模板生成奖励卡片
 
 任务 C 从已有 `Main/RewardCardTemplate` 生成三个导出的组件，稳定版 `0.6.1` 即可运行。每个新组件只有一个引用模板的 Label 实例，以正式实例属性设置标题与图标；模板的子节点保持在原组件中。图标引用现有 Shared 包的两张 2 × 2 红蓝 PNG，它们是用于验证资源复用的色块。

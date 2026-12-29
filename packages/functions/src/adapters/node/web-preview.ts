@@ -38,6 +38,7 @@ interface PixelFeature {
 
 /** Trusted capabilities only. The host owns engine approval, conversion and the isolated result root. */
 export interface WebPreviewHost {
+	captureId?: string;
 	digest: string;
 	manifestDigest: string;
 	viewports: [number, number][];
@@ -713,6 +714,7 @@ export async function captureWeb(
 					]);
 					const prefix = path.join(results, String(evidence.length));
 					const frame: FrameEvidence = {
+						...(host.captureId !== undefined && { captureId: host.captureId }),
 						mode: 'web-simulation',
 						digest,
 						manifestDigest,
@@ -731,8 +733,10 @@ export async function captureWeb(
 					};
 					await fs.writeFile(frame.png, png, { flag: 'wx' });
 					await fs.writeFile(`${prefix}.background.png`, background, { flag: 'wx' });
-					await fs.writeFile(`${prefix}.json`, JSON.stringify(frame, null, 2), { flag: 'wx' });
-					evidence.push(frame);
+					// Compare the same JSON shape on readback; optional undefined fields are absent on disk.
+					const log = JSON.stringify(frame, null, 2);
+					await fs.writeFile(`${prefix}.json`, log, { flag: 'wx' });
+					evidence.push(JSON.parse(log) as FrameEvidence);
 				} finally {
 					clearTimeout(timer);
 					await context.close();

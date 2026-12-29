@@ -29,6 +29,7 @@ export {
 	type CodeSymbols,
 } from './publish/verify-output.js';
 export type { PreviewSpec, PreviewInput, FrameEvidence, PreviewNode, PreviewQuad } from './preview/contracts.js';
-export { captureWeb, previewManifestDigest, type WebPreviewHost } from './adapters/node/web-preview.js';
+export { captureWeb, previewManifestDigest, visiblePixels, type WebPreviewHost } from './adapters/node/web-preview.js';
 export { sampleFrames } from './preview/sample.js';
 export { diagnoseFrames, type LayoutIssue, type LayoutPolicy } from './preview/diagnose.js';
+export { convertWebPreview } from './adapters/node/preview-conversion.js';

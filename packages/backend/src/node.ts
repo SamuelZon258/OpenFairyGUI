@@ -341,7 +341,15 @@ export function resolveNodeFairyPath(input: string): Promise<string> {
 	return resolveFairyPath(createNodeBackendFileSystem(), input);
 }
 
+export {
+	bindPreview,
+	verifyPreview,
+	type PreviewHost,
+	type PreviewRecord,
+	type PreviewReport,
+} from './services/preview-service.js';
 export type {
+	PreviewIndex,
 	AuthorHost,
 	AuthorWorkflow,
 	AuthorInput,
