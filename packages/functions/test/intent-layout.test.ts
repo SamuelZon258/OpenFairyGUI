@@ -1035,3 +1035,88 @@ test('opposite resource and anchor edges are independent, not an insertion cycle
 	);
 	replay(t, result, input);
 });
+
+for (const kind of ['list', 'tree'] as const)
+	test(`nested Icon override traverses named ${kind} items and rejects ambiguous targets`, (t) => {
+		const { project } = loaderProject(t, 'ClaimButton');
+		const doc = new Document();
+		doc.createPackage('Main').addResource(doc.createComponent('Host').setId('host').setPath('/'));
+		project.packages[0].resources.push(liftDocumentToUamProject(doc).packages[0].resources[0]);
+		const nested = apply(t, project, {
+			component: 'Main/Host',
+			children: [{ name: 'cell', kind: 'component', resource: 'Main/Cell' }],
+		});
+		const instance = definition(nested, 'Host').displayList[0];
+		if (instance.kind !== 'component') throw new Error('Missing Cell');
+		instance.propertyOverrides = [{ target: 'items.entry.icon', propertyId: 1, value: 'ui://Main/Panel' }];
+		collection(nested, 'Cell', kind, 'ui://Main/ClaimButton', [null]);
+		const list = definition(nested, 'Cell').displayList[0];
+		if (list.kind !== kind) throw new Error('Missing items');
+		const entry = list.listItems[0];
+		entry.name = 'entry';
+		const input: AuthorRequest = {
+			component,
+			children: [{ name: 'host', kind: 'component', resource: 'Main/Host' }],
+		};
+		refuse(t, nested, input, 'cycle');
+		entry.url = list.defaultItem;
+		list.defaultItem = '';
+		refuse(t, nested, input, 'cycle');
+		list.listItems.push(structuredClone(entry));
+		refuse(t, nested, input, 'ambiguous');
+		list.autoClearItems = true;
+		replay(t, apply(t, nested, input), input);
+	});
+
+for (const owner of ['instance', 'list'] as const)
+	test(`only selectable Buttons activate ${owner} selectedIcon; ordinary icon remains active`, (t) => {
+		let { project } = loaderProject(t, 'ClaimButton');
+		function overlay() {
+			if (owner === 'instance') {
+				project = apply(t, project, {
+					component: 'Main/Cell',
+					children: [{ name: 'button', kind: 'component', resource: 'Main/ClaimButton' }],
+				});
+				const instance = definition(project, 'Cell').displayList[0];
+				if (instance.kind !== 'component' || instance.instanceProperties?.extensionType !== 'Button')
+					throw new Error('Missing Button');
+				return instance.instanceProperties;
+			}
+			collection(project, 'Cell', 'list', 'ui://Main/ClaimButton', [null]);
+			const list = definition(project, 'Cell').displayList[0];
+			if (list.kind !== 'list') throw new Error('Missing list');
+			return list.listItems[0];
+		}
+		const item = overlay();
+		item.selectedIcon = 'ui://Main/Panel';
+		replay(t, apply(t, project, row), row);
+		const properties = definition(project, 'ClaimButton').properties;
+		for (const mode of [1, 2]) {
+			properties.buttonMode = mode;
+			refuse(t, project, row, 'cycle');
+		}
+		properties.buttonMode = 0;
+		item.icon = item.selectedIcon;
+		refuse(t, project, row, 'cycle');
+	});
+
+test('mixed alias dependencies preserve declared sibling groups through reopen and replay', async (t) => {
+	const input: AuthorRequest = {
+		component,
+		patch: [
+			{ kind: 'insert', target: '@b', child: { name: 'x', kind: 'image', resource: 'Art/frame.png' } },
+			{ kind: 'insert', target: 'title', child: { name: 'a', kind: 'image', resource: '@b' } },
+			{ kind: 'insert', target: 'title', child: { name: 'b', kind: 'image', resource: '@x' } },
+		],
+	};
+	const result = apply(t, fixture(true), input);
+	t.deepEqual(
+		panel(result).displayList.map((n) => n.name),
+		['base', 'a', 'x', 'b', 'title'],
+	);
+	const { saved } = await reopen(t, result);
+	replay(t, saved, input);
+	const list = panel(saved).displayList;
+	list.splice(3, 0, ...list.splice(1, 1));
+	refuse(t, saved, input, 'intent_conflict');
+});

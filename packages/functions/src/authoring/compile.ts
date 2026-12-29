@@ -1,4 +1,4 @@
-import { OverflowType, ScrollBarDisplayType, ScrollType } from '@openfairygui/core';
+import { ButtonMode, OverflowType, ScrollBarDisplayType, ScrollType } from '@openfairygui/core';
 import {
 	UAM_SUPPORTED_TRANSACTION_SCOPE,
 	validateTransactionSupport,
@@ -181,6 +181,12 @@ function componentDependencies(project: UamProject, scope: UamComponentSelector)
 		if (forwards === true) linkUrl(parent, url);
 		else if (forwards) ambiguous.set(parent, forwards);
 	}
+	function linkSelectedIcon(parent: string, source: ResourceMatch | undefined, url?: string | null) {
+		if (source?.resource.kind !== 'component') return;
+		const { extensionType, buttonMode } = source.resource.component.properties;
+		if (extensionType === 'Button' && (buttonMode === ButtonMode.Check || buttonMode === ButtonMode.Radio))
+			linkIcon(parent, source, url);
+	}
 	function linkOverrides(
 		parent: string,
 		source: ResourceMatch | undefined,
@@ -190,7 +196,8 @@ function componentDependencies(project: UamProject, scope: UamComponentSelector)
 			if (propertyId !== 1 || !value.startsWith('ui://')) continue;
 			let current = source;
 			const path = target.split('.');
-			for (const [index, name] of path.entries()) {
+			for (let index = 0; index < path.length; index++) {
+				const name = path[index];
 				if (current?.resource.kind !== 'component') break;
 				const matches = current.resource.component.displayList.filter((n) => n.name === name);
 				if (matches.length > 1) {
@@ -207,7 +214,28 @@ function componentDependencies(project: UamProject, scope: UamComponentSelector)
 				}
 				const child = matches[0];
 				if (!child) break;
-				current = componentDefinition(project, current.pkg.id, child);
+				if (child.kind === 'list' || child.kind === 'tree') {
+					if (child.autoClearItems || ++index === path.length) break;
+					const entries = child.listItems.flatMap((item, i) =>
+						item.name === path[index] && (item.url || child.defaultItem)
+							? [{ url: item.url || child.defaultItem, i }]
+							: [],
+					);
+					if (entries.length > 1) {
+						ambiguous.set(
+							parent,
+							blocker(
+								'ambiguous',
+								target,
+								'Use a unique item name.',
+								entries.map(({ url, i }) => `item[${i}] (${url})`),
+							),
+						);
+						break;
+					}
+					if (!entries.length) break;
+					current = linkUrl(parent, entries[0].url);
+				} else current = componentDefinition(project, current.pkg.id, child);
 				if (index === path.length - 1) {
 					if (child.kind === 'loader') linkUrl(parent, value);
 					else linkIcon(parent, current, value);
@@ -235,11 +263,7 @@ function componentDependencies(project: UamProject, scope: UamComponentSelector)
 							const source = linkUrl(parent, item.url || node.defaultItem);
 							linkOverrides(parent, source, item.propertyOverrides);
 							linkIcon(parent, source, item.icon);
-							if (
-								source?.resource.kind === 'component' &&
-								source.resource.component.properties.extensionType === 'Button'
-							)
-								linkIcon(parent, source, item.selectedIcon);
+							linkSelectedIcon(parent, source, item.selectedIcon);
 						}
 				}
 				const source = componentDefinition(project, pkg.id, node);
@@ -247,7 +271,7 @@ function componentDependencies(project: UamProject, scope: UamComponentSelector)
 				const overlay = node.kind === 'component' ? node.instanceProperties : node;
 				if (overlay && 'icon' in overlay) {
 					linkIcon(parent, source, overlay.icon);
-					if ('selectedIcon' in overlay) linkIcon(parent, source, overlay.selectedIcon);
+					if ('selectedIcon' in overlay) linkSelectedIcon(parent, source, overlay.selectedIcon);
 				}
 				// Controller application and instance overrides can select any declared page, even on a cleared Loader.
 				for (const gear of node.gears) {
@@ -459,7 +483,13 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 		if (anchor) anchors.set(patch.child, anchor);
 	}
 	const resourceOrder = orderChildren(children.values(), sources, blockers);
-	const ordered = orderChildren(children.values(), anchors, blockers);
+	// Attach anchors first, keeping all siblings at each depth in declaration order.
+	const depths = new Map<Child, number>();
+	for (const child of orderChildren(children.values(), anchors, blockers)) {
+		const anchor = anchors.get(child);
+		depths.set(child, anchor ? (depths.get(anchor) ?? 0) + 1 : 0);
+	}
+	const ordered = new Set([...children.values()].sort((a, b) => depths.get(a)! - depths.get(b)!));
 	const resolutionProject = addition
 		? {
 				...project,

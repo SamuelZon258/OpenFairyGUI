@@ -278,7 +278,6 @@ export function editChildren({
 	const layouts = new Set<string>();
 	const replacements = new Map<Child, UamDisplayNode>();
 	const insertions = new Map<Child, string>();
-	const beforeAnchor = new Map<UamDisplayNode, string[]>();
 	const indices = new Map<UamDisplayNode, number>();
 	const sets = new Map<UamDisplayNode, SetProps>();
 	const conflict = (ref: string) =>
@@ -339,11 +338,6 @@ export function editChildren({
 		let index = anchor ? list.indexOf(anchor) : list.length;
 		if (index < 0) return conflict(child.name);
 		const expanded = childNames(child);
-		if (anchor) {
-			const siblings = beforeAnchor.get(anchor) ?? [];
-			siblings.push(...expanded);
-			beforeAnchor.set(anchor, siblings);
-		}
 		if (expanded.length > 1 && list.some((node) => node.name === child.name)) return conflict(child.name);
 		const existing: UamDisplayNode[] = [];
 		for (const name of expanded) {
@@ -440,10 +434,31 @@ export function editChildren({
 	// A subsequent operation cannot silently undo an earlier insertion or move.
 	if (!blockers.length) {
 		for (const [node, index] of indices) if (list[index] !== node) conflict(`#${node.id}`);
-		for (const [anchor, siblings] of beforeAnchor) {
-			const start = list.indexOf(anchor) - siblings.length;
-			if (start < 0 || siblings.some((name, i) => list[start + i] !== names.get(name))) conflict(`#${anchor.id}`);
+		// Derive sibling groups from request order, not the traversal that attached them.
+		const beforeAnchor = new Map<UamDisplayNode, string[]>();
+		for (const [child, ref] of insertions) {
+			const anchor = target(ref);
+			if (!anchor) continue;
+			const siblings = beforeAnchor.get(anchor) ?? [];
+			siblings.push(...childNames(child));
+			beforeAnchor.set(anchor, siblings);
 		}
+		// Each sibling carries its own contiguous predecessor group, including on replay.
+		const inserted = new Set([...beforeAnchor.values()].flat().map((name) => names.get(name)!));
+		const roots = [...beforeAnchor].filter(([node]) => !inserted.has(node));
+		for (const [anchor, siblings] of roots) {
+			let index = list.indexOf(anchor);
+			const pending = [...siblings];
+			while (pending.length) {
+				const node = names.get(pending.pop()!);
+				if (!node || list[--index] !== node || !inserted.delete(node)) {
+					conflict(`#${anchor.id}`);
+					break;
+				}
+				pending.push(...(beforeAnchor.get(node) ?? []));
+			}
+		}
+		if (!blockers.length && inserted.size) conflict(panel.name);
 	}
 	for (const [node, props] of sets) {
 		// XML omits opaque white. Canonicalize the merged patch for both attachments and replacements.
