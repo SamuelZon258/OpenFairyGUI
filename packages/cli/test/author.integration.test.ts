@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { writeProjectFromUam } from '@openfairygui/core';
+import { mock } from 'node:test';
+import { Document, writeProjectFromUam } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import {
 	createNodeBackendRuntime,
@@ -573,3 +574,97 @@ test.serial('a linked descriptor cannot bypass the caller-selected project profi
 	t.is(run.status, 1);
 	t.deepEqual(await liveTree(root), before);
 });
+
+for (const boundary of ['permission', 'roots', 'store', 'mutation', 'release', 'unchanged'] as const) {
+	test.serial(`T5 P0: distinct outer grant stays live through exclusive ${boundary}`, async (t) => {
+		const { root, host, commit, base } = await authorFixture(t);
+		const roots = [root];
+		host.allowedProjectRoots = roots;
+		commit.author = { ...host, allowedProjectRoots: [root] };
+		const before = await liveTree(root);
+		let releases = 0;
+		commit.acquireExclusive = async () => {
+			if (boundary === 'permission') host.permissionId = 'withdrawn';
+			if (boundary === 'roots') roots.pop();
+			if (boundary === 'store') host.privateRoot = path.join(base, 'different');
+			return {
+				current() {
+					if (
+						boundary === 'mutation' &&
+						readFileSync(path.join(root, 'assets/Bag/Panel.xml'), 'utf8').includes('Reward')
+					)
+						host.permissionId = 'withdrawn';
+					return true;
+				},
+				async release() {
+					releases++;
+					if (boundary === 'release') host.permissionId = 'withdrawn';
+				},
+			};
+		};
+		const result = await runAuthoring(root, { ...edit, mode: boundary === 'mutation' ? 'publish' : 'save' }, host);
+		t.is(releases, 1);
+		t.truthy(result.draftId);
+		t.is(result.status, boundary === 'unchanged' ? 'committed' : 'blocked');
+		if (boundary === 'mutation') {
+			t.is(result.outcome, 'unknown');
+			assert(result.commitId);
+			await t.throwsAsync(fs.stat(path.join(root, 'ui')), { code: 'ENOENT' });
+			commit.acquireExclusive = async () => ({ current: () => true, async release() {} });
+			await recover(result.commitId, 'rollback', commit);
+		} else if (boundary === 'release' || boundary === 'unchanged') {
+			t.is(result.outcome, 'committed');
+			assert(result.commitId);
+			return;
+		} else t.deepEqual(await fs.readdir(commit.journalRoot), []);
+		t.deepEqual(await liveTree(root), before);
+	});
+}
+
+for (const boundary of ['first verify', 'second verify', 'dispatch', 'job guard'] as const) {
+	test.serial(`T5 P1 dispatch: withdraw a split author grant at ${boundary}`, async (t) => {
+		const { root, host, commit, base } = await authorFixture(t);
+		commit.author = { ...host, allowedProjectRoots: [root] };
+		const before = await liveTree(root);
+		const native = mock.method(Document.prototype, 'transform');
+		t.teardown(() => native.mock.restore());
+		const job = host.workflow!.job!;
+		let releases = 0,
+			checks = 0;
+		host.workflow!.job = async (input) => {
+			const prepared = await job(input);
+			const lease = await prepared.host.acquire();
+			if (boundary === 'job guard') prepared.host.authorized = () => checks < 2;
+			lease.release = async () => {
+				releases++;
+			};
+			lease.verify = async () => {
+				await Promise.resolve();
+				checks++;
+				if (boundary === 'first verify' && checks === 1) delete host.workflow;
+				if (boundary === 'second verify' && checks === 2) host.permissionId = 'revoked';
+				return true;
+			};
+			// Trigger after both asynchronous checks, during final deadline setup, without changing the lease.
+			if (boundary === 'dispatch')
+				Object.defineProperty(lease, 'timeoutMs', {
+					get() {
+						if (checks === 2) host.allowedProjectRoots = [];
+						return 8000;
+					},
+				});
+			return prepared;
+		};
+		const result = await runAuthoring(root, edit, host);
+		t.is(result.status, 'blocked');
+		t.is(native.mock.callCount(), 0);
+		t.truthy(result.draftId);
+		t.is(releases, 1);
+		t.deepEqual(
+			(await fs.readdir(base, { recursive: true })).filter((name) => /\.(bytes|cs)$/.test(name)),
+			[],
+		);
+		t.is(checks, boundary === 'first verify' ? 1 : 2);
+		t.deepEqual(await liveTree(root), before);
+	});
+}

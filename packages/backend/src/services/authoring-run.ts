@@ -131,6 +131,7 @@ async function publish(
 	draft: Draft,
 	unedited: boolean,
 	current: () => Promise<void>,
+	authorized: () => boolean,
 	result: AuthorResult,
 ): Promise<VerifiedPublication | undefined> {
 	const { ctx, changed } = prepared;
@@ -156,7 +157,12 @@ async function publish(
 			(!ctx.roots.code || relative(project, sandbox.codeRoot) === ctx.roots.code),
 	);
 	await current();
+	const jobGuard = job.host.authorized;
 	const run = await runPublisher(plan, sandbox, {
+		authorized: () =>
+			job.host.authorized === jobGuard &&
+			(jobGuard === undefined || jobGuard.call(job.host) === true) &&
+			authorized(),
 		async acquire() {
 			const lease = await job.host.acquire();
 			try {
@@ -212,7 +218,18 @@ function guardedCommit(host: CommitHost, authorized: () => boolean): CommitHost 
 		ensure(authorized());
 		const lease = await host.acquireExclusive(id, action);
 		ensure(typeof lease?.release === 'function');
-		return { current: () => lease.current() === true && authorized(), release: () => lease.release() };
+		let lost = false;
+		return {
+			current() {
+				lost = lease.current() !== true || !authorized();
+				return !lost;
+			},
+			async release() {
+				await lease.release();
+				// A late revocation must preserve T4's installed outcome, never mask a prior guard failure.
+				if (!lost) ensure(authorized());
+			},
+		};
 	};
 	return Object.create(host, { acquireExclusive: { value: acquireExclusive } });
 }
@@ -266,7 +283,13 @@ export async function runNodeAuthoring(
 		const selection = saved ? structuredClone(workflow?.selection) : undefined;
 		const grant = commit && grants(commit);
 		const job = publishing ? workflow?.job : undefined;
+		// The outer grant may be a separate live object from commit.author, including on MCP calls.
+		const { permissionId, privateRoot } = host;
+		const roots = [...host.allowedProjectRoots];
 		const authorized = () =>
+			host.permissionId === permissionId &&
+			host.privateRoot === privateRoot &&
+			equal(host.allowedProjectRoots, roots) &&
 			host.preview === preview &&
 			(previewOnly ||
 				(workflow !== undefined &&
@@ -424,7 +447,7 @@ export async function runNodeAuthoring(
 		let changes;
 		if (publishing) {
 			phase = 'publisher';
-			const candidate = await publish(workflow, prepared, draft, false, current, result);
+			const candidate = await publish(workflow, prepared, draft, false, current, authorized, result);
 			if (!candidate) return result;
 			let unedited: VerifiedPublication | undefined;
 			await current();
@@ -438,7 +461,7 @@ export async function runNodeAuthoring(
 					);
 					unedited = candidate;
 				} else {
-					unedited = await publish(workflow, prepared, draft, true, current, result);
+					unedited = await publish(workflow, prepared, draft, true, current, authorized, result);
 					if (!unedited) return result;
 				}
 			}

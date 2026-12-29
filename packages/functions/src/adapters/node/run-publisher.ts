@@ -24,6 +24,8 @@ export interface PublishSandbox {
 }
 
 export interface PublisherHost {
+	/** Additional live workflow authority. Does not replace lease verification or grant execution. */
+	authorized?(): boolean;
 	/** Acquire a fresh exclusive, already confined job. Never construct grants from the request. */
 	acquire(): Promise<PublisherLease>;
 }
@@ -497,6 +499,13 @@ export async function runPublisher(
 		'non-executable plan',
 	);
 	requireGrant(typeof host?.acquire === 'function', 'trusted isolation host required');
+	const { authorized } = host;
+	const checkAuthority = () =>
+		requireGrant(
+			host.authorized === authorized && (authorized === undefined || authorized.call(host) === true),
+			'workflow authorization unavailable',
+		);
+	checkAuthority();
 	const lease = await host.acquire();
 	requireGrant(lease && !used.has(lease) && typeof lease.release === 'function', 'fresh isolation lease required');
 	used.add(lease);
@@ -510,6 +519,7 @@ export async function runPublisher(
 			'missing containment or candidate grant',
 		);
 		requireGrant((await lease.verify()) === true, 'isolation or authorization unavailable');
+		checkAuthority();
 		const { project, workspace } = layout(sandbox);
 		const { sources } = await inventory(sandbox, lease.baseline);
 		const read = await reader(project, sources).readDetailed(sandbox.projectPath, { hydrateResourceBytes: true });
@@ -528,6 +538,7 @@ export async function runPublisher(
 		checkSettings(candidate, sandbox, plan);
 		const publisher = plan.profile.publisher;
 		requireGrant((await lease.verify()) === true, 'isolation or authorization unavailable');
+		checkAuthority();
 		await inventory(sandbox, lease.baseline);
 		requireGrant(
 			isDeepStrictEqual(lease.sandbox, sandbox) &&
@@ -579,7 +590,11 @@ export async function runPublisher(
 			await inventory(sandbox, lease.baseline);
 		}
 		const events: PublishRun['events'] = [];
-		const exitCode = await execute(lease, (checkDeadline) => {
+		const exitCode = await execute(lease, (deadline) => {
+			const checkDeadline = () => {
+				deadline();
+				checkAuthority();
+			};
 			inspection?.check();
 			const hooks = verifiedHooks(
 				lease,
