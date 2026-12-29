@@ -25,7 +25,12 @@ function parseRequest(bytes: Uint8Array): AuthorRequest {
 		visit(doc, {
 			Node(key, node, parents) {
 				if (parents.length > 64 || isAlias(node) || node.tag || node.anchor) throw invalid;
-				if (key === 'key' && (!isScalar(node) || typeof node.value !== 'string' || node.value === '<<'))
+				if (
+					key === 'key' &&
+					(!isScalar(node) ||
+						typeof node.value !== 'string' ||
+						(node.type === 'PLAIN' && node.value === '<<'))
+				)
 					throw invalid;
 				if (isScalar(node) && typeof node.value === 'number' && !Number.isFinite(node.value)) throw invalid;
 			},

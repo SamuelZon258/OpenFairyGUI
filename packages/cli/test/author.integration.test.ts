@@ -141,3 +141,28 @@ test('example reward panel draft via CLI uses the same saved source and intent a
 	t.deepEqual(await read(result.draftId), await read(sdk.draftId));
 	t.deepEqual(await fs.readFile(path.join(root, xml)), before);
 });
+
+test('quoted literal << keys roundtrip like SDK; plain YAML merge keys still fail', async (t) => {
+	const { root, privateRoot, invoke } = await fixture(t);
+	const intent = {
+		component: request.component,
+		mode: 'draft' as const,
+		states: { state: { '<<': { 'title.text': 'Literal' } } },
+	};
+	const sdk = await runAuthoring(root, intent, { allowedProjectRoots: [root], privateRoot, permissionId: 'test' });
+	assert(sdk.draftId && sdk.status === 'staged', JSON.stringify(sdk));
+	const read = (id: string) => fs.readFile(path.join(privateRoot, id, 'project', 'assets/Main/MainView.xml'), 'utf8');
+	for (const data of [
+		JSON.stringify(intent),
+		"component: Main/MainView\nstates: {state: {'<<': {title.text: Literal}}}",
+	]) {
+		const result = (await invoke(data, 0, '--mode', 'draft')).result;
+		t.deepEqual(result, { ...sdk, draftId: result.draftId });
+		t.is(await read(result.draftId), await read(sdk.draftId));
+	}
+	t.is(
+		(await invoke('component: Main/MainView\nstates: {state: {<<: {title.text: Literal}}}', 2, '--mode', 'draft'))
+			.error.code,
+		'invalid_arguments',
+	);
+});
