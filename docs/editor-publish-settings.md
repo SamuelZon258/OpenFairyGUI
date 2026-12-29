@@ -204,6 +204,29 @@ ProjectWriter 会为每个工程分支保留 `assets_<branch>/`，并为包内�
 
 `addResource`、包含 MovieClip 的 `addPackage` 与 `replaceResourceBytes` 会先完成有边界的 JTA 解析，再在同一个原子 transaction 中替换 bytes 和重建模型。解析失败统一返回 `invalid_movie_clip_jta`；UAM project、backend revision/dirty 与 storage 均保持不变。MovieClip 不经过图片 raster worker，所以 Browser 与 Node 使用相同的 Core parser 和派生规则。Save/reload 与 inverse/save/reload 都从持久化的 JTA source 重建同一模型。
 
+## 独立发布预检（只读）
+
+`@openfairygui/backend/node` 的 `preflightPublish(projectPath, changed, host)` 只读取已保存的工程和宿主显式选择的根目录 `openfairygui.json`。这不是编辑器设置；不自动发现或创建，不加载插件、探测授权、启动程序或创建输出。下例适用于不需要图集或代码的 Unity 包：
+
+```json
+{
+  "publisher": "native",
+  "target": "Unity",
+  "branch": "",
+  "requiredPlugins": [],
+  "outputs": [
+    { "role": "resource", "template": "{publishName}_fui.bytes", "owner": "package", "required": true }
+  ],
+  "preview": "none"
+}
+```
+
+- `publisher` 只选 `native` 或 `official`，不降级。`target` 使用 Core 的 `ProjectType` 名称。空分支按工程设置处理；非空分支要求合并模式及唯一已保存分支。官方预检仅接受默认分支、Windows 上宿主确认的 Editor 6.1.4 程序和授权证据。`preview` 为 `none`、`web` 或 `unity`，这里只记录需求。
+- `packages` 可选，只能缩小重建授权，不能丢弃必要的消费者。`resource`、`atlas` 使用资源根，`code` 和 `binder` 使用代码根，归属均为 `package`；可为单条规则指定 `packages`。`shared` 归属 `project`，在代码根仅声明一次，例如插件枚举。模板是相对文件名，包规则支持 `{package}` 和 `{publishName}`，无插件原生代码规则另支持 `{component}`（实际生成类名）。官方和插件文件需明确声明，不能假定原生命名。检查必需角色、代码开关和路径冲突；有图集输入时声明所需图集文件，不对其他包强加页数。`atlasInputs` 是资源身份，不预测装箱页数。声明不证明实际文件、完整性或归属。
+- 宿主提供 `PublishPreflightHost`，包括非空授权标识、确切工程根和文件、策略路径、发布器、目标、分支、获准包、全量许可、分离的输出根、[插件闭包](./publish-plugins.md)和隔离证据。工程、输出、全局插件与延迟写入必须可控。当前只接受工程内非源目录；全局和每包的非空资源、分支和代码路径必须是匹配对应授权根的相对路径，不接受变量、绝对路径、链接或越界。预检不锁定或保留文件，执行前仍须复核。
+
+`@openfairygui/functions` 的 `planPublish(project, changed, profile)` 只计算影响，不授予权限。`changed` 必须是可信宿主根据变更前后得出的证据，不能采信模型提示。仅已证明的内容变更用 `包ID/资源ID`，导出接口变更用 `type:包ID/资源ID`；包名按整包变更保守纳入反向消费者。`loadPackages` 包含传递加载依赖，不等同于 `publishPackages`。`[]` 是 `none`，不是全量；仅 `["*"]` 请求 `full`，还需独立的全量和逐包授权。删除后身份不明、混合星号或无法确定范围时只返回阻塞与 `fullProposal`，不得执行。Node 有阻塞时不返回计划；预检通过也不是发布成功。以下既有低层调用不自动接入此策略。
+
 ## 当前发布输出路径解析
 
 发布时显式传入的输出目录优先于设置文件。未传入时，当前选择顺序如下：

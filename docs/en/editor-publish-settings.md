@@ -198,6 +198,29 @@ When `ProjectReader` hydrates JTA v100-v102, it derives dimensions, playback tim
 
 `addResource`, `addPackage` containing a MovieClip, and `replaceResourceBytes` complete bounded JTA parsing before atomically replacing the bytes and rebuilding the model in the same transaction. Parse failure returns `invalid_movie_clip_jta`; the UAM project, backend revision/dirty state, and storage remain unchanged. MovieClips do not enter the image raster worker, so browser and Node use the same Core parser and derivation rules. Save/reload and inverse/save/reload rebuild the same model from persisted JTA source data.
 
+## Separate publish preflight (read-only)
+
+`preflightPublish(projectPath, changed, host)` from `@openfairygui/backend/node` reads the saved project and the explicitly selected root `openfairygui.json`. This is not an editor setting. It does not discover or create policy, load plugins, probe licensing, start processes or create outputs. This example suits a Unity package needing neither atlases nor code:
+
+```json
+{
+  "publisher": "native",
+  "target": "Unity",
+  "branch": "",
+  "requiredPlugins": [],
+  "outputs": [
+    { "role": "resource", "template": "{publishName}_fui.bytes", "owner": "package", "required": true }
+  ],
+  "preview": "none"
+}
+```
+
+- Choose exactly one `publisher`: `native` or `official`. There is no fallback. Use the Core `ProjectType` name for `target`. An empty branch follows project settings; a named branch requires merge mode and one matching saved branch. Official preflight accepts only the default branch and a host-verified Windows Editor 6.1.4 executable and license evidence. `preview` records a requirement (`none`, `web` or `unity`); no preview runs here.
+- Optional `packages` narrows rebuild grants without dropping required consumers. Package-owned `resource` and `atlas` files use the resource root; `code` and `binder` use the code root. A package rule may specify applicable `packages`. A `shared` file such as a plugin enum has owner `project` and is declared once under the code root. Templates are relative filenames. Package rules support `{package}` and `{publishName}`; native code rules without plugins also support `{component}` (the generated class name). Declare official and plugin files explicitly rather than assuming native naming. Required roles, code switches and path collisions are checked. Declare required atlas files for packages with packable inputs, not a page count for unrelated packages. `atlasInputs` names resources, not the number of packed pages. Declarations do not establish actual files, completeness or ownership.
+- The trusted `PublishPreflightHost` supplies a nonempty permission ID, exact project root and file, profile path, publisher, target, branch, allowed packages, full grant, separate output roots, [plugin closure](./publish-plugins.md) and isolation evidence. The project, outputs, global plugins and delayed writes must be confined. Only non-source directories within the project are supported here. Nonempty global and per-package resource, branch and code paths must be relative paths matching their respective granted roots. Variables, absolute settings, links and escapes block. Preflight neither locks nor reserves files; recheck before execution.
+
+`planPublish(project, changed, profile)` from `@openfairygui/functions` computes impact, not permissions. The host must derive `changed` from trusted before/after evidence, never model hints. Use `packageId/resourceId` only for proven content-only changes and `type:packageId/resourceId` for exported API changes. Package names conservatively include reverse consumers. `loadPackages` includes transitive dependencies; it is not the rebuild list `publishPackages`. `[]` means `none`, never full. Only `["*"]` requests `full`; it still needs independent full and per-package grants. Unknown deleted identities, mixed wildcards or uncertain scope produce blockers and a non-executable `fullProposal`. Node returns no plan with blockers. Passing preflight is not publication. Existing low-level calls below do not automatically opt in.
+
 ## Current publish output-path resolution
 
 An explicitly supplied output directory takes priority over settings. Without one, the current selection order is:

@@ -85,3 +85,5 @@ export type { AuthorRequest, Blocker, Child, EditPlan, Layout, Patch, States, Tr
 export { compileStates } from './authoring/states.js';
 export { compileTransitions } from './authoring/transitions.js';
 export { scale9 } from './authoring/images.js';
+export { planPublish, type PlannedOutput, type PublishPlan } from './publish/impact.js';
+export { parsePublishProfile, isPublishPath, type OutputRule, type PublishProfile } from './publish/profile.js';

@@ -3,6 +3,11 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { AuthorHost, AuthorRequest, AuthorResult, Draft } from './runtime/authoring.js';
 import { authorEvidence, stageNodeDraft } from './services/authoring-draft.js';
+import {
+	preflightNodePublish,
+	type PublishPreflight,
+	type PublishPreflightHost,
+} from './services/publish-preflight.js';
 import { acquireNodeSessionLock } from './node-session-lock.js';
 import { resolveFairyPath } from './path-policy.js';
 import {
@@ -357,4 +362,14 @@ export async function runAuthoring(
 	return 'status' in result
 		? result
 		: { status: 'staged', draftId: result.id, blockers: [], evidence: authorEvidence(result.plan) };
+}
+
+export type { PublishPreflight, PublishPreflightHost };
+
+export function preflightPublish(
+	projectPath: string,
+	changed: string[],
+	host: PublishPreflightHost,
+): Promise<PublishPreflight> {
+	return preflightNodePublish(projectPath, changed, host, createNodeBackendFileSystem());
 }

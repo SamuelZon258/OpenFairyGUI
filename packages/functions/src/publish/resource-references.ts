@@ -77,9 +77,11 @@ export interface PackageResourceReferences {
 
 interface ReferenceScan extends PackageResourceReferences {
 	packages: Package[];
+	visit?: (packageId: string, resourceId: string) => void;
 }
 
 function addReference(target: ReferenceScan, ownerPackageId: string, packageId: string, resourceId: string): void {
+	target.visit?.(packageId, resourceId);
 	if (!packageId || !resourceId) return;
 	if (packageId === ownerPackageId) target.localResourceIds.add(resourceId);
 	else target.packageIds.add(packageId);
@@ -108,7 +110,7 @@ function addUiReference(target: ReferenceScan, ownerPackageId: string, value: st
 	}
 	if (reference.length > 8) {
 		addReference(target, ownerPackageId, reference.slice(0, 8), reference.slice(8));
-	}
+	} else target.visit?.('', reference);
 }
 
 function addTextReferences(target: ReferenceScan, ownerPackageId: string, value: string | null | undefined): void {
@@ -164,7 +166,8 @@ function collectComponentReferences(
 		const sourceId = child.getSrc?.();
 		const sourcePackageId = child.getPackageId?.()?.trim() || ownerPackageId;
 		if (sourceId?.startsWith('ui://')) addUiReference(target, ownerPackageId, sourceId);
-		else if (sourceId && sourcePackageId === ownerPackageId) target.localResourceIds.add(sourceId);
+		else if (sourceId) addReference(target, ownerPackageId, sourcePackageId, sourceId);
+		else if (sourcePackageId !== ownerPackageId) target.visit?.(sourcePackageId, '');
 		if (sourcePackageId !== ownerPackageId) target.packageIds.add(sourcePackageId);
 
 		addFontReferences(target, ownerPackageId, child.getFont?.(), doc);
@@ -235,6 +238,21 @@ function collectComponentReferences(
 			}
 		}
 	}
+}
+
+/** Keep the component and external item identities that the package-level summary collapses. */
+export function visitComponentReferences(
+	doc: Document,
+	pkg: Package,
+	component: Component,
+	visit: NonNullable<ReferenceScan['visit']>,
+) {
+	collectComponentReferences(
+		{ packages: doc.getRoot().listPackages(), localResourceIds: new Set(), packageIds: new Set(), visit },
+		pkg.getId(),
+		component,
+		doc,
+	);
 }
 
 /**

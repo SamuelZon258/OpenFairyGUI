@@ -54,7 +54,7 @@ function createCapabilityUnavailableError(
 	};
 }
 
-function createProjectReaderFileSystem(
+export function createProjectReaderFileSystem(
 	fileSystem: NonNullable<BackendContext['fileSystem']>,
 	projectRoot: string,
 ): FileSystem {
