@@ -88,7 +88,11 @@ node reward-panel-layout/index.mjs --create
 - `authorized: true`、`consumer`（已准备的仓库外 `app` 绝对路径，含本次五包、示例、Sharp、Playwright `1.63.0` 及配套 Chromium）和 `results`（已存在的独立私有结果目录绝对路径）。
 - `laya`（按加载顺序排列的 LayaAir `3.3.10` 脚本数组）、`fairyGUI`（配套的全局 `fgui` 脚本）和 `font`（覆盖示例文字的浏览器字体）。每项为 `{ bytes: Uint8Array, sha256: string }`，摘要由宿主预先核准。不得传项目脚本、页面地址或任意模块。
 
-`examples/reward-preview/index.mjs` 仅临时生成 B 和带透明拦截层的对照工程。每页在独立离线环境加载图集、Shared 和 Main，按 520 × 420、像素比 1 等待 `intro` 完成（30 fps，第 12 帧），核对组件区域与空舞台的像素差异、红色图标、按钮和领取标记。真实鼠标点击按钮中心，正常三页应分别响应 0、1、0 次；对照必须记录拦截层收到点击且按钮未响应。
+`examples/reward-preview/index.mjs` 只临时生成 B 和带透明拦截层的对照工程。每个候选在 520 × 420、1040 × 840（像素比 1）各采两轮，按三页分别采 `intro` 的第 0、6、12 帧。每个采样点用新离线环境加载图集、Shared、Main，禁用自动播放后用运行时的起始时间定位，立即暂停再绘制；不按墙钟等待。只支持此样例的两条自身 QuadOut 轨道，冲突的自动播放、控制器动作、Gear 补间和其他轨道会被拒绝。
+
+- Functions Node `sampleFrames(12, 30, [0, 0.2, 0.4])` 返回 `[0, 6, 12]`。核对透明度 `0 / 0.75 / 1` 和相对宿主初始位置的纵向偏移 `24 / 6 / 0`，容差 `0.001`，不要求 PNG 字节相同。透明首帧必须与空舞台像素相同，且同候选、清单、运行库、页面和视口必须有末帧和输入、状态记录。单独的中间帧不证明完整动效。
+- 中间帧按透明度检查特征区域的混色范围，末帧核对背景差分、红色图标、按钮和领取标记。固定 Layabox 源码中 `GComponent` 向子项传递灰态，`GTextField` 置灰使用 `#AAAAAA`；因此本例按钮标题在 Locked、Claimed 预期为灰色，Claimable 为白色。这是源码预期，不是实测。真实鼠标点击按钮中心，正常三页末帧应分别响应 0、1、0 次；对照须记录拦截层收到点击且按钮未响应。
+- `diagnoseFrames(frames, { allowedClips: [], targets: [{ node: 'claimButton', page: { rewardState: 'Claimable' }, frame: 12 }] })` 只诊断面板及直接子项。用舞台四角坐标、视口和实际 `scrollRect` 求可见区，比较文本框（含按钮标题）同一局部坐标下的排版尺寸与分配尺寸。`allowedClips` 按节点显式豁免裁剪提示，不豁免命中；未确认的遮罩和可能遮挡只警告，实际接收者与次数决定点击结果，不自动排版。
 
 `results` 下的独立目录保存 PNG、背景和原始 JSON（源候选与有序资源清单的独立摘要、运行库与字体标识、节点和点击记录）。这是 `web-simulation`，不是 Unity 实测、发布验收或独立看图结论。既有 OPFS 检查、上方历史截图和单元测试都不能替代本次采集。
 

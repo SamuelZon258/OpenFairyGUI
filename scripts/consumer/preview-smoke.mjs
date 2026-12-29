@@ -37,7 +37,27 @@ export async function previewSmoke(grant) {
 	const { runRewardPreview } = await import(pathToFileURL(example).href);
 	const browser = await chromium.launch({ headless: true });
 	try {
-		return await runRewardPreview({ browser, results, laya, fairyGUI, font });
+		const observations = await runRewardPreview({ browser, results, laya, fairyGUI, font });
+		// Reject an older terminal-only example in a prebuilt consumer. Compare logical values, not PNG bytes.
+		for (const covered of [false, true]) {
+			const runs = observations.filter((item) => item.covered === covered);
+			assert.deepEqual(
+				runs.map((item) => item.run),
+				[1, 2],
+			);
+			const [first, second] = runs.map((item) => item.frames);
+			assert.equal(first.length, 18);
+			assert.equal(second.length, first.length);
+			for (const [i, a] of first.entries()) {
+				const b = second[i];
+				for (const key of ['digest', 'manifestDigest', 'runtime', 'viewport', 'page', 'frame'])
+					assert.deepEqual(a[key], b[key]);
+				assert(Math.abs(a.nodes[0].alpha - b.nodes[0].alpha) <= 0.001);
+				assert(Math.abs(a.offsetX - b.offsetX) <= 0.001);
+				assert(Math.abs(a.offsetY - b.offsetY) <= 0.001);
+			}
+		}
+		return observations;
 	} finally {
 		await browser.close();
 	}

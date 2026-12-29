@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { array, name, record, tuple } from '../../authoring/types.js';
-import type { FrameEvidence, PreviewInput, PreviewNode, PreviewSpec } from '../../preview/contracts.js';
+import type { FrameEvidence, PreviewInput, PreviewNode, PreviewQuad, PreviewSpec } from '../../preview/contracts.js';
 import { isPublishSegment } from '../../publish/profile.js';
 import { hash } from './run-publisher.js';
 
@@ -99,7 +99,20 @@ function validate(spec: PreviewSpec, host: WebPreviewHost) {
 			(spec.transition === undefined || name(spec.transition)),
 		'invalid spec',
 	);
-	requirePreview(tuple(spec.frames, 1) && spec.frames[0] === (spec.transition ? 12 : 0), 'unsupported frame');
+	const { frames } = spec;
+	if (spec.transition) {
+		requirePreview(spec.component === 'Main/RewardPanel' && spec.transition === 'intro', 'unsupported timeline');
+		requirePreview(
+			array(frames) &&
+				frames.length &&
+				frames.every(
+					(frame, i) =>
+						Number.isSafeInteger(frame) && frame >= 0 && frame <= 12 && (!i || frame > frames[i - 1]),
+				) &&
+				(frames[0] !== 0 || frames.at(-1) === 12),
+			'unsupported frame sequence',
+		);
+	} else requirePreview(tuple(frames, 1) && frames[0] === 0, 'unsupported frame');
 	requirePreview(
 		array(spec.viewports) &&
 			spec.viewports.length &&
@@ -120,6 +133,7 @@ export async function visiblePixels(
 	[width, height]: [number, number],
 	nodes: Pick<PreviewNode, 'name' | 'x' | 'y' | 'width' | 'height'>[],
 	features: PixelFeature[],
+	alpha = 1,
 ) {
 	const { default: sharp } = await import('sharp');
 	const decode = async (bytes: Buffer) => {
@@ -130,6 +144,8 @@ export async function visiblePixels(
 	};
 	const [pixels, blank] = await Promise.all([decode(png), decode(background)]);
 	if (!pixels || !blank || !features.length || !nodes.length) return false;
+	if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) return false;
+	if (alpha === 0) return pixels.equals(blank) && pixels.every((v, i) => i % 4 !== 3 || v === 255);
 	const panel = nodes[0];
 	const left = Math.max(0, Math.ceil(panel.x)),
 		top = Math.max(0, Math.ceil(panel.y));
@@ -161,7 +177,11 @@ export async function visiblePixels(
 				const i = (y * width + x) * 4;
 				if (
 					pixels[i + 3] === 255 &&
-					rgb.every((color, j) => Math.abs(color - pixels[i + j]) <= 8) &&
+					// The layer under a fading feature may itself be animated. Bound all possible backdrop colours.
+					rgb.every((color, j) => {
+						const remainder = pixels[i + j] - color * alpha;
+						return remainder >= -8 && remainder <= 255 * (1 - alpha) + 8;
+					}) &&
 					rgb.some((_, j) => Math.abs(pixels[i + j] - blank[i + j]) > 16)
 				)
 					count++;
@@ -171,29 +191,83 @@ export async function visiblePixels(
 }
 
 // Only these APIs cross the Playwright serialization boundary. The page has no Node bridge.
+interface Sprite {
+	parent?: Sprite;
+	$owner?: { mask?: Sprite };
+	mask?: Sprite;
+	scrollRect?: { x: number; y: number; width: number; height: number };
+	localToGlobal(point: { x: number; y: number }): { x: number; y: number };
+	getChildIndex(child: Sprite): number;
+	textWidth?: number;
+	textHeight?: number;
+	overflow?: string;
+}
+interface RuntimeController {
+	name: string;
+	pageCount: number;
+	getPageName(index: number): string;
+	selectedIndex: number;
+	selectedPage: string;
+	_actions?: unknown[];
+}
 interface RuntimeObject {
 	name: string;
 	onStage: boolean;
 	internalVisible: boolean;
 	internalVisible2: boolean;
 	touchable: boolean;
-	grayed: boolean;
+	grayed?: boolean;
 	alpha: number;
 	width: number;
 	height: number;
 	title?: string;
 	text?: string;
-	localToGlobalRect(
-		x: number,
-		y: number,
-		w: number,
-		h: number,
-	): { x: number; y: number; width: number; height: number };
+	displayObject: Sprite;
+	getTextField?(): RuntimeObject | null;
+	_gears: { _tweenConfig?: { tween: boolean } }[];
+	_transitions?: RuntimeTransition[];
+	controllers?: RuntimeController[];
+	numChildren?: number;
+	getChildAt?(index: number): RuntimeObject;
 	onClick(owner: unknown, handler: () => void): void;
+}
+interface TweenValue {
+	f1: number;
+	f2?: number;
+	b1?: boolean;
+	b2?: boolean;
+	b3?: boolean;
+}
+interface RuntimeTransition {
+	name: string;
+	totalDuration: number;
+	_autoPlay: boolean;
+	_autoPlayTimes: number;
+	_autoPlayDelay: number;
+	playing: boolean;
+	_items: {
+		type: number;
+		targetId: string;
+		time: number;
+		tweenConfig?: {
+			duration: number;
+			easeType: number;
+			repeat: number;
+			yoyo: boolean;
+			path?: unknown;
+			startValue: TweenValue;
+			endValue: TweenValue;
+		};
+		tweener?: { _paused: boolean; _elapsedTime: number };
+	}[];
+	setAutoPlay(value: boolean): void;
+	play(done: undefined, times: number, delay: number, startTime: number): void;
+	setPaused(value: boolean): void;
 }
 interface Runtime {
 	Laya: {
 		LayaEnv: { version: string };
+		Point: new (x: number, y: number) => { x: number; y: number };
 		init(width: number, height: number): Promise<void>;
 		Loader: { IMAGE: string };
 		loader: { load(url: string, type: string): Promise<unknown> };
@@ -201,11 +275,17 @@ interface Runtime {
 		stage: {
 			bgColor: string;
 			addChild(child: unknown): void;
-			on(type: string, owner: unknown, listener: (event: { target: { $owner?: RuntimeObject } }) => void): void;
+			on(type: string, owner: unknown, listener: (event: { target: Sprite }) => void): void;
 		};
 	};
 	fgui: {
 		UIConfig: { defaultFont: string };
+		GImage: object;
+		GGraph: object;
+		GComponent: object;
+		GButton: object;
+		GTextField: object;
+		EaseType: { QuadOut: number };
 		GRoot: { inst: { displayObject: unknown; addChild(child: RuntimeObject): void } };
 		UIPackage: {
 			addPackage(
@@ -217,22 +297,13 @@ interface Runtime {
 				pkg: string,
 				component: string,
 			): RuntimeObject & {
+				x: number;
+				y: number;
 				setXY(x: number, y: number): void;
 				numChildren: number;
 				getChildAt(index: number): RuntimeObject;
-				controllers: {
-					name: string;
-					pageCount: number;
-					getPageName(index: number): string;
-					selectedIndex: number;
-					selectedPage: string;
-				}[];
-				_transitions: {
-					name: string;
-					totalDuration: number;
-					setAutoPlay(value: boolean): void;
-					play(done: () => void, times: number): void;
-				}[];
+				controllers: RuntimeController[];
+				_transitions: RuntimeTransition[];
 			};
 		};
 	};
@@ -279,8 +350,9 @@ export async function showPanel({
 	viewport,
 	page,
 	transition,
+	frame,
 	clickTarget,
-}: Pick<FrameEvidence, 'component' | 'viewport' | 'page' | 'transition'> & { clickTarget: string }) {
+}: Pick<FrameEvidence, 'component' | 'viewport' | 'page' | 'transition' | 'frame'> & { clickTarget: string }) {
 	const runtime = globalThis as unknown as Runtime;
 	const { Laya, fgui } = runtime;
 	const [pkg, name] = component.split('/');
@@ -303,36 +375,124 @@ export async function showPanel({
 	});
 	const animations = panel._transitions.filter((item) => item.name === transition);
 	if (transition && animations.length !== 1) throw new Error('Ambiguous or missing transition');
-	panel.setXY((viewport[0] - panel.width) / 2, (viewport[1] - panel.height) / 2);
+	const animation = transition ? animations[0] : undefined;
+	if (animation) {
+		// Only the reward fixture's two self tweens are seekable here. Reject other live clocks.
+		const checkStatic = (object: RuntimeObject) => {
+			if (
+				![fgui.GComponent, fgui.GButton, fgui.GTextField, fgui.GImage, fgui.GGraph].includes(
+					object.constructor,
+				) ||
+				object._gears.some((gear) => gear?._tweenConfig?.tween) ||
+				object.controllers?.some((controller) => controller._actions?.length) ||
+				object._transitions?.some((item) => item !== animation || object !== panel || item.playing)
+			)
+				throw new Error('Unsupported concurrent timeline');
+			for (let i = 0; i < (object.numChildren ?? 0); i++) checkStatic(object.getChildAt!(i));
+		};
+		checkStatic(panel);
+		const duration = animation.totalDuration;
+		// Layabox Transition.ActionType: XY=0, Alpha=4. Targets and times come from the loaded package.
+		if (
+			!animation._autoPlay ||
+			animation._autoPlayTimes !== 1 ||
+			animation._autoPlayDelay !== 0 ||
+			duration !== Math.fround(12 / 30) ||
+			animation._items.length !== 2 ||
+			new Set(animation._items.map((item) => item.type)).size !== 2 ||
+			!animation._items.every(({ type, time, targetId, tweenConfig: tween }) => {
+				if (
+					time !== 0 ||
+					targetId !== '' ||
+					!tween ||
+					tween.duration !== duration ||
+					tween.easeType !== fgui.EaseType.QuadOut ||
+					tween.repeat !== 0 ||
+					tween.yoyo ||
+					tween.path
+				)
+					return false;
+				const { startValue: start, endValue: end } = tween;
+				if (type === 4) return start.f1 === 0 && end.f1 === 1;
+				return (
+					type === 0 &&
+					[start, end].every((v) => v.b1 && v.b2 && !v.b3 && v.f1 === 0) &&
+					start.f2 === 24 &&
+					end.f2 === 0
+				);
+			})
+		)
+			throw new Error('Unsupported reward timeline');
+	}
+	const baseX = (viewport[0] - panel.width) / 2,
+		baseY = (viewport[1] - panel.height) / 2;
+	panel.setXY(baseX, baseY);
 	for (const { controller, index } of selections) controller.selectedIndex = index;
-	// Do not let attaching to the stage start a second, uncontrolled transition.
 	for (const item of panel._transitions) item.setAutoPlay(false);
 	fgui.GRoot.inst.addChild(panel);
-	if (transition) {
-		const animation = animations[0];
-		if (!Number.isFinite(animation.totalDuration) || Math.abs(animation.totalDuration - 12 / 30) > 0.00001)
-			throw new Error('Expected a 12-frame transition at 30 fps');
-		await new Promise<void>((resolve) => animation.play(resolve, 1));
-	}
+	// Transition.play seeks synchronously at zero delay. Use the actual float32 endpoint, then freeze before paint.
+	const start = animation && frame === 12 ? animation.totalDuration : frame / 30;
+	animation?.play(undefined, 1, 0, start);
+	animation?.setPaused(true);
 	await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+	if (animation?._items.some(({ tweener }) => !tweener?._paused || tweener._elapsedTime !== start))
+		throw new Error('Uncontrolled timeline');
 	for (const { controller, index, value } of selections)
 		if (controller.selectedIndex !== index || controller.selectedPage !== value)
 			throw new Error('Controller mismatch');
 	const children = Array.from({ length: panel.numChildren }, (_, index) => panel.getChildAt(index));
+	const corners = (sprite: Sprite, x: number, y: number, width: number, height: number): PreviewQuad => {
+		function corner(a: number, b: number): [number, number] {
+			const p = sprite.localToGlobal(new Laya.Point(a, b));
+			if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) throw new Error('Invalid geometry');
+			return [p.x, p.y];
+		}
+		return [corner(x, y), corner(x + width, y), corner(x + width, y + height), corner(x, y + height)];
+	};
+	const visible = (object: RuntimeObject) => object.internalVisible && object.internalVisible2 && object.onStage;
 	const nodes: PreviewNode[] = [panel, ...children].map((child, index) => {
-		const { alpha, touchable, grayed, title, text } = child;
-		const { x, y, width, height } = child.localToGlobalRect(0, 0, child.width, child.height);
+		const { alpha, touchable, grayed, title, text, displayObject: sprite } = child;
+		const quad = corners(sprite, 0, 0, child.width, child.height);
+		const xs = quad.map((p) => p[0]),
+			ys = quad.map((p) => p[1]);
+		const x = Math.min(...xs),
+			y = Math.min(...ys);
+		const clips: PreviewQuad[] = [];
+		let masked = false;
+		for (let current: Sprite | undefined = sprite; current; current = current.parent) {
+			const rect = current.scrollRect;
+			if (rect) clips.push(corners(current, rect.x, rect.y, rect.width, rect.height));
+			if (current.mask || current.$owner?.mask) masked = true;
+		}
+		const label = child.constructor === fgui.GTextField ? child : child.getTextField?.();
+		let measurement: PreviewNode['measurement'];
+		if (label && visible(label) && label.alpha > 0) {
+			const { textWidth, textHeight, overflow } = label.displayObject;
+			if (
+				textWidth === undefined ||
+				textHeight === undefined ||
+				!Number.isFinite(textWidth) ||
+				!Number.isFinite(textHeight) ||
+				!overflow
+			)
+				throw new Error('Missing text metrics');
+			measurement = { textWidth, textHeight, overflow, width: label.width, height: label.height };
+		}
 		return {
 			name: index ? child.name : component,
 			x,
 			y,
-			width,
-			height,
+			width: Math.max(...xs) - x,
+			height: Math.max(...ys) - y,
+			quad,
+			clips,
+			masked,
+			measurement,
+			order: sprite.parent?.getChildIndex(sprite) ?? -1,
 			alpha,
-			// Layabox separates display-gear membership from local/group visibility.
-			visible: child.internalVisible && child.internalVisible2 && child.onStage,
+			visible: visible(child),
 			touchable,
-			grayed,
+			grayed: grayed ?? false,
 			title,
 			text,
 		};
@@ -353,7 +513,17 @@ export async function showPanel({
 	};
 	runtime.click = click;
 	children[index].onClick(panel, () => click.count++);
-	Laya.stage.on(Laya.Event.CLICK, panel, (event) => click.receivers.push(event.target.$owner?.name || 'stage'));
+	Laya.stage.on(Laya.Event.CLICK, panel, (event) => {
+		// Resolve bubbling descendants by sprite identity, not an unrelated same-name leaf.
+		for (let current: Sprite | undefined = event.target; current; current = current.parent) {
+			const receiver = children.find((child) => child.displayObject === current);
+			if (receiver) {
+				click.receivers.push(receiver.name);
+				return;
+			}
+		}
+		click.receivers.push('stage');
+	});
 	document.addEventListener(
 		'click',
 		(event) => {
@@ -365,7 +535,7 @@ export async function showPanel({
 		},
 		{ capture: true, once: true },
 	);
-	return { nodes, x, y };
+	return { nodes, x, y, offsetX: panel.x - baseX, offsetY: panel.y - baseY };
 }
 
 const origin = 'https://preview.invalid/';
@@ -431,19 +601,21 @@ async function capturePage(
 	await page.goto(origin);
 	const laya = await page.evaluate(initialize, { viewport: request.viewport, files: assets });
 	const background = await page.screenshot({ type: 'png' });
-	const { nodes, x, y } = await page.evaluate(showPanel, request);
+	const { nodes, x, y, offsetX, offsetY } = await page.evaluate(showPanel, request);
 	const png = await page.screenshot({ type: 'png' });
 	await page.mouse.click(x, y);
 	const click = await page.evaluate(() => (globalThis as unknown as Runtime).click, undefined);
 	requirePreview(!errors.length, errors.join('; '));
 	requirePreview(click.trusted, 'no trusted input');
+	const alpha = nodes[0].alpha;
+	const fading = request.transition && request.frame < 12;
 	requirePreview(
 		nodes[0].visible &&
-			nodes[0].alpha > 0 &&
-			(await visiblePixels(png, background, request.viewport, nodes, features)),
-		'missing visible pixels',
+			(fading && request.frame === 0 ? alpha === 0 : alpha > 0) &&
+			(await visiblePixels(png, background, request.viewport, nodes, features, fading ? alpha : 1)),
+		'frame pixel mismatch',
 	);
-	return { nodes, click, png, background, laya };
+	return { nodes, click, png, background, laya, offsetX, offsetY };
 }
 
 /** Captures Web simulation evidence, not proof of target runtime fidelity or permission to commit. */
@@ -487,47 +659,50 @@ export async function captureWeb(
 	const results = await fs.mkdtemp(path.join(host.results, 'preview-'));
 	const evidence: FrameEvidence[] = [];
 	for (const viewport of viewports)
-		for (const page of pages) {
-			const [width, height] = viewport;
-			const context = await browser.newContext({
-				viewport: { width, height },
-				deviceScaleFactor: 1,
-				offline: true,
-				serviceWorkers: 'block',
-			});
-			let timer: ReturnType<typeof setTimeout> | undefined;
-			try {
-				const request = { component, viewport, page, transition, clickTarget };
-				const { nodes, click, png, background, laya } = await Promise.race([
-					capturePage(context, files, assets, request, host.features({ ...page })),
-					new Promise<never>((_, reject) => {
-						timer = setTimeout(() => reject(new Error('Web preview timed out')), 30000);
-					}),
-				]);
-				const prefix = path.join(results, String(evidence.length));
-				const frame: FrameEvidence = {
-					mode: 'web-simulation',
-					digest,
-					manifestDigest,
-					runtime: { ...runtime, laya },
-					component,
-					viewport,
-					page,
-					transition,
-					frame: frames[0],
-					nodes,
-					click,
-					png: `${prefix}.png`,
-					pngDigest: hash(png),
-				};
-				await fs.writeFile(frame.png, png, { flag: 'wx' });
-				await fs.writeFile(`${prefix}.background.png`, background, { flag: 'wx' });
-				await fs.writeFile(`${prefix}.json`, JSON.stringify(frame, null, 2), { flag: 'wx' });
-				evidence.push(frame);
-			} finally {
-				clearTimeout(timer);
-				await context.close();
+		for (const page of pages)
+			for (const logicalFrame of frames) {
+				const [width, height] = viewport;
+				const context = await browser.newContext({
+					viewport: { width, height },
+					deviceScaleFactor: 1,
+					offline: true,
+					serviceWorkers: 'block',
+				});
+				let timer: ReturnType<typeof setTimeout> | undefined;
+				try {
+					const request = { component, viewport, page, transition, frame: logicalFrame, clickTarget };
+					const { nodes, click, png, background, laya, offsetX, offsetY } = await Promise.race([
+						capturePage(context, files, assets, request, host.features({ ...page })),
+						new Promise<never>((_, reject) => {
+							timer = setTimeout(() => reject(new Error('Web preview timed out')), 30000);
+						}),
+					]);
+					const prefix = path.join(results, String(evidence.length));
+					const frame: FrameEvidence = {
+						mode: 'web-simulation',
+						digest,
+						manifestDigest,
+						runtime: { ...runtime, laya },
+						component,
+						viewport,
+						page,
+						transition,
+						frame: logicalFrame,
+						offsetX,
+						offsetY,
+						nodes,
+						click,
+						png: `${prefix}.png`,
+						pngDigest: hash(png),
+					};
+					await fs.writeFile(frame.png, png, { flag: 'wx' });
+					await fs.writeFile(`${prefix}.background.png`, background, { flag: 'wx' });
+					await fs.writeFile(`${prefix}.json`, JSON.stringify(frame, null, 2), { flag: 'wx' });
+					evidence.push(frame);
+				} finally {
+					clearTimeout(timer);
+					await context.close();
+				}
 			}
-		}
 	return evidence;
 }

@@ -28,7 +28,7 @@ test('visible pages require pixels in the component and known feature region', a
 			.composite([{ input: icon, left, top: 160 }])
 			.png()
 			.toBuffer();
-	const accepted = (png: Buffer, blank = background) =>
+	const accepted = (png: Buffer, blank = background, alpha?: number) =>
 		visiblePixels(
 			png,
 			blank,
@@ -38,6 +38,7 @@ test('visible pages require pixels in the component and known feature region', a
 				{ name: 'rewardIcon', x: 228, y: 154, width: 64, height: 64 },
 			],
 			[{ node: 'rewardIcon', rgb: [255, 0, 0], minimum: 512 }],
+			alpha,
 		);
 	t.false(await accepted(await raster('transparent').png().toBuffer()));
 	t.false(await accepted(background));
@@ -48,6 +49,14 @@ test('visible pages require pixels in the component and known feature region', a
 	const pixels = await withIcon(240);
 	t.false(await accepted(pixels, pixels));
 	t.true(await accepted(pixels));
+	t.true(await accepted(background, background, 0));
+	t.false(await accepted(pixels, background, 0));
+	t.false(await accepted(icon, icon, 0));
+	t.false(await accepted(background, background, 0.75));
+	const blended = await sharp(pixels).linear([0.75, 0.75, 0.75, 1], [8, 8, 8, 0]).png().toBuffer();
+	t.true(await accepted(blended, background, 0.75));
+	t.false(await accepted(await sharp(blended).negate({ alpha: false }).png().toBuffer(), background, 0.75));
+	t.false(await accepted(blended));
 });
 
 test('only claimable takes a real click: predicate rejects interception and stale evidence', async (t) => {
@@ -121,7 +130,32 @@ test('temporary reward candidates bind distinct source and ordered package bytes
 				.map((p) => p.getName()),
 			['Locked', 'Claimable', 'Claimed'],
 		);
-		t.is(panel.listTransitions()[0].getName(), 'intro');
+		const intro = panel.listTransitions()[0];
+		t.is(intro.getName(), 'intro');
+		t.deepEqual([intro.getAutoPlay(), intro.getAutoPlayTimes(), intro.getAutoPlayDelay()], [true, 1, 0]);
+		t.deepEqual(
+			intro
+				.listItems()
+				.map((item) => [
+					item.getActionType(),
+					item.getDuration() / intro.getFps(),
+					item.getStartValue(),
+					item.getEndValue(),
+					item.getRepeat(),
+					item.getEaseType(),
+					item.getTargetId(),
+				]),
+			[
+				[4, Math.fround(0.4), ['0'], ['1'], 0, 5, ''],
+				[0, Math.fround(0.4), ['0', '24'], ['0', '0'], 0, 5, ''],
+			],
+		);
+		t.false(
+			panel
+				.getChild('claimButton')!
+				.listGears()
+				.some((gear) => gear.getTween()),
+		);
 		const overlay = panel.getChild('interceptor');
 		t.is(Boolean(overlay), input === covered);
 		if (overlay) {
@@ -142,7 +176,10 @@ test('candidate/manifest mismatch, project scripts, page URLs and alias paths fa
 	await t.throwsAsync(captureWeb({ ...input, digest: manifestDigest }, spec, host), { message: /digest/ });
 	await t.throwsAsync(captureWeb(input, { ...spec, url: 'https://other' } as typeof spec, host), { message: /spec/ });
 	await t.throwsAsync(captureWeb(input, { ...spec, viewports: [[10, 10]] }, host), { message: /viewport/ });
-	await t.throwsAsync(captureWeb(input, { ...spec, frames: [6] }, host), { message: /frame/ });
+	for (const frames of [[-1], [0], [0, 6], [6, 6], [13], [12, 6], [0.5]])
+		await t.throwsAsync(captureWeb(input, { ...spec, frames }, host), { message: /frame/ });
+	for (const frames of [[6], [0, 6, 12]])
+		await t.throwsAsync(captureWeb(input, { ...spec, frames }, host), { message: /unavailable/ });
 	await t.throwsAsync(captureWeb(input, spec, host), { message: /unavailable/ });
 	bytes[0]++;
 	await t.throwsAsync(captureWeb(input, spec, host), { message: /digest/ });
@@ -230,7 +267,13 @@ test('host pins and offline request boundary: copied bytes only, no script from 
 
 // Exercise the actual page.evaluate callback only. No renderer, mouse or FrameEvidence is produced.
 const selectors = ['package item', 'controller', 'page', 'transition'] as const;
-async function inspectPanel(calls: string[], fault?: (typeof selectors)[number], matches = 1) {
+async function inspectPanel(
+	calls: string[],
+	fault?: (typeof selectors)[number],
+	matches = 1,
+	frame = 12,
+	conflict?: 'track' | 'autoplay' | 'gear' | 'drift',
+) {
 	const named = (kind: typeof fault, name: string) =>
 		Array.from({ length: kind === fault ? matches : 1 }, (_, i) => ({ name, id: `${kind}-${i}` }));
 	const items = named('package item', 'RewardPanel');
@@ -257,22 +300,72 @@ async function inspectPanel(calls: string[], fault?: (typeof selectors)[number],
 			);
 		},
 	}));
+	const duration = Math.fround(0.4);
 	const transitions = named('transition', 'intro').map((identity) => ({
 		...identity,
-		totalDuration: 0.4,
-		setAutoPlay() {},
-		play(done: () => void) {
-			calls.push('play');
-			done();
+		totalDuration: duration,
+		_autoPlay: true,
+		_autoPlayTimes: 1,
+		_autoPlayDelay: 0,
+		_items: [0, conflict === 'track' ? 11 : 4].map((type) => ({
+			type,
+			targetId: '',
+			time: 0,
+			tweenConfig: {
+				duration,
+				easeType: 5,
+				repeat: 0,
+				yoyo: false,
+				startValue: { f1: 0, f2: 24, b1: true, b2: true, b3: false },
+				endValue: { f1: type === 4 ? 1 : 0, f2: 0, b1: true, b2: true, b3: false },
+			},
+			tweener: { _elapsedTime: 0, _paused: false },
+		})),
+		setAutoPlay(value: boolean) {
+			this._autoPlay = value;
+		},
+		play(done: (() => void) | undefined, times: number, delay: number, start: number) {
+			calls.push(`play:${times}:${delay}:${start}`);
+			for (const item of this._items) item.tweener._elapsedTime = start;
+			done?.();
+		},
+		setPaused(value: boolean) {
+			calls.push(`pause:${value}`);
+			for (const item of this._items) item.tweener._paused = conflict === 'drift' ? false : value;
 		},
 	}));
+	const sprite = {
+		localToGlobal: ({ x, y }: { x: number; y: number }) => ({ x: 100 - y, y: 10 + x }),
+		parent: {
+			// Reverse masks are retained on GComponent even when Laya Sprite.mask is null.
+			$owner: { mask: {} },
+			getChildIndex: () => 1,
+			scrollRect: { x: 0, y: 0, width: 80, height: 30 },
+			localToGlobal: ({ x, y }: { x: number; y: number }) => ({ x, y }),
+		},
+	};
 	const child = {
 		name: 'claimButton',
 		visible: true,
 		onStage: true,
 		internalVisible: true,
 		internalVisible2: true,
-		localToGlobalRect: () => ({ x: 0, y: 0, width: 100, height: 40 }),
+		width: 100,
+		height: 40,
+		alpha: 1,
+		touchable: true,
+		displayObject: sprite,
+		_gears: conflict === 'gear' ? [{ _tweenConfig: { tween: true } }] : [],
+		_transitions: conflict === 'autoplay' ? transitions : [],
+		getTextField: () => ({
+			width: 75,
+			height: 22,
+			internalVisible: true,
+			internalVisible2: true,
+			onStage: true,
+			alpha: 1,
+			displayObject: { textWidth: 68, textHeight: 21, overflow: 'visible' },
+		}),
 		onClick() {},
 	};
 	// GObject.internalVisible2 includes group visibility. A hidden group does not clear the member's local flag.
@@ -293,7 +386,12 @@ async function inspectPanel(calls: string[], fault?: (typeof selectors)[number],
 		...child,
 		controllers,
 		_transitions: transitions,
-		setXY() {},
+		x: 0,
+		y: 0,
+		setXY(x: number, y: number) {
+			this.x = x;
+			this.y = y;
+		},
 		numChildren: children.length,
 		getChildAt: (i: number) => children[i],
 		getController: () => controllers[0],
@@ -301,6 +399,10 @@ async function inspectPanel(calls: string[], fault?: (typeof selectors)[number],
 	};
 	const globals = {
 		fgui: {
+			GComponent: Object,
+			GButton: Object,
+			GTextField: class {},
+			EaseType: { QuadOut: 5 },
 			UIPackage: {
 				getByName: () => ({ getItems: () => items }),
 				createObject: () => {
@@ -316,7 +418,21 @@ async function inspectPanel(calls: string[], fault?: (typeof selectors)[number],
 				},
 			},
 		},
-		Laya: { stage: { on() {} }, Event: { CLICK: 'click' } },
+		Laya: {
+			Point: class {
+				constructor(
+					public x: number,
+					public y: number,
+				) {}
+			},
+			stage: {
+				on(_event: string, _owner: unknown, handler: (event: { target: object }) => void) {
+					handler({ target: { $owner: { name: 'leaf' }, parent: sprite } });
+					handler({ target: { $owner: { name: child.name } } });
+				},
+			},
+			Event: { CLICK: 'click' },
+		},
 		document: new EventTarget(),
 		requestAnimationFrame: (cb: () => void) => cb(),
 		click: undefined,
@@ -325,13 +441,15 @@ async function inspectPanel(calls: string[], fault?: (typeof selectors)[number],
 		if (Object.hasOwn(globalThis, key)) throw new Error(`Unexpected global ${key}`);
 	Object.assign(globalThis, globals);
 	try {
-		return await showPanel({
+		const sample = await showPanel({
 			component: spec.component,
 			viewport,
 			page: pages[1],
+			frame,
 			transition: 'intro',
 			clickTarget: 'claimButton',
 		});
+		return { ...sample, receivers: (globalThis as unknown as { click: { receivers: string[] } }).click.receivers };
 	} finally {
 		for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key);
 	}
@@ -350,7 +468,7 @@ for (const kind of selectors)
 test.serial('showPanel uses group visibility, display membership and stage attachment', async (t) => {
 	const calls: string[] = [];
 	const { nodes } = await inspectPanel(calls);
-	t.deepEqual(calls, ['create', 'select:1', 'attach', 'play']);
+	t.deepEqual(calls, ['create', 'select:1', 'attach', `play:1:0:${Math.fround(0.4)}`, 'pause:true']);
 	t.deepEqual(
 		nodes.map(({ name, visible }) => [name, visible]),
 		[
@@ -361,4 +479,87 @@ test.serial('showPanel uses group visibility, display membership and stage attac
 			['detached', false],
 		],
 	);
+});
+
+test.serial('showPanel serializes unset grayed as false', async (t) => {
+	const { nodes } = await inspectPanel([]);
+	t.is(JSON.parse(JSON.stringify(nodes))[1].grayed, false);
+});
+
+test.serial('showPanel seeks before paint, measures rotated corners, clips and the actual label', async (t) => {
+	for (const frame of [0, 6, 12]) {
+		const calls: string[] = [];
+		const sample = await inspectPanel(calls, undefined, 1, frame);
+		t.deepEqual(calls, [
+			'create',
+			'select:1',
+			'attach',
+			`play:1:0:${frame === 12 ? Math.fround(0.4) : frame / 30}`,
+			'pause:true',
+		]);
+		t.deepEqual([sample.offsetX, sample.offsetY], [0, 0]);
+		t.deepEqual(sample.nodes[1].quad, [
+			[100, 10],
+			[100, 110],
+			[60, 110],
+			[60, 10],
+		]);
+		t.deepEqual(sample.nodes[1].clips, [
+			[
+				[0, 0],
+				[80, 0],
+				[80, 30],
+				[0, 30],
+			],
+		]);
+		t.deepEqual([sample.x, sample.y], [80, 60]);
+		t.deepEqual(sample.nodes[1].measurement, {
+			width: 75,
+			height: 22,
+			textWidth: 68,
+			textHeight: 21,
+			overflow: 'visible',
+		});
+	}
+});
+
+for (const conflict of ['track', 'autoplay', 'gear', 'drift'] as const)
+	test.serial(`showPanel rejects uncontrolled ${conflict}`, async (t) => {
+		await t.throwsAsync(inspectPanel([], undefined, 1, 6, conflict), { message: /timeline/i });
+	});
+
+test('reward title pixels reject the opposite grayed state for each page', async (t) => {
+	const { rewardFeatures } = await example();
+	const raster = (background: string) => sharp({ create: { width: 40, height: 40, channels: 4, background } });
+	const blank = await raster('#202020').png().toBuffer();
+	const label = async (background: string) =>
+		raster('#234567')
+			.composite([
+				{
+					input: await sharp({ create: { width: 8, height: 8, channels: 4, background } })
+						.png()
+						.toBuffer(),
+					left: 12,
+					top: 12,
+				},
+			])
+			.png()
+			.toBuffer();
+	const white = await label('#ffffff'),
+		gray = await label('#aaaaaa');
+	for (const [i, page] of pages.entries()) {
+		const title = rewardFeatures(page).find(
+			(item: { node: string; minimum: number }) => item.node === 'claimButton' && item.minimum === 20,
+		);
+		const accepted = (png: Buffer) =>
+			visiblePixels(png, blank, [40, 40], [{ name: 'claimButton', x: 0, y: 0, width: 40, height: 40 }], [title]);
+		t.true(await accepted(i === 1 ? white : gray));
+		t.false(await accepted(i === 1 ? gray : white));
+	}
+});
+
+test.serial('showPanel flags reverse masks and routes nested sprite identity, not a same-name leaf', async (t) => {
+	const { nodes, receivers } = await inspectPanel([]);
+	t.deepEqual(receivers, ['claimButton', 'stage']);
+	t.true(nodes[1].masked);
 });
