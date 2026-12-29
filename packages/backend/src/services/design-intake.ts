@@ -268,8 +268,12 @@ export async function prepareNodeDesign(
 		const known = inspectAssets([], index, inventory);
 		if (blockers.length || !provider || (manifest.access.length && known.blockers.length))
 			return designBlocked(...blockers, ...known.blockers);
-		if (index) await checkSource();
-		requireCurrent();
+		try {
+			if (index) await checkSource();
+			requireCurrent();
+		} catch {
+			return designBlocked(stale(), ...known.blockers);
+		}
 		try {
 			layers = data(await provider.read({ ...input }, grant(manifest.access)));
 		} catch {

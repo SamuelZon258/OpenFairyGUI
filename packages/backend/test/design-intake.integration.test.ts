@@ -608,6 +608,38 @@ for (const boundary of ['read', 'acquire', 'release'] as const) {
 	});
 }
 
+test('free read preserves missing asset and font questions when the final source probe detects project-time drift', async (t) => {
+	const { host, root } = await authorFixture(t);
+	const projectHost = { ...host, branch: '' };
+	const query = { targetPackageId: 'bag00001', purpose: 'component' } as const;
+	const [{ key, identity }] = findReuse(await readAuthoringIndex(root, projectHost), query);
+	const f = fixture('component');
+	f.source.manifest.component = { query, selection: { key, identity } };
+	f.source.manifest.assets = ['absent'];
+	f.source.manifest.fonts = ['Missing'];
+	f.source.project = {
+		projectPath: root,
+		host: {
+			...projectHost,
+			createRuntime(options) {
+				f.version.digest = sum('changed during validation');
+				return createNodeBackendRuntime(options);
+			},
+		},
+	};
+	f.grant();
+	const result = await f.run();
+	t.is(result.status, 'blocked');
+	t.deepEqual(result.layers, []);
+	t.deepEqual(result.assets, []);
+	t.deepEqual(f.calls, []);
+	t.deepEqual(result.blockers.map((b) => `${b.code}:${b.target}`).sort(), [
+		'asset_missing:absent',
+		'font_missing:Missing',
+		'stale_design:design',
+	]);
+});
+
 for (const reason of ['stale', 'revoked']) {
 	test(`${reason} binding surveys only current requirements without permissions or provider actions`, async (t) => {
 		const f = fixture('lanhu');
