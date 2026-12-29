@@ -446,6 +446,8 @@ export function editChildren({
 		}
 	}
 	for (const [node, props] of sets) {
+		// XML omits opaque white. Canonicalize the merged patch for both attachments and replacements.
+		if (node.kind === 'image' && props.color && canonicalColor(props.color) === '#ffffff') props.color = '#FFFFFF';
 		const changed = changedProps(node, props);
 		if (!Object.keys(changed).length) continue;
 		if (created.has(node.id)) Object.assign(node, props);

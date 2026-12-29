@@ -271,17 +271,18 @@ for (const fault of [
 	});
 }
 
-test('creation preview accepts required new parent directories in plan and bound draft', async (t) => {
-	const { root, host } = await fixture(t);
-	const nested = { ...create, component: 'Main/Rewards/NewPanel' };
-	const plan = await runAuthoring(root, { ...nested, mode: 'plan' }, host);
-	assert(plan.status === 'planned' && plan.draftId, JSON.stringify(plan));
-	const draft = await stageAuthoring(root, nested, { ...host, planId: plan.draftId });
-	assert('id' in draft, JSON.stringify(draft));
-	const xml = 'assets/Main/Rewards/NewPanel.xml';
-	t.true((await fs.stat(path.join(path.dirname(draft.projectPath), xml))).isFile());
-	await t.throwsAsync(fs.stat(path.join(root, xml)), { code: 'ENOENT' });
-});
+for (const folder of ['Cards', 'Cards/Rewards', 'Rewards', 'Rewards/Cards'])
+	test(`creation preview accepts required new parent directories ${folder} in plan and bound draft`, async (t) => {
+		const { root, host } = await fixture(t);
+		const nested = { ...create, component: `Main/${folder}/NewPanel` };
+		const plan = await runAuthoring(root, { ...nested, mode: 'plan' }, host);
+		assert(plan.status === 'planned' && plan.draftId, JSON.stringify(plan));
+		const draft = await stageAuthoring(root, nested, { ...host, planId: plan.draftId });
+		assert('id' in draft, JSON.stringify(draft));
+		const xml = `assets/Main/${folder}/NewPanel.xml`;
+		t.true((await fs.stat(path.join(path.dirname(draft.projectPath), xml))).isFile());
+		await t.throwsAsync(fs.stat(path.join(root, xml)), { code: 'ENOENT' });
+	});
 
 test('create replay preserves manual placement; occupied unowned XML blocks even plan', async (t) => {
 	const { root, base, host } = await fixture(t);
@@ -481,3 +482,68 @@ test('example reward panel draft changes only the panel, reopens three native bi
 	t.is(replay.status, 'unchanged', JSON.stringify(replay));
 	t.deepEqual(await files(candidate), after);
 });
+
+for (const fault of ['duplicate', 'branch', 'favorite', 'atlas'] as const)
+	test(`folder comparison rejects reopened ${fault} drift`, async (t) => {
+		const { root, host } = await fixture(t);
+		host.createRuntime = (options) => {
+			const runtime = createNodeBackendRuntime(options);
+			const read = runtime.readSessionState.bind(runtime);
+			let firstSession: string | undefined;
+			runtime.readSessionState = (input) => {
+				firstSession ??= input.sessionId;
+				const result = read(input);
+				if (result.ok && firstSession !== input.sessionId) {
+					const folders = result.data.project.packages[0].folders;
+					if (fault === 'duplicate') folders.push({ ...folders[0] });
+					else if (fault === 'favorite') folders[0].favorite = true;
+					else folders[0][fault] = 'other';
+				}
+				return result;
+			};
+			return runtime;
+		};
+		const result = await runAuthoring(root, request, host);
+		t.like(result, { status: 'blocked', blockers: [{ code: 'candidate_mismatch', target: 'reopen' }] });
+	});
+
+for (const color of ['#ffffff', '#FFFFFFFF'])
+	for (const existing of [true, false])
+		test(`opaque white ${color} on ${existing ? 'tinted' : 'attached'} image stages and replays unchanged`, async (t) => {
+			const { root, host, fairy, base } = await fixture(t);
+			const project = await readProjectAsUam(new NodeIO(), fairy);
+			const panel = project.packages[0].resources.find((r) => r.kind === 'component');
+			const bg = panel?.component.displayList[0];
+			assert(bg?.kind === 'image');
+			bg.color = '#123456';
+			await writeProjectFromUam(new NodeIO(), project, fairy);
+			const before = await files(root);
+			const input: AuthorRequest = {
+				component: request.component,
+				mode: 'draft',
+				...(!existing
+					? {
+							children: [
+								{ name: 'newIcon', kind: 'image' as const, resource: 'Main/images/background.png' },
+							],
+						}
+					: {}),
+				patch: [{ kind: 'set', target: existing ? 'bg' : '@newIcon', props: { color, alpha: 0.5 } }],
+			};
+			const draft = await stageAuthoring(root, input, host);
+			assert('id' in draft, JSON.stringify(draft));
+			const candidate = path.dirname(draft.projectPath);
+			const reopened = await readProjectAsUam(new NodeIO(), draft.projectPath);
+			const owner = reopened.packages[0].resources.find((r) => r.kind === 'component');
+			t.like(
+				owner?.component.displayList.find((n) => n.name === (existing ? 'bg' : 'newIcon')),
+				{ kind: 'image', color: '#FFFFFF', alpha: 0.5 },
+			);
+			const replay = await runAuthoring(candidate, input, {
+				...host,
+				allowedProjectRoots: [candidate],
+				privateRoot: path.join(base, 'replay'),
+			});
+			t.is(replay.status, 'unchanged', JSON.stringify(replay));
+			t.deepEqual(await files(root), before);
+		});

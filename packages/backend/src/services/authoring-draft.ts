@@ -20,6 +20,15 @@ function fail(code: string, next: string): never {
 function stale(): never {
 	fail('stale_baseline', 'Plan again against the saved project and current authorization.');
 }
+// The reader discovers folders depth-first; UAM appends missing ancestors. Only this collection
+// is unordered. Sort complete normalized entries, retaining duplicates and all folder metadata.
+function reopenSnapshot(project: UamProject) {
+	const normalized = normalizeUamProject(project);
+	const compare = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1);
+	for (const pkg of normalized.packages)
+		pkg.folders.sort((a, b) => compare(a.branch, b.branch) || compare(a.path, b.path));
+	return normalized;
+}
 function mismatch(): never {
 	fail('candidate_mismatch', 'Inspect unexpected file or model changes before planning again.');
 }
@@ -288,7 +297,7 @@ export async function stageNodeDraft(
 		const reopened = await withSession(runtime, copy, async (sessionId, revision) =>
 			validatedProject(runtime, sessionId, revision),
 		);
-		if (!isDeepStrictEqual(normalizeUamProject(reopened), normalizeUamProject(prepared.edited))) mismatch();
+		if (!isDeepStrictEqual(reopenSnapshot(reopened), reopenSnapshot(prepared.edited))) mismatch();
 		await current();
 		const files = await inventory(candidate);
 		if (!isDeepStrictEqual(files, prepared.expected)) mismatch();
