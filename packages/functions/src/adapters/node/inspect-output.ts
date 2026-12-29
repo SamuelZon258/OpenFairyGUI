@@ -17,29 +17,19 @@ export interface OutputInspection {
 	parseOfficialLog?(bytes: Uint8Array): OfficialEvent[];
 }
 
-function inspectCode(expected: CodeContract[], artifacts: Artifacts) {
+function inspectCode({ path, role, package: owner, text, symbols }: CodeContract, artifacts: Artifacts) {
 	const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-	for (const { path, role, package: owner, text, symbols, url } of expected) {
-		if (
-			url &&
-			!artifacts.facts.packages.some(
-				(pkg) =>
-					pkg.name === owner &&
-					pkg.resources.some((item) => item.kind === 'component' && url === 'ui://' + pkg.id + item.id),
-			)
-		)
-			throw new Error('unpublished code URL');
-		const raw = artifacts.claim(role, path, owner);
-		const actual = decoder.decode(raw).replaceAll('\r\n', '\n');
-		if (
-			!actual.trim() ||
-			actual !== text.replaceAll('\r\n', '\n') ||
-			!symbols.length ||
-			symbols.some((symbol) => !symbol.trim() || !actual.includes(symbol))
-		)
-			throw new Error('code');
-		artifacts.facts.code.push({ path, role, package: owner, symbols });
-	}
+
+	const raw = artifacts.claim(role, path, owner);
+	const actual = decoder.decode(raw).replaceAll('\r\n', '\n');
+	if (
+		!actual.trim() ||
+		actual !== text.replaceAll('\r\n', '\n') ||
+		!symbols.length ||
+		symbols.some((symbol) => !symbol.trim() || !actual.includes(symbol))
+	)
+		throw new Error('code');
+	artifacts.facts.code.push({ path, role, package: owner, symbols });
 }
 
 export interface Artifacts {
@@ -114,11 +104,25 @@ async function observe(plan: PublishPlan, run: PublishRun, binding: RunInspectio
 			break;
 		}
 	}
-	try {
-		inspectCode(expectedCode, artifacts);
-	} catch {
-		facts.failures.push('code_contract');
+	for (const file of expectedCode) {
+		try {
+			inspectCode(file, artifacts);
+		} catch {
+			facts.failures.push(`code_contract:${file.role}:${file.path}`);
+		}
+		const { url, package: owner } = file;
+		if (
+			url &&
+			!artifacts.facts.packages.some(
+				(pkg) =>
+					pkg.name === owner &&
+					pkg.resources.some((item) => item.kind === 'component' && url === 'ui://' + pkg.id + item.id),
+			)
+		)
+			facts.failures.push('unpublished_code_url');
 	}
+	if (facts.failures.some((failure) => failure.startsWith('code_contract:') || failure === 'unpublished_code_url'))
+		facts.failures.push('code_contract');
 	for (const key of remaining.keys()) facts.failures.push(`unclaimed:${key}`);
 	if (!isDeepStrictEqual(before, await inventory(sandbox, baseline, plan))) throw new Error('inventory');
 }

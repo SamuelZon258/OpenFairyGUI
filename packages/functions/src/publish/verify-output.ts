@@ -21,7 +21,7 @@ export type OfficialEvent =
 	| { type: 'package-start' | 'package-end'; package: string }
 	| { type: 'plugin-loaded'; name: string }
 	| { type: 'startup-shader'; device: 'NullGfxDevice' }
-	| { type: 'error' };
+	| { type: 'error'; reason?: 'unknown-package' };
 
 export interface CodeSymbols {
 	path: string;

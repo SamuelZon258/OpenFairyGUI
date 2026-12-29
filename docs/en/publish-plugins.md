@@ -14,6 +14,8 @@ Verified built-in generation checks final C# or TypeScript class, field and type
 
 Official mode additionally requires a host-supplied, version-verified `parseOfficialLog(bytes)` to parse the complete raw log, not return a success flag. Reject unknown diagnostics. Acceptance requires loading records for all plugins and dependencies before the first package, and exactly one start followed by one end per package. Errors, unknown events and duplicates block acceptance. Only known NullGfxDevice shader events at startup are distinguished. These structured events are not a description of the official log syntax. The repository supplies no default official parser or project plugin implementation.
 
+The authorized smoke harness preserves the original live `authorized()` guard and receiver. The unknown-package trial requires exit 1, no output files and a trusted `{type: "error", reason: "unknown-package"}` event derived from the bound log. The missing-template trial needs a required class or Binder contract discrepancy (`code_contract:<role>:<path>` in addition to `code_contract`); a shared-only mismatch does not qualify. These are offline checks on evidence, not a successful official trial.
+
 Only the Node.js adapter, `publishNode()` from `@openfairygui/functions/node`, automatically discovers and loads publish plugins from a project's `plugins/` directory.
 
 - The low-level `publish()` kernel does not access the Node.js filesystem. It runs only the hooks supplied through `PublishOptions.plugins`.

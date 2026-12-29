@@ -15,6 +15,8 @@ Node 的 `preflightPublish` 是独立的只读检查，不扫描或加载插件�
 
 官方模式还要求宿主提供经该版本验证的 `parseOfficialLog(bytes)`，解析完整原始日志，不能直接返回成功标志。遇到未知诊断必须拒绝。验收要求所有插件及依赖在首包前都有加载记录，每包恰有一次开始及随后结束；错误、未知事件和重复记录均阻断。仅区分启动期已知的 NullGfxDevice 着色器事件。这里的结构化事件不是官方日志语法；仓库没有默认官方解析器或项目插件实现。
 
+授权回归脚本保留原始 `authorized()` 动态授权检查及其调用对象。不存在的包场景须同时满足退出码 1、无产物文件和受信解析器从本次绑定日志提取的 `{type: "error", reason: "unknown-package"}` 事件。缺模板场景须有必需类或 Binder 契约差异（除 `code_contract` 外还有 `code_contract:<role>:<path>`）；只有共享文件不符不算。这些是离线证据检查，不代表真实官方回归已通过。
+
 只有 Node adapter（`@openfairygui/functions/node` 的 `publishNode()`）会从工程 `plugins/` 目录自动发现和加载 publish 插件。
 
 - 低层 `publish()` 内核不访问 Node 文件系统；它只执行调用方通过 `PublishOptions.plugins` 注入的 hooks。

@@ -97,7 +97,7 @@ async function fixture(t: ExecutionContext, official = false) {
 	};
 	const resource = (name: string) => path.join(sandbox.resourceRoot, name);
 	const code = (name: string) => path.join(sandbox.codeRoot, name);
-	async function publish() {
+	async function prepare() {
 		const io = new NodeIO();
 		await io.writeProject(doc, sandbox.projectPath);
 		await sharp({ create: { width: 2, height: 2, channels: 4, background: 'red' } })
@@ -121,6 +121,10 @@ async function fixture(t: ExecutionContext, official = false) {
 		const saved = await io.readProject(sandbox.projectPath, { hydrateResourceBytes: true });
 		const plan = planPublish(liftDocumentToUamProject(saved), lease.changed, profile);
 		t.deepEqual(plan.blockers, []);
+		return plan;
+	}
+	async function publish() {
+		const plan = await prepare();
 		const run = await runPublisher(plan, sandbox, {
 			async acquire() {
 				return lease;
@@ -129,7 +133,7 @@ async function fixture(t: ExecutionContext, official = false) {
 		const inspect = () => inspectOutput(plan, run);
 		return { plan, run, inspect, verify: async () => verifyOutput(plan, run, await inspect()) };
 	}
-	return { lease, doc, sandbox, profile, code, resource, publish };
+	return { lease, doc, sandbox, profile, code, resource, publish, prepare };
 }
 
 test('native reads actual package, pixels, members and registrations; exact run, candidate and single use', async (t) => {
@@ -255,7 +259,8 @@ async function simulated(t: ExecutionContext, fault: string, records = events) {
 		for (const file of api) {
 			if (fault === 'template' && file.role === 'code') continue;
 			const wrong =
-				(fault === 'template' && file.role === 'binder') || (fault === 'shared' && file.role === 'shared');
+				((fault === 'template' || fault === 'binder-only') && file.role === 'binder') ||
+				(fault === 'shared' && file.role === 'shared');
 			await fs.writeFile(input.code(file.path), wrong ? '// ' + file.text : file.text);
 		}
 		return true;
@@ -1098,3 +1103,76 @@ test('final bundled runtime IDs: canonical empty slots and retained nonempty ind
 	const report = await verify();
 	t.true(report.ok, report.failures.join(','));
 });
+
+const smokeScript = new URL('../../../scripts/consumer/official-smoke.mjs', import.meta.url).href;
+for (const fault of ['denied', 'revoked', 'replaced'])
+	windows(`final offline smoke guard / ${fault}`, async (t) => {
+		const { officialSmoke } = await import(smokeScript);
+		const input = await simulated(t, 'good');
+		const { lease, sandbox } = input;
+		const plan = await input.prepare();
+		let authorized = fault !== 'denied',
+			acquired = 0,
+			spawns = 0,
+			checks = 0;
+		const host = {
+			authorized() {
+				t.is(this, host);
+				checks++;
+				return authorized;
+			},
+			async acquire() {
+				acquired++;
+				return lease;
+			},
+		};
+		lease.verify = async () => {
+			if (fault === 'replaced') host.authorized = () => true;
+			else authorized = false;
+			return true;
+		};
+		const spawn = lease.official!.spawn;
+		lease.official!.spawn = (...args) => {
+			spawns++;
+			return spawn(...args);
+		};
+		const grant = {
+			authorized: true,
+			privateEvidenceOutsideProject: true,
+			suites: ['public'],
+			protectedDigest: () => hash('test'),
+			archive: () => true,
+			prepare: () => ({ host, plan, sandbox }),
+		};
+		const failure = await t.throwsAsync(officialSmoke(['--profile', 'synthetic'], { authorize: () => grant }));
+		t.is(spawns, 0);
+		t.true(checks > 0);
+		t.is(acquired, fault === 'denied' ? 0 : 1);
+		t.regex(failure.message, /workflow authorization unavailable/);
+	});
+
+windows(
+	'final offline smoke evidence: generic errors and shared-only mismatches cannot identify the faults',
+	async (t) => {
+		const { checkTrial } = await import(smokeScript);
+		for (const fault of ['shared', 'template', 'binder-only', 'generic', 'unknown']) {
+			const missing = fault === 'generic' || fault === 'unknown';
+			const records = missing
+				? [{ type: 'error' as const, ...(fault === 'unknown' ? { reason: 'unknown-package' as const } : {}) }]
+				: events;
+			const input = await simulated(t, missing ? 'unknown' : fault, records);
+			const { plan, run, inspect } = await input.publish();
+			const facts = await inspect();
+			const report = verifyOutput(plan, run, facts);
+			t.false(report.ok);
+			t.deepEqual(report.files, []);
+			const check = () => checkTrial(missing ? 'unknown-package' : 'missing-template', plan, run, facts, report);
+			if (fault === 'shared' || fault === 'generic') t.throws(check);
+			else t.notThrows(check);
+			if (fault === 'unknown')
+				t.throws(() => checkTrial('unknown-package', plan, { ...run, files: [{}] }, facts, report));
+			if (!missing) t.true(report.failures.includes('code_contract'));
+			if (fault === 'binder-only') t.true(report.failures.includes('code_contract:binder:Bag/BagBinder.cs'));
+		}
+	},
+);

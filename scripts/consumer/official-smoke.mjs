@@ -13,7 +13,7 @@ const scenarios = [
 	'missing-template',
 ];
 
-function checkTrial(scenario, plan, run, facts, report) {
+export function checkTrial(scenario, plan, run, facts, report) {
 	assert.ok(run.log && !run.timedOut && !facts.failures.includes('inspection_failed'));
 	if (['single', 'multiple', 'full'].includes(scenario)) {
 		assert.ok(report.ok && report.files.length > 0 && report.digest === run.digest);
@@ -22,6 +22,10 @@ function checkTrial(scenario, plan, run, facts, report) {
 	assert.equal(report.ok, false);
 	assert.deepEqual(report.files, []);
 	assert.equal(run.exitCode, scenario === 'unknown-package' ? 1 : 0);
+	if (scenario === 'unknown-package') {
+		assert.equal(run.files.length, 0);
+		assert.ok(facts.events.some((event) => event.type === 'error' && event.reason === 'unknown-package'));
+	}
 	if (scenario === 'path-conflict') {
 		assert.equal(run.files.length, 0);
 		assert.ok(facts.events.some((e) => e.type === 'error'));
@@ -43,6 +47,14 @@ function checkTrial(scenario, plan, run, facts, report) {
 					plan.outputs.some((o) => o.role === 'binder' && o.required),
 			);
 			assert.ok(report.failures.includes('code_contract'));
+			assert.ok(
+				plan.outputs.some(
+					({ role, path, required }) =>
+						required &&
+						(role === 'code' || role === 'binder') &&
+						report.failures.includes(`code_contract:${role}:${path}`),
+				),
+			);
 		} else {
 			assert.ok(report.failures.includes('publisher_events'));
 			assert.ok(plan.sharedOutputs.some((file) => report.failures.includes(`missing:code/${file}`)));
@@ -82,7 +94,9 @@ export async function officialSmoke(args, host) {
 						scenario === 'single' ? plan.publishPackages.length === 1 : plan.publishPackages.length > 1,
 					);
 				}
+				const guard = host.authorized;
 				run = await runPublisher(plan, sandbox, {
+					authorized: () => host.authorized === guard && (guard === undefined || guard.call(host) === true),
 					async acquire() {
 						const lease = await host.acquire();
 						if (
