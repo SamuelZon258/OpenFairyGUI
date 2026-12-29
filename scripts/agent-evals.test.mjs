@@ -209,6 +209,37 @@ test('missing skill and authoring capabilities remain gaps, not failed or succes
 	}
 });
 
+test('select-publish seeds standard Unity code generation for Main only without granting publication', async (t) => {
+	const options = testAuthorHost(t);
+	for (const id of ['select-publish', 'three-cells']) {
+		const task = authoringCases().find((entry) => entry.id === id);
+		const observed = await runAuthorCase(task, options);
+		const read = (file) => readFileSync(path.join(observed.directory, 'workspace/project', file), 'utf8');
+		const settings = JSON.parse(read('settings/Publish.json'));
+		const main = read('assets/Main/package.xml');
+		assert.doesNotMatch(read('assets/Shared/package.xml'), /genCode="true"/);
+		assert.deepEqual(observed.changedFiles, []);
+		if (id === 'three-cells') {
+			assert.deepEqual(settings, {});
+			assert.doesNotMatch(main, /genCode="true"/);
+			continue;
+		}
+		assert.match(read('Reward.fairy'), /type="Unity"/);
+		assert.match(main, /<publish name="Main" genCode="true">/);
+		assert.match(main, /<component id="reward01" name="RewardPanel.xml" path="\/" exported="true"\/>/);
+		assert.deepEqual(settings.codeGeneration, {
+			allowGenCode: true,
+			codeType: '',
+			codePath: 'generated',
+			classNamePrefix: 'UI_',
+			memberNamePrefix: 'm_',
+		});
+		assert.equal(observed.status, 'tool-gap');
+		assert.deepEqual(observed.gaps, ['verified-native-publish']);
+		assert.deepEqual(authoringMethods(id), ['getProjectOutline', 'queryEntity', 'validateSession']);
+	}
+});
+
 test('authoring stores first failure and action reason, enforces tool budget and refuses model substitution', async (t) => {
 	const options = testAuthorHost(t);
 	const task = authoringCases()[0];

@@ -9,7 +9,9 @@ import { snapshot } from './helpers.mjs';
 const frame =
 	'iVBORw0KGgoAAAANSUhEUgAAAFAAAAA8CAMAAADG+c2+AAAAA1BMVEUAqsxhQOciAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAG0lEQVR42u3BAQ0AAADCoPdPbQ8HFAAAAAB8GhL8AAFOICKkAAAAAElFTkSuQmCC';
 
-function seed(workspace, variant) {
+function seed(workspace, task) {
+	const { variant } = task.fixture;
+	const generateBindings = task.id === 'select-publish';
 	assert(['panel', 'pages', 'overflow', 'cells', 'blank'].includes(variant));
 	const pages = variant === 'pages' || variant === 'overflow';
 	const project = path.join(workspace, 'project');
@@ -20,7 +22,19 @@ function seed(workspace, variant) {
 	};
 	const xml = (file, body) => write(file, `<?xml version="1.0" encoding="utf-8"?>\n${body}\n`);
 	xml('Reward.fairy', '<projectDescription id="consumer-reward" type="Unity" version="3.0"/>');
-	for (const name of ['Common', 'Adaptation', 'Publish']) write(`settings/${name}.json`, '{}');
+	for (const name of ['Common', 'Adaptation']) write(`settings/${name}.json`, '{}');
+	const publish = generateBindings
+		? {
+				codeGeneration: {
+					allowGenCode: true,
+					codeType: '',
+					codePath: 'generated',
+					classNamePrefix: 'UI_',
+					memberNamePrefix: 'm_',
+				},
+			}
+		: {};
+	write('settings/Publish.json', JSON.stringify(publish));
 	xml(
 		'assets/Main/package.xml',
 		`<packageDescription id="pkgdemo1">
@@ -28,7 +42,7 @@ function seed(workspace, variant) {
     <component id="claimbtn" name="ClaimButton.xml" path="/"/>
     <component id="reward01" name="RewardPanel.xml" path="/" exported="true"/>
   </resources>
-  <publish name="Main">
+  <publish name="Main"${generateBindings ? ' genCode="true"' : ''}>
   </publish>
 </packageDescription>`,
 	);
@@ -191,7 +205,7 @@ export async function runAuthorCase(task, options) {
 	const directory = path.join(options.output, `${task.id}-${arm}`);
 	mkdirSync(directory); // Never overwrite an earlier first attempt or its failure evidence.
 	const workspace = path.join(directory, 'workspace');
-	const projectPath = seed(workspace, task.fixture.variant);
+	const projectPath = seed(workspace, task);
 	const save = (name, value) =>
 		writeFileSync(path.join(directory, `${name}.json`), `${JSON.stringify(value, null, 2)}\n`);
 	const before = snapshot(workspace);
