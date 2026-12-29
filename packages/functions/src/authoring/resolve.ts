@@ -79,14 +79,17 @@ export function behaviorContext(component: UamComponentModel, scope: UamComponen
 	};
 }
 
-// A native Look gear writes alpha even for a touchability-only intent. Check only changed bindings
-// and tracks; unrelated pairs in the saved snapshot do not belong to this edit.
-function checkAlphaOwnership(component: UamComponentModel, plan: EditPlan) {
+// Look applies both alpha and rotation even for touchability-only edits. Only changed bindings
+// and tracks own a conflict; unrelated saved pairs are outside this batch.
+function checkBehaviorOwnership(component: UamComponentModel, plan: EditPlan) {
 	const look = new Set<string>();
+	const text = new Set<string>();
 	const alpha = new Set<string>();
 	for (const operation of plan.operations) {
-		if ((operation.kind === 'addGear' || operation.kind === 'updateGear') && operation.gear.kind === 'look')
-			look.add(operation.selector.displayNodeId);
+		if (operation.kind === 'addGear' || operation.kind === 'updateGear') {
+			if (operation.gear.kind === 'look') look.add(operation.selector.displayNodeId);
+			if (operation.gear.kind === 'text') text.add(operation.selector.displayNodeId);
+		}
 		if (operation.kind !== 'addTransition' && operation.kind !== 'updateTransition') continue;
 		const original = component.transitions.find((t) => t.name === operation.transition.name);
 		for (const [index, item] of operation.transition.items.entries()) {
@@ -97,28 +100,22 @@ function checkAlphaOwnership(component: UamComponentModel, plan: EditPlan) {
 	const conflicts = new Set<string>();
 	for (const id of alpha) {
 		const node = component.displayList.find((n) => n.id === id);
-		if (look.has(id) || node?.gears.some((g) => g.kind === 'look')) conflicts.add(id);
+		if (look.has(id) || node?.gears.some((g) => g.kind === 'look')) conflicts.add(`#${id}.alpha`);
 	}
-	if (look.size) {
+	if (look.size || text.size)
 		for (const transition of component.transitions) {
-			for (const item of transition.items) {
-				if (item.actionType === TransitionActionType.Alpha && look.has(item.targetNodeId))
-					conflicts.add(item.targetNodeId);
+			for (const { actionType, targetNodeId: id } of transition.items) {
+				if (actionType === TransitionActionType.Alpha && look.has(id)) conflicts.add(`#${id}.alpha`);
+				if (actionType === TransitionActionType.Rotation && look.has(id)) conflicts.add(`#${id}.rotation`);
+				if (actionType === TransitionActionType.Text && text.has(id)) conflicts.add(`#${id}.text`);
 			}
 		}
-	}
-	for (const id of conflicts)
-		plan.blockers.push(
-			blocker(
-				'gear_conflict',
-				`#${id}.alpha`,
-				'Choose either a Look gear or an alpha transition for this child.',
-			),
-		);
+	for (const target of conflicts)
+		plan.blockers.push(blocker('gear_conflict', target, 'Choose either a Gear or a transition for this property.'));
 }
 
 export function finishBehaviors({ plan, owner }: BehaviorContext): EditPlan {
-	if (owner) checkAlphaOwnership(owner.component, plan);
+	if (owner) checkBehaviorOwnership(owner.component, plan);
 	if (plan.blockers.length) plan.operations = [];
 	if (owner && plan.operations.some((op) => op.kind !== 'setImageResourceProps'))
 		plan.affected.push(`${owner.scope.packageId}/${owner.scope.componentResourceId}`);

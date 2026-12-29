@@ -708,3 +708,35 @@ for (const issue of ['missing', 'wrong kind', 'duplicate', 'wrong extension'])
 		}
 		t.deepEqual(project, original);
 	});
+
+for (const [type, field, value, property] of [
+	[TransitionActionType.Rotation, 'touchable', false, 'rotation'],
+	[TransitionActionType.Text, 'title', 'Ready', 'text'],
+] as const)
+	test(`changed Gear cannot own ${property} alongside a saved track`, (t) => {
+		const project = fixture();
+		const withTrack = apply(t, project, compileIntent(project, { component, transitions: { intro } }));
+		const track = panel(withTrack).transitions[0].items[0];
+		Object.assign(track, {
+			targetNodeId: 'claim-button',
+			actionType: type,
+			tween: false,
+			startValue: [type === TransitionActionType.Text ? 'Caption' : '90'],
+			endValue: [],
+			duration: 0,
+		});
+		const states = { state: { page: { ['claimButton.' + field]: value } } };
+		const plan = compileIntent(withTrack, { component, states });
+		blocked(t, plan);
+		t.like(plan.blockers[0], { code: 'gear_conflict', target: '#claim-button.' + property });
+		track.targetNodeId = 'claimed-mark';
+		const independent = apply(t, withTrack, compileIntent(withTrack, { component, states }));
+		panel(independent).transitions[0].items[0].targetNodeId = 'claim-button';
+		t.deepEqual(compileIntent(independent, { component, states }).blockers, []);
+		const change = compileIntent(independent, {
+			component,
+			states: { state: { page: { 'claimedMark.text': 'Updated' } } },
+		});
+		t.deepEqual(change.blockers, []);
+		t.true(change.operations.length > 0);
+	});
