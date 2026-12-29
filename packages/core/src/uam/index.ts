@@ -172,3 +172,4 @@ export {
 	validateTransactionSupport,
 } from './transaction.js';
 export { validatePublishSettings } from './preflight/settings.js';
+export { bitmapGlyphImages } from './resource-move.js';

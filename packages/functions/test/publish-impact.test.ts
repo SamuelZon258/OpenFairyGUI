@@ -276,3 +276,147 @@ test('P1-7: malformed typed publish snapshots fail before switches or generated 
 	project.packages[0].publish!.genCode = 'false' as never;
 	t.true(planPublish(project, ['Main'], profile).blockers.some((b) => b.code === 'invalid_package_settings'));
 });
+
+test('P1-1: foreign targets must be published, with base and active IDs valid after merge', (t) => {
+	const { project, profile } = fixture();
+	const [shared, main] = project.packages;
+	project.branches = ['night'];
+	project.settings.publish = { branchProcessing: 1 };
+	shared.branchNames = ['night'];
+	const icon = shared.resources[0];
+	shared.resources.push({ ...structuredClone(icon), id: 'night', branch: 'night' });
+	icon.branchItemIds = ['night'];
+	const button = main.resources[0];
+	if (button.kind !== 'component') throw new Error('Missing button');
+	const image = button.component.displayList[0];
+	if (image.kind !== 'image') throw new Error('Missing icon');
+	const run = () => planPublish(project, ['main0001/button'], profile);
+	image.resource.resourceId = 'night';
+	t.is(run().scope, 'unknown');
+	profile.branch = 'night';
+	t.deepEqual(run().blockers, []);
+	image.resource.resourceId = 'icon';
+	t.deepEqual(run().blockers, []);
+	shared.resources[2].exported = false;
+	t.is(run().scope, 'unknown');
+});
+
+test('P1-2: filtered rules cannot erase unselected native binary or generated destinations', (t) => {
+	const { project, profile } = fixture();
+	const shared = project.packages[0];
+	profile.outputs[0].packages = ['Main'];
+	shared.publish!.name = 'mAIN';
+	const run = () => planPublish(project, ['main0001/button'], profile);
+	t.true(run().blockers.some((b) => b.code === 'output_collision'));
+	shared.publish!.name = 'Shared';
+	profile.requiredPlugins = [];
+	profile.outputs = [profile.outputs[0]];
+	shared.publish!.genCode = true;
+	const clean = run();
+	t.deepEqual(clean.blockers, []);
+	t.deepEqual(
+		clean.outputs.map((o) => o.path),
+		['Main_fui.bytes'],
+	);
+	project.packages[1].publish!.genCode = true;
+	profile.outputs.push(
+		{ role: 'code', owner: 'package', packages: ['Main'], template: 'Main/UI_Button.cs', required: true },
+		{ role: 'binder', owner: 'package', packages: ['Main'], template: 'Main/MainBinder.cs', required: true },
+		{ role: 'code', owner: 'package', packages: ['Main'], template: 'Shared/SharedBinder.cs', required: true },
+	);
+	t.true(run().blockers.some((b) => b.code === 'output_collision'));
+});
+
+const atlasRule = { role: 'atlas', owner: 'package', template: '{publishName}_atlas0.png', required: true } as const;
+
+test('P1-3: bitmap glyph evidence is required before bundled and merged atlas selection', (t) => {
+	const { doc, pkg, profile, run } = nativeFixture();
+	doc.getRoot().setBranches(['en']);
+	pkg.setBranchNames(['en']);
+	for (const branch of ['', 'en']) {
+		const glyph = branch ? 'glyphen1' : 'glyph001';
+		const font = doc
+			.createFontResource('Digits')
+			.setId(branch ? 'fonten01' : 'font0001')
+			.setFileName('Digits.fnt')
+			.setPath('/')
+			.setBranch(branch)
+			.setExported(true);
+		pkg.addResource(font);
+		pkg.addResource(
+			doc.createImageResource('glyph').setId(glyph).setFileName('glyph.png').setPath('/').setBranch(branch),
+		);
+		const bytes = new TextEncoder().encode(
+			`info creator=UIBuilder\ncommon lineHeight=2\nchar id=65 img=${glyph} xadvance=11\n`,
+		);
+		font.setSourceData(doc.createBuffer().setURI('/Digits.fnt').setData(bytes));
+	}
+	t.deepEqual(run().atlasInputs, ['main0001/glyph001', 'main0001/glyphen1']);
+	t.true(run().blockers.some((b) => b.code === 'output_required'));
+	profile.outputs.push(atlasRule);
+	t.deepEqual(run().blockers, []);
+	doc.getRoot().setSettings({ publish: { branchProcessing: 1 } });
+	profile.branch = 'en';
+	t.deepEqual(run().blockers, []);
+	t.deepEqual(run().atlasInputs, ['main0001/glyphen1']);
+});
+
+test('P1-3: absent, corrupt or dangling bitmap font evidence blocks; unused and engine fonts do not', (t) => {
+	const { doc, pkg, run } = nativeFixture();
+	const font = doc.createFontResource('Digits').setId('digits').setPath('/').setFileName('Digits.fnt');
+	pkg.addResource(font);
+	t.deepEqual(run().blockers, []);
+	font.setExported(true);
+	t.true(run().blockers.some((b) => b.code === 'font_source_required'));
+	for (const text of ['garbage', 'char id=65 img=unknown']) {
+		font.setSourceData(doc.createBuffer().setURI('/Digits.fnt').setData(new TextEncoder().encode(text)));
+		t.true(run().blockers.length > 0);
+	}
+	font.setFileName('Digits.ttf');
+	t.deepEqual(run().blockers, []);
+});
+
+for (const kind of ['spine', 'dragonBones'])
+	test(`P1-4: ${kind} textures are loose resources, not atlas inputs`, (t) => {
+		const { doc, pkg, profile, declare, run } = nativeFixture();
+		const skeleton = kind === 'spine' ? doc.createSpineResource('Hero') : doc.createDragonBonesResource('Hero');
+		pkg.addResource(
+			skeleton.setId('hero').setPath('/').setFile('Hero.skel').setExported(true).setRequireIds(['skin']),
+		);
+		pkg.addResource(doc.createImageResource('Skin').setId('skin').setFileName('Skin.png').setPath('/'));
+		declare(kind === 'spine' ? 'Hero.skel.bytes' : 'Hero.skel', 'Skin.png');
+		t.deepEqual(run().atlasInputs, []);
+		t.deepEqual(run().blockers, []);
+		pkg.addResource(
+			doc.createImageResource('Icon').setId('icon').setFileName('Icon.png').setPath('/').setExported(true),
+		);
+		t.deepEqual(run().atlasInputs, ['main0001/icon']);
+		t.true(run().blockers.some((b) => b.code === 'output_required'));
+		profile.outputs.push(atlasRule);
+		t.deepEqual(run().blockers, []);
+	});
+
+test('P1-5: native loose resources require exact declarations and distinct producer destinations', (t) => {
+	const { doc, pkg, declare, run } = nativeFixture();
+	const misc = doc.createMiscResource('data').setPath('/').setId('fui').setFile('data.bytes').setExported(true);
+	pkg.addResource(misc);
+	t.true(run().blockers.some((b) => b.code === 'output_collision'));
+	misc.setId('data').setFile('Hero.atlas');
+	pkg.addResource(doc.createSoundResource('tap').setId('tap').setPath('/').setFile('clip.mp3').setExported(true));
+	pkg.addResource(doc.createSwfResource('intro').setId('anim').setPath('/').setFile('intro.swf').setExported(true));
+	t.true(run().blockers.some((b) => b.code === 'output_unverified'));
+	declare('Main_data.atlas.txt', 'Main_anim.swf', 'Main_tap.mp3');
+	t.deepEqual(run().blockers, []);
+	t.is(run().outputs.length, 4);
+});
+
+test('P1-5: unselected loose outputs are reserved even without applicable rules', (t) => {
+	const { doc, pkg, profile, declare, run } = nativeFixture();
+	pkg.addResource(doc.createComponent('Panel').setPath('/').setId('panel').setExported(true));
+	doc.createPackage('Other')
+		.setId('other001')
+		.addResource(doc.createSoundResource('tap').setId('tap').setPath('/').setFile('clip.mp3').setExported(true));
+	declare('Other_tap.mp3');
+	for (const rule of profile.outputs) rule.packages = ['Main'];
+	t.true(run().blockers.some((b) => b.code === 'output_collision'));
+});

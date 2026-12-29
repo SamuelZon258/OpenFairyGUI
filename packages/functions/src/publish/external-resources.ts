@@ -16,6 +16,25 @@ import {
 	resolveSoundPath,
 } from './package-context.js';
 
+/** The writer and read-only planner must reserve the same deterministic loose file names. */
+export function looseOutputName(
+	pkg: Package,
+	resource: ReturnType<Package['listResources']>[number],
+	context: PackagePublishContext,
+	skeletonImages?: ReadonlySet<string>,
+): string | undefined {
+	const id = resource.getId();
+	const prefix = pkg.getPublishName() || pkg.getName();
+	if (isSoundResource(resource) && context.publishedResourceIds.has(id))
+		return `${prefix}_${getPublishedId(resource, context.effectiveResourceIds)}${extname(resource.getFile() || '')}`;
+	if (isImageResource(resource) && skeletonImages?.has(id)) return resolveImageFileName(resource);
+	if (!context.exportedResourceIds.has(id)) return;
+	if (isMiscResource(resource) || isSwfResource(resource) || isSkeletonResource(resource)) {
+		const file = context.publishedFiles.get(id) ?? resource.getFile();
+		return isSkeletonResource(resource) ? file : `${prefix}_${file}`;
+	}
+}
+
 export async function exportPackageSounds(
 	pkg: Package,
 	context: PackagePublishContext,
@@ -40,10 +59,9 @@ export async function exportPackageSounds(
 
 	for (const resource of pkg.listResources()) {
 		if (!isSoundResource(resource)) continue;
-		if (!publishedResourceIds.has(resource.getId())) continue;
-
+		const targetName = looseOutputName(pkg, resource, context);
+		if (targetName === undefined) continue;
 		const sourcePath = resolveSoundPath(resource, pkg, basePath);
-		const targetName = `${pkg.getPublishName() || pkg.getName()}_${getPublishedId(resource, context.effectiveResourceIds)}${extname(resource.getFile() || '')}`;
 		const targetPath = fs.join(outputDir, targetName);
 
 		try {
@@ -83,28 +101,14 @@ export async function exportPackageExternalResources(
 	}
 
 	for (const resource of pkg.listResources()) {
-		const resourceId = resource.getId();
-		const isExternal =
-			exportedResourceIds.has(resourceId) &&
-			(isMiscResource(resource) || isSwfResource(resource) || isSkeletonResource(resource));
-		const isSkeletonImageDependency = skeletonDependencyImageIds.has(resourceId) && isImageResource(resource);
-		if (!isExternal && !isSkeletonImageDependency) continue;
-
+		if (isSoundResource(resource)) continue;
+		const targetName = looseOutputName(pkg, resource, context, skeletonDependencyImageIds);
+		if (targetName === undefined) continue;
 		let sourcePath: string;
-		let targetName: string;
-		if (isSkeletonImageDependency) {
-			sourcePath = resolveImagePath(resource, pkg, basePath);
-			targetName = resolveImageFileName(resource);
-		} else if (isMiscResource(resource) || isSwfResource(resource) || isSkeletonResource(resource)) {
+		if (isImageResource(resource)) sourcePath = resolveImagePath(resource, pkg, basePath);
+		else if (isMiscResource(resource) || isSwfResource(resource) || isSkeletonResource(resource))
 			sourcePath = resolveGenericResourcePath(resource, pkg, basePath);
-			const publishedFile = context.publishedFiles.get(resource.getId()) ?? resource.getFile();
-			targetName =
-				isMiscResource(resource) || isSwfResource(resource)
-					? `${pkg.getPublishName() || pkg.getName()}_${publishedFile}`
-					: publishedFile;
-		} else {
-			continue;
-		}
+		else continue;
 		const targetPath = fs.join(outputDir, targetName);
 
 		try {

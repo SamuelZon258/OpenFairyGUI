@@ -1,11 +1,24 @@
-import { type Document, type Package, ProjectType } from '@openfairygui/core';
-import { materializeUamProject, validatePublishSettings, type UamProject } from '@openfairygui/core/uam';
+import { type Document, type FontResource, type Package, ProjectType } from '@openfairygui/core';
+import {
+	bitmapGlyphImages,
+	materializeUamProject,
+	validatePublishSettings,
+	type UamProject,
+} from '@openfairygui/core/uam';
 import { blocker } from '../authoring/resolve.js';
 import { array, type Blocker } from '../authoring/types.js';
 import { buildCodegenClasses, normalizeTypeName } from '../codegen-model.js';
 import { resolveCodeGenerationSettings, supportsCodeGenerationLane } from '../codegen-settings.js';
 import { resolvePublishFileName, resolvePublishOptions } from './options.js';
-import { collectPackagePublishContext, isImageResource, isMovieClipResource } from './package-context.js';
+import { looseOutputName } from './external-resources.js';
+import {
+	collectPackagePublishContext,
+	collectPublishedFiles,
+	publishedImageIds,
+	getPublishedSkeletonDependencyImageIds,
+	isImageResource,
+	isMovieClipResource,
+} from './package-context.js';
 import {
 	isPublishPath,
 	isPublishSegment,
@@ -37,6 +50,43 @@ export interface PublishPlan {
 	blockers: Blocker[];
 }
 
+interface PackageArtifacts {
+	inputs: string[];
+	loose: string[];
+	fontIssues: Blocker[];
+}
+
+// Native selection expands glyph references before merging branches. Use the same
+// closure but require proof from source bytes instead of silently ignoring a missing .fnt.
+function bitmapDependencies(pkg: Package, active: string | undefined) {
+	const issues: Blocker[] = [];
+	const images = new Map<string, string[]>();
+	function dependencies(font: FontResource) {
+		if (active !== undefined && font.getBranch() && font.getBranch() !== active) return [];
+		const id = font.getId();
+		const cached = images.get(id);
+		if (cached) return cached;
+		const target = pkg.getId() + '/' + id;
+		const bytes = font.getSourceData()?.getData();
+		const ids = font.getTextureId() ? [font.getTextureId()] : [];
+		images.set(id, ids);
+		if (!bytes) issues.push(blocker('font_source_required', target, 'Provide the saved bitmap font source bytes.'));
+		else {
+			try {
+				ids.push(...bitmapGlyphImages(bytes, target));
+				if (!ids.length || ids.some((id) => pkg.getResourceById(id)?.propertyType !== 'ImageResource'))
+					throw new Error('Missing glyph image.');
+			} catch {
+				issues.push(
+					blocker('font_source_invalid', target, 'Resolve malformed glyph rows or missing bitmap images.'),
+				);
+			}
+		}
+		return ids;
+	}
+	return { dependencies, issues, images };
+}
+
 function impact(doc: Document, changed: string[], branch: string) {
 	const root = doc.getRoot();
 	const packages = root.listPackages();
@@ -49,7 +99,9 @@ function impact(doc: Document, changed: string[], branch: string) {
 	const identities = new Map<string, Package>();
 	const aliases = new Map<string, string>();
 	const inactive = new Set<string>();
-	const atlases = new Map<Package, string[]>();
+	const artifacts = new Map<Package, PackageArtifacts>();
+	const available = new Set<string>();
+	const foreignImages = new Map<Package, Map<string, string>>();
 	const key = (pkg: Package, id: string) => `${pkg.getId()}/${id}`;
 	for (const pkg of packages) {
 		if (
@@ -57,18 +109,36 @@ function impact(doc: Document, changed: string[], branch: string) {
 			pkg.getName().startsWith('-')
 		)
 			return;
-		const context = collectPackagePublishContext(pkg, {
-			projectType: root.getProjectType(),
-			includeBranches: (settings?.branchProcessing ?? 0) === 0,
-			activeBranch: branch,
-			includeHighResolution: settings?.includeHighResolution ?? 0,
-		});
+		const fonts = bitmapDependencies(pkg, settings?.branchProcessing === 1 ? branch : undefined);
+		const context = collectPackagePublishContext(
+			pkg,
+			{
+				projectType: root.getProjectType(),
+				includeBranches: (settings?.branchProcessing ?? 0) === 0,
+				activeBranch: branch,
+				includeHighResolution: settings?.includeHighResolution ?? 0,
+			},
+			fonts.dependencies,
+		);
 		const inputs: string[] = [];
+		const loose: string[] = [];
+		const files = {
+			...context,
+			publishedFiles: collectPublishedFiles(pkg, root.getProjectType(), context.effectiveResourceIds),
+		};
+		const looseImages = getPublishedSkeletonDependencyImageIds(pkg, context.exportedResourceIds);
+		foreignImages.set(pkg, publishedImageIds(pkg, context));
+		for (const [sourceId, publishedId] of context.effectiveResourceIds) {
+			available.add(key(pkg, sourceId));
+			available.add(key(pkg, publishedId));
+		}
 		const excluded = new Set(pkg.getSourceAtlasSettings().excludedResourceIds);
 		for (const item of pkg.listResources()) {
 			const id = item.getId();
 			const identity = key(pkg, id);
 			if (!isPublishSegment(id) || id === 'package.xml' || identities.has(identity)) return;
+			const file = looseOutputName(pkg, item, files, looseImages);
+			if (file !== undefined) loose.push(file);
 			if (excluded.has(id)) continue;
 			identities.set(identity, pkg);
 			const effective = context.effectiveResourceIds.get(id);
@@ -95,10 +165,27 @@ function impact(doc: Document, changed: string[], branch: string) {
 					aliases.set(key(pkg, variant), identity);
 				}
 			}
-			if (context.publishedResourceIds.has(id) && (isImageResource(item) || isMovieClipResource(item)))
+			if (
+				context.publishedResourceIds.has(id) &&
+				!looseImages.has(id) &&
+				(isImageResource(item) || isMovieClipResource(item))
+			)
 				inputs.push(identity);
 		}
-		atlases.set(pkg, inputs);
+		for (const [fontId, images] of fonts.images) {
+			if (
+				context.publishedResourceIds.has(fontId) &&
+				images.some((id) => !available.has(key(pkg, id)) || looseImages.has(id))
+			)
+				fonts.issues.push(
+					blocker(
+						'font_source_invalid',
+						key(pkg, fontId),
+						'Use glyph images available for packing on this branch.',
+					),
+				);
+		}
+		artifacts.set(pkg, { inputs, loose, fontIssues: fonts.issues });
 		dependencies.set(pkg, new Set());
 	}
 	for (const pkg of packages) {
@@ -108,7 +195,14 @@ function impact(doc: Document, changed: string[], branch: string) {
 			visitComponentReferences(doc, pkg, component, (packageId, id) => {
 				const ref = `${packageId}/${id}`;
 				const dependency = identities.get(ref);
-				if (!dependency || (dependency !== pkg && !dependency.getResourceById(id)?.getExported()))
+				const item = dependency?.getResourceById(id);
+				if (
+					!dependency ||
+					!item ||
+					!available.has(ref) ||
+					(dependency !== pkg &&
+						(!item.getExported() || (isImageResource(item) && !foreignImages.get(dependency)!.has(id))))
+				)
 					throw new Error('Unresolved publish reference');
 				dependencies.get(pkg)!.add(dependency);
 				const target = aliases.get(ref) ?? ref;
@@ -145,11 +239,17 @@ function impact(doc: Document, changed: string[], branch: string) {
 		}
 	const load = new Set(rebuild);
 	for (const pkg of load) for (const dep of dependencies.get(pkg)!) load.add(dep);
-	return { rebuild, load, atlases };
+	return { rebuild, load, artifacts };
 }
 
-function declareOutputs(doc: Document, pkg: Package, inputs: string[], plan: PublishPlan) {
-	const { profile, blockers } = plan;
+function declareOutputs(
+	doc: Document,
+	pkg: Package,
+	{ inputs, loose }: PackageArtifacts,
+	profile: PublishProfile,
+	blockers: Blocker[],
+) {
+	const outputs: PlannedOutput[] = [];
 	const name = pkg.getName();
 	const publishName = pkg.getPublishName() || name;
 	const rules = profile.outputs.filter(
@@ -209,17 +309,40 @@ function declareOutputs(doc: Document, pkg: Package, inputs: string[], plan: Pub
 				.replaceAll('{package}', () => name)
 				.replaceAll('{publishName}', () => publishName)
 				.replaceAll('{component}', () => symbol);
-			plan.outputs.push({ role, root, path, package: name, required });
+			outputs.push({ role, root, path, package: name, required });
 		}
 	}
-	const expected = plan.outputs.filter((o) => o.package === name && o.required);
-	if (
-		(profile.publisher === 'native' && !expected.some((o) => o.role === 'resource' && o.path === binary)) ||
-		codePaths.some((path, i) => !expected.some((o) => o.path === path && o.role === (i ? 'code' : 'binder')))
-	)
-		blockers.push(
-			blocker('output_unverified', name, 'Map the binary and generated files to the selected publisher.'),
-		);
+	// Each declaration can account for only one actual writer. Even an undeclared
+	// or unselected native file still reserves its destination against other writers.
+	const destinations = [...outputs];
+	if (profile.publisher === 'native') {
+		const unused = new Map(outputs.map((output) => [`${output.role}/${output.path}`, output]));
+		function reserve(role: PlannedOutput['role'], path: string) {
+			const key = `${role}/${path}`;
+			const rule = unused.get(key);
+			if (rule) unused.delete(key);
+			else
+				destinations.push({
+					root: role === 'resource' ? 'resource' : 'code',
+					role,
+					path,
+					package: name,
+					required: true,
+				});
+			if (!rule?.required)
+				blockers.push(
+					blocker(
+						'output_unverified',
+						name + '/' + role,
+						'Declare the native binary, loose files and generated code at their exact destinations.',
+					),
+				);
+		}
+		reserve('resource', binary);
+		for (const path of loose) reserve('resource', path);
+		for (const [i, path] of codePaths.entries()) reserve(i ? 'code' : 'binder', path);
+	}
+	return { outputs, destinations };
 }
 
 /** Only trusted before/after evidence may classify changes as content-only or exported API changes. */
@@ -293,18 +416,18 @@ export function planPublish(project: UamProject, changed: string[], profile: Pub
 		const destinations: PlannedOutput[] = [];
 		for (const pkg of doc.getRoot().listPackages()) {
 			const name = pkg.getName();
-			const inputs = graph.atlases.get(pkg)!;
-			if (!graph.rebuild.has(pkg)) {
-				// Reserve unselected destinations without requiring a rebuild or emitting expectations for them.
-				declareOutputs(doc, pkg, inputs, { ...plan, outputs: destinations, blockers: [] });
-				continue;
-			}
+			const files = graph.artifacts.get(pkg)!;
+			const selected = graph.rebuild.has(pkg);
+			const result = declareOutputs(doc, pkg, files, profile, selected ? blockers : []);
+			destinations.push(...result.destinations);
+			if (!selected) continue;
 			if (profile.packages && !profile.packages.includes(name))
 				blockers.push(
 					blocker('package_not_allowed', name, 'Authorize all required rebuilds in the project policy.'),
 				);
-			plan.atlasInputs.push(...inputs);
-			declareOutputs(doc, pkg, inputs, plan);
+			blockers.push(...files.fontIssues);
+			plan.atlasInputs.push(...files.inputs);
+			plan.outputs.push(...result.outputs);
 		}
 		plan.atlasInputs.sort();
 		for (const rule of profile.outputs)
@@ -317,12 +440,19 @@ export function planPublish(project: UamProject, changed: string[], profile: Pub
 					blockers.push(
 						blocker('codegen_disabled', 'shared', 'Enable a generator for the declared shared file.'),
 					);
-				plan.outputs.push({ role: 'shared', root: 'code', path: rule.template, required: rule.required });
+				const output: PlannedOutput = {
+					role: 'shared',
+					root: 'code',
+					path: rule.template,
+					required: rule.required,
+				};
+				plan.outputs.push(output);
+				destinations.push(output);
 				plan.sharedOutputs.push(rule.template);
 			}
 		plan.sharedOutputs.sort();
 		const paths = new Set<string>();
-		for (const output of [...destinations, ...plan.outputs]) {
+		for (const output of destinations) {
 			const path = `${output.root}/${output.path}`.toLowerCase();
 			if (!isPublishPath(output.path))
 				blockers.push(blocker('output_unverified', output.role, 'Use portable relative output names.'));

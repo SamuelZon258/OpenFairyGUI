@@ -173,6 +173,53 @@ async function checkOutputs(
 	}
 }
 
+/** Only hydrate dependencies identified by the selected package closure. Never accept a path from a blocker. */
+async function hydrateBitmapFonts(project: UamProject, plan: PublishPlan, root: string, fileSystem: BackendFileSystem) {
+	const required = new Set(
+		plan.blockers.filter((issue) => issue.code === 'font_source_required').map((issue) => issue.target),
+	);
+	if (!required.size) return false;
+	for (const pkg of project.packages) {
+		if (!plan.publishPackages.includes(pkg.name)) continue;
+		for (const font of pkg.resources) {
+			if (font.kind !== 'font' || !required.has(`${pkg.id}/${font.id}`)) continue;
+			const { branch, fileName, path: folder } = font;
+			const assets = branch ? `assets_${branch}` : 'assets';
+			const parts = [assets, pkg.name, fileName];
+			if (
+				!fileName ||
+				!/\.fnt$/i.test(fileName) ||
+				parts.some((p) => !isPublishPath(p) || p.includes('/')) ||
+				!folder.startsWith('/') ||
+				!folder.endsWith('/')
+			)
+				continue;
+			const relative = `${pkg.name}${folder}${fileName}`;
+			if (!isPublishPath(relative)) continue;
+			const file = path.join(root, assets, relative);
+			try {
+				await checkPath(file, 'file');
+				await assertProjectPathContained(fileSystem, root, file);
+				const stat = await fs.lstat(file, { bigint: true });
+				if (!stat.isFile() || stat.nlink !== 1n) continue;
+				const handle = await fs.open(file, 'r');
+				try {
+					const actual = await handle.stat({ bigint: true });
+					if (actual.ino !== stat.ino || actual.dev !== stat.dev || actual.nlink !== 1n) continue;
+					await assertProjectPathContained(fileSystem, root, file);
+					font.sourceBytes = new Uint8Array(await handle.readFile());
+				} finally {
+					await handle.close();
+				}
+			} catch {
+				// Leave the exact source requirement blocked on any failed identity or read check.
+				delete font.sourceBytes;
+			}
+		}
+	}
+	return true;
+}
+
 /** Read only the explicitly selected source and policy. No session, launch, plugin load, probe or mkdir. */
 export async function preflightNodePublish(
 	projectPath: string,
@@ -243,15 +290,28 @@ export async function preflightNodePublish(
 	await environment(host, profile, report);
 	if (host.branch !== '' && project.branches.filter((b) => b === host.branch).length !== 1)
 		report('branch_ambiguous', 'branch', 'Grant a unique saved branch.');
-	const plan = profile && planPublish(project, changed, profile);
-	if (plan) {
-		for (const blocker of plan.blockers) report(blocker.code, blocker.target, blocker.next);
-		result.fullProposal = plan.fullProposal;
+	function checkScope(plan: PublishPlan) {
 		if (plan.scope === 'full' && host.allowFull !== true)
 			report('full_not_allowed', 'packages', 'Grant an explicit full publish.');
 		for (const name of plan.publishPackages)
 			if (!Array.isArray(host.packages) || !host.packages.includes(name))
 				report('package_not_allowed', name, 'Grant all required rebuilds.');
+	}
+	let plan = profile && planPublish(project, changed, profile);
+	if (plan) {
+		checkScope(plan);
+		if (
+			!result.blockers.length &&
+			!plan.blockers.some((b) =>
+				['package_not_allowed', 'target_mismatch', 'branch_ambiguous', 'branch_unverified'].includes(b.code),
+			) &&
+			(await hydrateBitmapFonts(project, plan, root, fileSystem))
+		) {
+			plan = planPublish(project, changed, plan.profile);
+			checkScope(plan);
+		}
+		for (const blocker of plan.blockers) report(blocker.code, blocker.target, blocker.next);
+		result.fullProposal = plan.fullProposal;
 	}
 	await checkOutputs(project, host, plan, fileSystem, report);
 	if (!result.blockers.length && plan && plan.scope !== 'unknown') result.plan = plan;

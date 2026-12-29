@@ -156,7 +156,7 @@ function visitUrls(value: unknown, path: string, visit: (url: string, path: stri
 }
 
 /** The publishing parser is tolerant. Migration additionally needs every glyph row to be accounted for. */
-function bitmapGlyphImages(bytes: Uint8Array, label: string): string[] {
+export function bitmapGlyphImages(bytes: Uint8Array, label: string): string[] {
 	const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
 	const { glyphs } = parseFnt(text);
 	const ids = new Set<number>();

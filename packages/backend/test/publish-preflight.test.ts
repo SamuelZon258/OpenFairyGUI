@@ -1,3 +1,4 @@
+import { mock } from 'node:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -286,4 +287,99 @@ test('P1-7: saved codeGeneration must be a typed object even with matching outpu
 	}
 	await fs.writeFile(file, JSON.stringify({ path: 'out', codeGeneration: { allowGenCode: false } }));
 	t.true((await run()).blockers.some((b) => b.code === 'codegen_disabled'));
+});
+
+test('P1-3: preflight reads only required contained bitmap font files and honors branch-specific glyphs', async (t) => {
+	const { root, pkg, doc, profile, save, run, host } = await fixture(t);
+	doc.getRoot().setBranches(['en']);
+	pkg.setBranchNames(['en']);
+	for (const branch of ['', 'en']) {
+		pkg.addResource(
+			doc
+				.createFontResource('Digits')
+				.setId(branch ? 'fonten01' : 'font0001')
+				.setFileName('Digits.fnt')
+				.setPath('/')
+				.setBranch(branch)
+				.setExported(true),
+		);
+		pkg.addResource(
+			doc
+				.createImageResource('glyph')
+				.setId(branch ? 'glyphen1' : 'glyph001')
+				.setFileName('glyph.png')
+				.setPath('/')
+				.setBranch(branch)
+				.setWidth(2)
+				.setHeight(2),
+		);
+	}
+	pkg.addResource(doc.createFontResource('Unused').setId('unused').setPath('/').setFileName('Unused.fnt'));
+	await save();
+	const base = path.join(root, 'assets/Main/Digits.fnt');
+	const en = path.join(root, 'assets_en/Main/Digits.fnt');
+	await fs.writeFile(base, 'char id=65 img=glyph001');
+	await fs.writeFile(en, 'char id=66 img=glyphen1');
+	t.true((await run()).blockers.some((b) => b.code === 'output_required'));
+	profile.outputs.push({ role: 'atlas', owner: 'package', template: 'Main_atlas0.png', required: true });
+	await save();
+	const bundled = await run();
+	t.deepEqual(bundled.blockers, []);
+	t.deepEqual(bundled.plan?.atlasInputs, ['main0001/glyph001', 'main0001/glyphen1']);
+	doc.getRoot().setSettings({ publish: { path: 'out', branchProcessing: 1 } });
+	profile.branch = host.branch = 'en';
+	await save();
+	const merged = await run();
+	t.deepEqual(merged.blockers, []);
+	t.deepEqual(merged.plan?.atlasInputs, ['main0001/glyphen1']);
+	await fs.unlink(en);
+	t.is((await run()).plan, undefined);
+	await fs.link(base, en);
+	t.is((await run()).plan, undefined);
+});
+
+test('P1-5: exact native loose files participate in host path checks', async (t) => {
+	const { doc, pkg, profile, host, run, save } = await fixture(t);
+	pkg.addResource(doc.createSoundResource('tap').setId('tap').setPath('/').setFile('sound.mp3').setExported(true));
+	await save();
+	t.true((await run()).blockers.some((b) => b.code === 'output_unverified'));
+	profile.outputs.push({ role: 'resource', owner: 'package', template: 'Main_tap.mp3', required: true });
+	await save();
+	t.deepEqual((await run()).blockers, []);
+	await fs.mkdir(path.join(host.outputRoots.resource, 'Main_tap.mp3'), { recursive: true });
+	t.true((await run()).blockers.some((b) => b.code === 'path_not_allowed'));
+});
+
+test.serial('P1-3: font evidence never opens unauthorized packages, hardlinks or traversal paths', async (t) => {
+	const { root, doc, pkg, profile, host, save, run } = await fixture(t);
+	pkg.addResource(
+		doc.createFontResource('Digits').setId('font').setPath('/').setFileName('Digits.fnt').setExported(true),
+	);
+	pkg.addResource(doc.createImageResource('glyph').setId('glyph').setPath('/').setFileName('glyph.png'));
+	profile.outputs.push({ role: 'atlas', owner: 'package', template: 'Main_atlas0.png', required: true });
+	await save();
+	const descriptor = path.join(root, 'assets/Main/package.xml');
+	const xml = await fs.readFile(descriptor, 'utf8');
+	const file = path.join(root, 'assets/Main/Digits.fnt');
+	await fs.writeFile(file, 'char id=65 img=glyph');
+	const probe = mock.method(fs, 'open');
+	const opened = () =>
+		probe.mock.calls.map((call) => call.arguments[0]).filter((name) => String(name).endsWith('.fnt'));
+	try {
+		host.packages = [];
+		t.is((await run()).plan, undefined);
+		t.deepEqual(opened(), []);
+		host.packages = ['Main'];
+		t.deepEqual((await run()).blockers, []);
+		t.deepEqual(opened(), [file]);
+		probe.mock.resetCalls();
+		await fs.link(file, path.join(root, 'Alias.fnt'));
+		t.is((await run()).plan, undefined);
+		t.deepEqual(opened(), []);
+		await fs.writeFile(descriptor, xml.replace('Digits.fnt', '../../Alias.fnt'));
+		t.is((await run()).plan, undefined);
+		t.deepEqual(opened(), []);
+	} finally {
+		probe.mock.restore();
+	}
 });

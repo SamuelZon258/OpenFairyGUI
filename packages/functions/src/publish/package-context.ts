@@ -252,6 +252,7 @@ export function collectPackagePublishContext(
 		activeBranch: string;
 		includeHighResolution: number;
 	},
+	fontDependencies: (font: FontResource) => string[] = getFontDependencyImageIds,
 ): Omit<PackagePublishContext, 'publishedFiles'> {
 	const resources = pkg.listResources();
 	const excludedResourceIds = new Set(pkg.getSourceAtlasSettings().excludedResourceIds);
@@ -278,7 +279,7 @@ export function collectPackagePublishContext(
 				const requiredIds = isSkeletonResource(resource)
 					? resource.getRequireIds()
 					: isFontResource(resource)
-						? getFontDependencyImageIds(resource)
+						? fontDependencies(resource)
 						: [];
 				for (const requiredId of requiredIds) {
 					if (!requiredId || excludedResourceIds.has(requiredId) || exportedResourceIds.has(requiredId))
@@ -439,7 +440,7 @@ export function collectPackagePublishContext(
 	};
 }
 
-function publishedImageIds(
+export function publishedImageIds(
 	target: Package,
 	plan: Pick<PackagePublishContext, 'effectiveResourceIds'>,
 ): Map<string, string> {
@@ -575,20 +576,29 @@ export async function preparePackagePublishContext(
 		}
 	}
 	await applyPixelHitTests(pkg, context.pixelHitTestImageIds, basePath, encoder);
+	const publishedFiles = collectPublishedFiles(pkg, options.projectType, context.effectiveResourceIds);
+	return { ...context, publishedFiles };
+}
+
+export function collectPublishedFiles(
+	pkg: Package,
+	projectType: number,
+	effectiveResourceIds: ReadonlyMap<string, string>,
+) {
 	const publishedFiles = new Map<string, string>();
 	for (const resource of pkg.listResources()) {
 		if (isMiscResource(resource)) {
 			publishedFiles.set(
 				resource.getId(),
-				resolvePublishedMiscFileName(resource, options.projectType, context.effectiveResourceIds),
+				resolvePublishedMiscFileName(resource, projectType, effectiveResourceIds),
 			);
 		} else if (isSwfResource(resource)) {
-			publishedFiles.set(resource.getId(), resolvePublishedSwfFileName(resource, context.effectiveResourceIds));
+			publishedFiles.set(resource.getId(), resolvePublishedSwfFileName(resource, effectiveResourceIds));
 		} else if (isSkeletonResource(resource)) {
-			publishedFiles.set(resource.getId(), resolvePublishedSkeletonFileName(resource, options.projectType));
+			publishedFiles.set(resource.getId(), resolvePublishedSkeletonFileName(resource, projectType));
 		}
 	}
-	return { ...context, publishedFiles };
+	return publishedFiles;
 }
 
 export function getPublishedSkeletonDependencyImageIds(pkg: Package, publishedResourceIds: Set<string>): Set<string> {
