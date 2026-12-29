@@ -157,11 +157,14 @@ export class PersistenceService {
 		const key = await fileSystem.resolvePath(fairyPath);
 		const targets = session.committedSources.get(fileSystem) ?? new Map<string, ProjectSourceSnapshot>();
 		const previous = targets.get(key);
+		if (session.lockHeld && !previous) throw new Error('Cannot verify imported project ownership at this target.');
 		const current = captureProjectSources(session.project);
 		const warnings = await writeSessionProject({
 			fileSystem,
 			document,
 			fairyPath,
+			importedFiles: session.lockHeld ? previous?.files : undefined,
+			outputFiles: current.files,
 			moveDestinations: moveDestinations(this.context, session, fileSystem, previous?.files, current.files),
 			...staleProjectSources(previous, current),
 			writtenPaths,

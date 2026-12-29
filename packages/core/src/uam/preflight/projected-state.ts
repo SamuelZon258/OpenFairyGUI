@@ -1,6 +1,7 @@
 import { type UamPackage, type UamProject, UAM_SUPPORTED_TRANSACTION_SCOPE } from '../model.js';
 import { normalizeUamProject } from '../normalize.js';
 import { imageFileHint, imageReferenceError } from '../reference-validation.js';
+import { checkHighResolutionMoves, matchesResourceName, resolveUrl } from '../resource-move.js';
 import { validateUamProject } from '../validate.js';
 import {
 	UamTransactionError,
@@ -35,14 +36,7 @@ function findUiResource(project: UamProject, value: string) {
 		const packageKey = reference.slice(0, slashIndex);
 		const resourceKey = reference.slice(slashIndex + 1);
 		const pkg = project.packages.find((candidate) => candidate.id === packageKey || candidate.name === packageKey);
-		return (
-			pkg?.resources.find(
-				(resource) =>
-					resource.id === resourceKey ||
-					resource.name === resourceKey ||
-					resource.name.replace(/\.[^.]+$/, '') === resourceKey,
-			) ?? null
-		);
+		return pkg?.resources.find((resource) => matchesResourceName(resource, resourceKey)) ?? null;
 	}
 	const pkg = [...project.packages]
 		.sort((left, right) => right.id.length - left.id.length)
@@ -59,7 +53,10 @@ function collectUiReferences(value: unknown): string[] {
 	return [...value.matchAll(/ui:\/\/[^\s"'<>()[\]{}]+/g)].map((match) => match[0]);
 }
 
-function collectProjectedResourceReferenceIssues(project: UamProject): ProjectedResourceReferenceIssue[] {
+function collectProjectedResourceReferenceIssues(
+	project: UamProject,
+	checkName?: (key: string, path: string, url: string) => void,
+): ProjectedResourceReferenceIssue[] {
 	const issues: ProjectedResourceReferenceIssue[] = [];
 	const findResource = (packageId: string, resourceId: string) =>
 		project.packages.find((pkg) => pkg.id === packageId)?.resources.find((resource) => resource.id === resourceId);
@@ -86,6 +83,7 @@ function collectProjectedResourceReferenceIssues(project: UamProject): Projected
 	) => {
 		// Non-string values are reported by model validation.
 		if (typeof value !== 'string' || !value.startsWith('ui://')) return;
+		if (value.includes('/', 5)) checkName?.(key, path, value);
 		const target = findUiResource(project, value);
 		if (target && expectedKinds.includes(target.kind)) return;
 		issues.push({
@@ -405,11 +403,44 @@ function validateNewResourceReferenceIssues(
 	baseline: UamProject,
 	projected: UamProject,
 	issues: UamTransactionSupportIssue[],
+	renames: Extract<UamTransactionOperation, { kind: 'renameResource' }>[] = [],
 ): void {
+	const original = normalizeUamProject(baseline);
+	const names = new Map<string, string>();
+	const remember = (key: string, _path: string, url: string) => names.set(key, url);
 	const baselineKeys = new Set(
-		collectProjectedResourceReferenceIssues(normalizeUamProject(baseline)).map((issue) => issue.key),
+		collectProjectedResourceReferenceIssues(original, renames.length ? remember : undefined).map(
+			(issue) => issue.key,
+		),
 	);
-	for (const issue of collectProjectedResourceReferenceIssues(projected)) {
+	function checkName(key: string, path: string, url: string) {
+		const slash = url.indexOf('/', 5);
+		const prefix = url.slice(5, slash);
+		const name = url.slice(slash + 1);
+		const affected = renames.some(({ selector }) =>
+			[original, projected].some((state) => {
+				const pkg = state.packages.find((item) => item.id === selector.packageId);
+				const item = findResourceSpec(state, selector);
+				return item && (prefix === pkg?.id || prefix === pkg?.name) && matchesResourceName(item, name);
+			}),
+		);
+		if (!affected) return;
+		try {
+			const next = resolveUrl(projected, url);
+			if (names.get(key) !== url) return;
+			const previous = resolveUrl(original, url);
+			if (previous.pkg.id === next.pkg.id && previous.resource.id === next.resource.id) return;
+		} catch {
+			// A missing or ambiguous name cannot prove a stable binding.
+		}
+		pushSupportIssue(
+			issues,
+			'invalid_resource_reference',
+			path,
+			`Cannot preserve resource identity for "${describeValue(url)}".`,
+		);
+	}
+	for (const issue of collectProjectedResourceReferenceIssues(projected, renames.length ? checkName : undefined)) {
 		if (!baselineKeys.has(issue.key))
 			pushSupportIssue(issues, 'invalid_resource_reference', issue.path, issue.message);
 	}
@@ -482,6 +513,7 @@ export function validateProjectedGroupState(
 			operation.kind === 'setDisplayNodeProps' ||
 			operation.kind === 'setComponentProps' ||
 			operation.kind === 'updatePackageSettings' ||
+			operation.kind === 'updateProjectSettings' ||
 			operation.kind === 'setResourceExported' ||
 			operation.kind === 'renameResource' ||
 			operation.kind === 'moveResource' ||
@@ -502,6 +534,11 @@ export function validateProjectedGroupState(
 			relevantOperations.length === 0
 				? normalizeUamProject(project)
 				: applyUamNativeOperations(project, relevantOperations);
+		checkHighResolutionMoves(
+			project,
+			projected,
+			operations.filter((op) => op.kind === 'moveResource'),
+		);
 	} catch (error) {
 		pushSupportIssue(
 			issues,
@@ -529,7 +566,12 @@ export function validateProjectedGroupState(
 				findResourceSpec(projected, operation.selector)?.kind === 'image',
 		)
 	) {
-		validateNewResourceReferenceIssues(project, projected, issues);
+		validateNewResourceReferenceIssues(
+			project,
+			projected,
+			issues,
+			operations.filter((op) => op.kind === 'renameResource'),
+		);
 	}
 	for (const issue of validateUamProject(projected)) {
 		if (!issue.path.endsWith('.group')) continue;

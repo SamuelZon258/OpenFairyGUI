@@ -1651,3 +1651,112 @@ test('previewed and rejected image transfers do not enroll unrelated bitmap font
 	t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 1, operations: [unrelated] })).ok);
 	t.true((await runtime.saveSession({ sessionId, expectedRevision: 2 })).ok);
 });
+
+for (const split of [false, true]) {
+	test(`same-package changed-path replacement cannot bypass move authority (${split ? 'split' : 'single'} revision)`, async (t) => {
+		const fixture = await moveFixture();
+		t.teardown(() => fixture.cleanup());
+		const dir = path.join(fixture.rootDir, 'assets/source');
+		await fs.writeFile(
+			path.join(dir, 'package.xml'),
+			'<packageDescription id="source01"><resources><image id="icon" name="icon.png" path="/" exported="true"/></resources></packageDescription>',
+		);
+		await fs.mkdir(path.join(dir, 'new'));
+		await fs.writeFile(path.join(dir, 'new/icon.png'), 'unrelated');
+		const runtime = createNodeBackendRuntime();
+		const opened = await runtime.openSession({ projectPath: fixture.fairyPath });
+		assert(opened.ok);
+		const { sessionId } = opened.data;
+		t.teardown(() => runtime.closeSession({ sessionId }));
+		const project = await readProjectAsUam(new NodeIO(), fixture.fairyPath, { hydrateResourceBytes: true });
+		const image = project.packages.find((p) => p.id === 'source01')!.resources[0]!;
+		assert(image.kind === 'image');
+		delete image.sourcePath;
+		const remove = { kind: 'removeResource', selector: moveImage.selector } as const;
+		const add = { kind: 'addResource', selector: { packageId: 'source01' }, resource: image } as const;
+		if (split) {
+			t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 0, operations: [remove] })).ok);
+			t.true((await runtime.saveSession({ sessionId, expectedRevision: 1 })).ok);
+		}
+		const before = await snapshot(fixture.rootDir);
+		const expectedRevision = Number(split);
+		const operations = split ? [] : [remove];
+		const input = {
+			sessionId,
+			expectedRevision,
+			operations: [...operations, { ...add, resource: { ...image, path: '/new/' } }],
+		};
+		for (const method of ['preflightTransaction', 'applyTransaction'] as const) {
+			const result = await runtime[method](input);
+			t.like(result, {
+				ok: false,
+				error: { code: 'resource_move_blocked' },
+				session: { revision: expectedRevision },
+			});
+		}
+		t.deepEqual(await snapshot(fixture.rootDir), before);
+		t.true((await runtime.applyTransaction({ ...input, operations: [...operations, add] })).ok);
+		t.true((await runtime.saveSession({ sessionId, expectedRevision: expectedRevision + 1 })).ok);
+		t.deepEqual(await fs.readFile(path.join(dir, 'icon.png')), png);
+		t.is(await fs.readFile(path.join(dir, 'new/icon.png'), 'utf8'), 'unrelated');
+	});
+}
+
+test('scratch moveResource cannot sever an enabled high-resolution slot', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const project = await readProjectAsUam(new NodeIO(), fixture.fairyPath, { hydrateResourceBytes: true });
+	const pkg = project.packages.find((p) => p.id === 'source01')!;
+	const image = pkg.resources.find((r) => r.id === 'icon')!;
+	assert(image.kind === 'image');
+	pkg.resources.push({
+		...structuredClone(image),
+		id: 'double',
+		name: 'icon@2x',
+		fileName: 'icon@2x.png',
+		sourcePath: '/icon@2x.png',
+	});
+	project.settings.publish = { includeHighResolution: 1 };
+	const fileSystem = createNodeBackendFileSystem();
+	const runtime = createNodeBackendRuntime({ isolatedScratchFileSystem: fileSystem });
+	const opened = runtime.openProjectSession({ project, storage: { fileSystem, fairyPath: fixture.fairyPath } });
+	assert(opened.ok);
+	const { sessionId } = opened.data;
+	t.teardown(() => runtime.closeSession({ sessionId }));
+	const input = { sessionId, expectedRevision: 0, operations: [moveLocal] };
+	t.like(await runtime.preflightTransaction(input), { ok: false, session: { revision: 0 } });
+	t.like(await runtime.applyTransaction(input), { ok: false, session: { revision: 0 } });
+	t.true(
+		(
+			await runtime.applyTransaction({
+				...input,
+				operations: [moveLocal, { ...moveLocal, selector: { ...moveLocal.selector, resourceId: 'double' } }],
+			})
+		).ok,
+	);
+});
+
+test('an unoccupied canonical component output survives extension case normalization and reopen', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const source = path.join(fixture.rootDir, 'assets', 'source');
+	const descriptor = path.join(source, 'package.xml');
+	await fs.writeFile(descriptor, (await fs.readFile(descriptor, 'utf8')).replace('Panel.xml', 'Panel.XML'));
+	await fs.rename(path.join(source, 'Panel.xml'), path.join(source, 'Panel.XML'));
+	const runtime = createNodeBackendRuntime();
+	const opened = await runtime.openSession({ projectPath: fixture.fairyPath });
+	assert(opened.ok);
+	const { sessionId } = opened.data;
+	t.true((await runtime.materializeSession({ sessionId, expectedRevision: 0 })).ok);
+	t.true((await runtime.closeSession({ sessionId })).ok);
+	t.regex(await fs.readFile(path.join(source, 'Panel.xml'), 'utf8'), /<component/);
+	t.regex(await fs.readFile(descriptor, 'utf8'), /name="Panel.xml"/);
+	const reopened = await runtime.openSession({ projectPath: fixture.fairyPath });
+	assert(reopened.ok);
+	t.teardown(() => runtime.closeSession({ sessionId: reopened.data.sessionId }));
+	t.is(reopened.data.uamFidelity, 'full');
+	t.like(runtime.validateSession({ sessionId: reopened.data.sessionId }), {
+		ok: true,
+		data: { status: 'valid', complete: true },
+	});
+});

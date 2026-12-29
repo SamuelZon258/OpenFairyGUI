@@ -8,7 +8,7 @@ import type { ProjectDiagnostic } from '../validation.js';
 
 /** @internal */
 export class ReaderContext {
-	public readonly componentPaths = new Map<Property, string>();
+	public readonly componentPaths = new Map<Property, { path: string; packageId: string; fileName: string }>();
 	public readonly document: Document;
 	public readonly logger: ILogger;
 	public readonly basePath: string;

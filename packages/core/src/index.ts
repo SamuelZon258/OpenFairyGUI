@@ -16,6 +16,7 @@ export {
 	type ProjectDiagnosticSeverity,
 	type ProjectValidationReport,
 } from './validation.js';
+export { highResolutionVariantNames } from './utils/high-resolution.js';
 export { validateSafeSvgSource } from './utils/svg-validation.js';
 
 // Unified Authoring Model (Gate A)

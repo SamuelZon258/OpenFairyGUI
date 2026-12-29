@@ -2,11 +2,23 @@ import test from 'ava';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import os from 'node:os';
-import { Document } from '@openfairygui/core';
+import {
+	Document,
+	applyUamTransaction,
+	liftDocumentToUamProject,
+	readProjectAsUam,
+	writeProjectFromUam,
+} from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import { getFixturePath, getFixtureProjectPath } from '@openfairygui/test-utils';
 import sharpImplementation from 'sharp';
-import { publish, resolvePublishOptions, type AtlasRasterBackend, type RootProjectSettings } from '../src/index.js';
+import {
+	planResourceMove,
+	publish,
+	resolvePublishOptions,
+	type AtlasRasterBackend,
+	type RootProjectSettings,
+} from '../src/index.js';
 import { resolvePublishAtlasRuntimeOptions } from '../src/publish.js';
 import { preparePackagePublishContext } from '../src/publish/package-context.js';
 import { createTestJta } from './test-jta.js';
@@ -2522,4 +2534,90 @@ test('publish: later truncated and unsupported MovieClips leave all Node built-i
 			await fs.rm(tmpDir, { recursive: true, force: true });
 		}
 	}
+});
+
+test('migration preserves native high-resolution slots or blocks partial and acquiring moves', async (t) => {
+	const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-move-hires-'));
+	t.teardown(() => fs.rm(root, { recursive: true, force: true }));
+	const fairyPath = path.join(root, 'Project.fairy');
+	const doc = new Document();
+	doc.getRoot()
+		.setProjectType(0)
+		.setSettings({ publish: { includeHighResolution: 1 } });
+	const pkg = doc.createPackage('Main').setId('main0001');
+	doc.createPackage('Shared').setId('shared01');
+	for (const [id, name] of [
+		['base', 'icon'],
+		['double', 'icon@2x'],
+	] as const) {
+		pkg.addResource(
+			doc
+				.createImageResource(name)
+				.setId(id)
+				.setFileName(`${name}.png`)
+				.setPath('/')
+				.setExported(true)
+				.setWidth(8)
+				.setHeight(8),
+		);
+	}
+	const initial = liftDocumentToUamProject(doc);
+	const png = await sharp({ create: { width: 8, height: 8, channels: 4, background: '#ff0000' } })
+		.png()
+		.toBuffer();
+	for (const resource of initial.packages[0]!.resources)
+		if (resource.kind === 'image') resource.sourceBytes = new Uint8Array(png);
+	const io = new NodeIO();
+	await writeProjectFromUam(io, initial, fairyPath);
+	const project = await readProjectAsUam(io, fairyPath, { hydrateResourceBytes: true });
+	const destination = { packageId: 'shared01', path: '/moved/' };
+	const move = (resourceId: string) =>
+		({ kind: 'relocateResource', selector: { packageId: 'main0001', resourceId }, destination }) as const;
+	const together = [move('base'), move('double')];
+	const before = structuredClone(project);
+	for (const op of together) {
+		t.throws(() => applyUamTransaction(project, [op]), { message: /high-resolution/i });
+		const local = planResourceMove(project, {
+			source: op.selector,
+			destination: { ...destination, packageId: 'main0001' },
+			external: 'clear',
+		});
+		t.deepEqual(local.operations, []);
+		t.regex(local.blockers.join(' '), /high-resolution/i);
+	}
+	t.deepEqual(project, before);
+	const rebound = structuredClone(project);
+	const replacement = structuredClone(rebound.packages[0]!.resources[1]!);
+	replacement.path = destination.path;
+	rebound.packages[1]!.resources.push(replacement);
+	t.throws(() => applyUamTransaction(rebound, [move('base')]), { message: /high-resolution/i });
+	const acquiring = structuredClone(project);
+	const variant = acquiring.packages[0]!.resources.pop()!;
+	variant.path = destination.path;
+	acquiring.packages[1]!.resources.push(variant);
+	t.throws(() => applyUamTransaction(acquiring, [move('base')]), { message: /high-resolution/i });
+	acquiring.settings.publish = { includeHighResolution: 2 };
+	t.notThrows(() => applyUamTransaction(acquiring, [move('base')]));
+	const moved = applyUamTransaction(project, together);
+	t.deepEqual(
+		applyUamTransaction(project, [...together].reverse()).packages[1]!.resources.map((item) => item.id),
+		['double', 'base'],
+	);
+	await writeProjectFromUam(io, moved, fairyPath, { previousProject: project });
+	const reopened = await io.readProject(fairyPath, { hydrateResourceBytes: true });
+	await reopened.transform(
+		publish({
+			output: root,
+			packages: ['Shared'],
+			fileExtension: 'fui',
+			compressed: false,
+			fs: createFs(),
+			encoder: sharp,
+			basePath: path.join(root, 'assets'),
+			codeGeneration: false,
+		}),
+	);
+	const parsed = parsePackageBinary(await fs.readFile(path.join(root, 'Shared.fui')));
+	t.deepEqual(parsed.items.find((item) => item.id === 'base')?.highResolutionItems, ['double']);
+	t.true(parsed.items.some((item) => item.id === 'double'));
 });

@@ -32,7 +32,11 @@ export interface BackendSessionState {
 	/** Keep move obligations across later edits, scratch saves and storage rebinding. */
 	resourceMoves?: import('@openfairygui/core/uam').UamResourceMoveOperation[];
 	imageTransferPackageIds?: Set<string>;
-	resourceMembershipChanges?: Map<string, Map<string, number>>;
+	resourceMembershipChanges?: {
+		counts: Map<string, Map<string, number>>;
+		removedLocations: Map<string, string>;
+		disguisedMove?: string;
+	};
 	unprovenScratchMoves?: boolean;
 	// Only an import or completed write establishes ownership, never an in-memory binding.
 	committedSources: WeakMap<BackendFileSystem, Map<string, import('@openfairygui/core/uam').ProjectSourceSnapshot>>;

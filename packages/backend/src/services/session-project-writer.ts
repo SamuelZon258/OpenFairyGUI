@@ -70,6 +70,8 @@ export async function writeSessionProject(input: {
 	fileSystem: BackendFileSystem;
 	document: Document;
 	fairyPath: string;
+	importedFiles?: ReadonlyMap<string, ProjectSourceFile>;
+	outputFiles: ReadonlyMap<string, ProjectSourceFile>;
 	moveDestinations?: ProjectSourceFile[];
 	staleSourceFiles: ProjectSourceFile[];
 	staleResourceFolders: import('@openfairygui/core/project-io').ProjectResourceFolder[];
@@ -79,15 +81,29 @@ export async function writeSessionProject(input: {
 }): Promise<BackendMessage[]> {
 	const projectRoot = input.fileSystem.dirname(input.fairyPath);
 	const write = async (fileSystem: BackendFileSystem): Promise<void> => {
-		// Check the staged tree, including files not listed in package.xml, before the first replacement.
-		for (const source of input.moveDestinations ?? []) {
-			const target = fileSystem.join(
+		const sourcePath = (source: ProjectSourceFile) =>
+			fileSystem.join(
 				projectRoot,
 				source.branch ? `assets_${source.branch}` : 'assets',
 				source.packageName,
 				...source.path.split('/').filter(Boolean),
 				source.fileName,
 			);
+		// A descriptor may have named Panel.XML while the writer emits Panel.xml. Only an
+		// actual storage alias permits replacement of an existing case-variant output.
+		const targets = new Map<string, string | undefined>();
+		if (input.importedFiles) {
+			const owned = new Set(Array.from(input.importedFiles.values(), sourcePath));
+			for (const [key, output] of input.outputFiles) {
+				if (!output.fileName.endsWith('.xml')) continue;
+				const old = input.importedFiles.get(key);
+				const previous = old && sourcePath(old);
+				const target = sourcePath(output);
+				if (!owned.has(target)) targets.set(target, previous);
+			}
+		}
+		for (const source of input.moveDestinations ?? []) targets.set(sourcePath(source), undefined);
+		for (const [target, previous] of targets) {
 			await assertProjectPathContained(fileSystem, projectRoot, target);
 			try {
 				await fileSystem.stat(target);
@@ -95,6 +111,11 @@ export async function writeSessionProject(input: {
 				if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') continue;
 				input.failedPaths.push(target);
 				throw error;
+			}
+			if (previous && previous.toLowerCase() === target.toLowerCase()) {
+				await assertProjectPathContained(fileSystem, projectRoot, previous);
+				await fileSystem.stat(previous);
+				if ((await fileSystem.resolvePath(previous)) === (await fileSystem.resolvePath(target))) continue;
 			}
 			input.failedPaths.push(target);
 			throw new Error(`Resource move destination is occupied: ${target}`);
@@ -105,7 +126,7 @@ export async function writeSessionProject(input: {
 				projectRoot,
 				input.writtenPaths,
 				input.failedPaths,
-				input.moveDestinations !== undefined,
+				input.moveDestinations !== undefined || targets.size > 0,
 			),
 		);
 		await writer.write(input.document, input.fairyPath, {

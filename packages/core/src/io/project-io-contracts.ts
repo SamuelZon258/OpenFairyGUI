@@ -14,6 +14,8 @@ export interface ProjectReadResult {
 	document: Document | null;
 	diagnostics: ProjectDiagnostic[];
 	complete: boolean;
+	/** Exact descriptor leaf names for successfully imported components, not canonical writer outputs. */
+	componentSourceNames?: readonly { packageId: string; resourceId: string; branch: string; fileName: string }[];
 }
 
 /** In-memory serialization hints attached to an image's identity, not project protocol fields. */

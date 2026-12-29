@@ -4353,3 +4353,96 @@ for (const method of ['applyTransaction', 'preflightTransaction'] as const) {
 		}
 	});
 }
+
+for (const method of ['saveSession', 'materializeSession'] as const) {
+	test(`${method} owns the exact imported component spelling on case-sensitive storage`, async (t) => {
+		const storage = new MemoryBrowserStorage();
+		const fileSystem = createBackendStorageFileSystem(storage);
+		const stat = fileSystem.stat;
+		fileSystem.stat = async (file) => {
+			if (!(await storage.exists(file))) throw Object.assign(new Error('Missing file'), { code: 'ENOENT' });
+			return stat(file);
+		};
+		fileSystem.runProjectWriteTransaction = async (_root, write) => {
+			await write(fileSystem);
+			return {};
+		};
+		const projectPath = '/project/Test.fairy';
+		const source = '/project/assets/Source';
+		const target = '/project/assets/Target';
+		await storage.writeFile(projectPath, '<projectDescription id="case" type="Unity" version="3.0"/>');
+		await storage.writeFile(
+			`${source}/package.xml`,
+			'<packageDescription id="source01"><resources><component id="panel" name="Panel.XML" path="/" exported="true"/></resources></packageDescription>',
+		);
+		await storage.writeFile(
+			`${target}/package.xml`,
+			'<packageDescription id="target01"><resources/></packageDescription>',
+		);
+		await storage.writeFile(`${source}/Panel.XML`, '<component size="8,8"><displayList/></component>');
+		const unrelated = Uint8Array.of(0, 255, 3, 1);
+		await storage.writeFileRaw(`${source}/Panel.xml`, unrelated);
+		const runtime = new BackendRuntime({ fileSystem, verifyResourceMove: () => 'clear' });
+		const opened = await runtime.openSession({ projectPath });
+		if (!opened.ok) throw new Error(opened.error.message);
+		const { sessionId } = opened.data;
+		t.teardown(() => runtime.closeSession({ sessionId }));
+		const selector = { packageId: 'source01', resourceId: 'panel' };
+		t.true(
+			(
+				await runtime.applyTransaction({
+					sessionId,
+					expectedRevision: 0,
+					operations: [{ kind: 'setResourceFavorite', selector, favorite: true }],
+				})
+			).ok,
+		);
+		const before = storage.snapshot();
+		const blocked = await runtime[method]({ sessionId, expectedRevision: 1 });
+		t.false(blocked.ok);
+		t.deepEqual(storage.snapshot(), before);
+		const moved = await runtime.applyTransaction({
+			sessionId,
+			expectedRevision: 1,
+			operations: [{ kind: 'relocateResource', selector, destination: { packageId: 'target01', path: '/' } }],
+		});
+		t.true(moved.ok, JSON.stringify(moved));
+		const written = await runtime[method]({ sessionId, expectedRevision: 2 });
+		t.true(written.ok, JSON.stringify(written));
+		t.false(storage.hasFile(`${source}/Panel.XML`));
+		t.deepEqual(await storage.readFileRaw(`${source}/Panel.xml`), unrelated);
+		t.regex(await storage.readFile(`${target}/Panel.xml`), /<component/);
+		t.true((await runtime.closeSession({ sessionId })).ok);
+		const fresh = await runtime.openSession({ projectPath });
+		if (!fresh.ok) throw new Error(fresh.error.message);
+		t.teardown(() => runtime.closeSession({ sessionId: fresh.data.sessionId }));
+		t.is(fresh.data.uamFidelity, 'full');
+		const validation = runtime.validateSession({ sessionId: fresh.data.sessionId });
+		t.like(validation, { ok: true, data: { status: 'valid', complete: true } });
+	});
+}
+
+test('missing imported component cannot claim a case-distinct canonical output', async (t) => {
+	const storage = new MemoryBrowserStorage();
+	const fileSystem = createBackendStorageFileSystem(storage);
+	const projectPath = '/project/Test.fairy';
+	const source = '/project/assets/Source';
+	await storage.writeFile(projectPath, '<projectDescription id="case" type="Unity" version="3.0"/>');
+	await storage.writeFile(
+		`${source}/package.xml`,
+		'<packageDescription id="source01"><resources><component id="panel" name="Panel.XML" path="/" exported="true"/></resources></packageDescription>',
+	);
+	await storage.writeFile(`${source}/Panel.xml`, 'unrelated');
+	const runtime = new BackendRuntime({ fileSystem });
+	const opened = await runtime.openSession({ projectPath });
+	if (!opened.ok) throw new Error(opened.error.message);
+	const { sessionId } = opened.data;
+	t.teardown(() => runtime.closeSession({ sessionId }));
+	t.is(opened.data.uamFidelity, 'unsupported');
+	const before = storage.snapshot();
+	t.like(await runtime.materializeSession({ sessionId, expectedRevision: 0 }), {
+		ok: false,
+		error: { code: 'uam_fidelity_unsupported' },
+	});
+	t.deepEqual(storage.snapshot(), before);
+});

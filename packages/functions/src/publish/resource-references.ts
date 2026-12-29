@@ -63,27 +63,35 @@ export interface PackageResourceReferences {
 	packageIds: Set<string>;
 }
 
-function addReference(
-	target: PackageResourceReferences,
-	ownerPackageId: string,
-	packageId: string,
-	resourceId: string,
-): void {
+interface ReferenceScan extends PackageResourceReferences {
+	packages: Package[];
+}
+
+function addReference(target: ReferenceScan, ownerPackageId: string, packageId: string, resourceId: string): void {
 	if (!packageId || !resourceId) return;
 	if (packageId === ownerPackageId) target.localResourceIds.add(resourceId);
 	else target.packageIds.add(packageId);
 }
 
-function addUiReference(
-	target: PackageResourceReferences,
-	ownerPackageId: string,
-	value: string | null | undefined,
-): void {
+function addUiReference(target: ReferenceScan, ownerPackageId: string, value: string | null | undefined): void {
 	if (!value?.startsWith('ui://')) return;
 	const reference = value.slice(5);
 	const slashIndex = reference.indexOf('/');
 	if (slashIndex >= 0) {
-		addReference(target, ownerPackageId, reference.slice(0, slashIndex), reference.slice(slashIndex + 1));
+		const prefix = reference.slice(0, slashIndex);
+		const name = reference.slice(slashIndex + 1);
+		const packages = target.packages.filter((pkg) => pkg.getId() === prefix || pkg.getName() === prefix);
+		const pkg = packages[0];
+		const resources = pkg
+			?.listResources()
+			.filter(
+				(item) =>
+					item.getId() === name || item.getName() === name || item.getName().replace(/\.[^.]+$/, '') === name,
+			);
+		if (packages.length > 1 || (resources && resources.length > 1))
+			throw new Error(`publish: Ambiguous resource URL "${value}".`);
+		// Without a document the scanner only sees the owner. Preserve explicit external IDs.
+		addReference(target, ownerPackageId, pkg?.getId() ?? prefix, resources?.[0]?.getId() ?? name);
 		return;
 	}
 	if (reference.length > 8) {
@@ -91,30 +99,26 @@ function addUiReference(
 	}
 }
 
-function addTextReferences(
-	target: PackageResourceReferences,
-	ownerPackageId: string,
-	value: string | null | undefined,
-): void {
+function addTextReferences(target: ReferenceScan, ownerPackageId: string, value: string | null | undefined): void {
 	if (!value) return;
-	for (const match of value.matchAll(/ui:\/\/([0-9a-z]{8})\/?([0-9a-z]+)/giu)) {
-		addReference(target, ownerPackageId, match[1] ?? '', match[2] ?? '');
+	for (const match of value.matchAll(/ui:\/\/(?:[0-9a-z_-]+\/[0-9a-z_-]+|[0-9a-z]{9,})/giu)) {
+		addUiReference(target, ownerPackageId, match[0]);
 	}
 }
 
-function addUnknownReferences(target: PackageResourceReferences, ownerPackageId: string, value: unknown): void {
+function addUnknownReferences(target: ReferenceScan, ownerPackageId: string, value: unknown): void {
 	if (Array.isArray(value)) {
 		for (const entry of value) addUnknownReferences(target, ownerPackageId, entry);
 		return;
 	}
 	if (typeof value === 'string') {
-		addUiReference(target, ownerPackageId, value);
-		addTextReferences(target, ownerPackageId, value);
+		if (value.startsWith('ui://') && !/\s/.test(value)) addUiReference(target, ownerPackageId, value);
+		else addTextReferences(target, ownerPackageId, value);
 	}
 }
 
 function addFontReferences(
-	target: PackageResourceReferences,
+	target: ReferenceScan,
 	ownerPackageId: string,
 	value: string | string[] | null | undefined,
 	doc?: Document,
@@ -129,7 +133,7 @@ function addFontReferences(
 }
 
 function collectComponentReferences(
-	target: PackageResourceReferences,
+	target: ReferenceScan,
 	ownerPackageId: string,
 	component: Component,
 	doc?: Document,
@@ -137,12 +141,10 @@ function collectComponentReferences(
 	const referenceComponent = component as unknown as ReferenceComponent;
 	for (const child of referenceComponent.listChildren()) {
 		const sourceId = child.getSrc?.();
-		if (sourceId) {
-			if (sourceId.startsWith('ui://')) addUiReference(target, ownerPackageId, sourceId);
-			else target.localResourceIds.add(sourceId);
-		}
-		const sourcePackageId = child.getPackageId?.()?.trim();
-		if (sourcePackageId && sourcePackageId !== ownerPackageId) target.packageIds.add(sourcePackageId);
+		const sourcePackageId = child.getPackageId?.()?.trim() || ownerPackageId;
+		if (sourceId?.startsWith('ui://')) addUiReference(target, ownerPackageId, sourceId);
+		else if (sourceId && sourcePackageId === ownerPackageId) target.localResourceIds.add(sourceId);
+		if (sourcePackageId !== ownerPackageId) target.packageIds.add(sourcePackageId);
 
 		addFontReferences(target, ownerPackageId, child.getFont?.(), doc);
 		if (!child.getAutoClearText?.()) addTextReferences(target, ownerPackageId, child.getText?.());
@@ -218,7 +220,8 @@ function collectComponentReferences(
  * and dependency ordering.
  */
 export function collectPackageResourceReferences(pkg: Package, doc?: Document): PackageResourceReferences {
-	const references: PackageResourceReferences = {
+	const references: ReferenceScan = {
+		packages: doc?.getRoot().listPackages() ?? [pkg],
 		localResourceIds: new Set<string>(),
 		packageIds: new Set<string>(),
 	};
@@ -228,5 +231,5 @@ export function collectPackageResourceReferences(pkg: Package, doc?: Document): 
 			collectComponentReferences(references, pkg.getId(), resource, doc);
 		}
 	}
-	return references;
+	return { localResourceIds: references.localResourceIds, packageIds: references.packageIds };
 }

@@ -496,3 +496,58 @@ test('foreign image rename must not create a private implicit branch link on reo
 		await runtime.closeSession({ sessionId: reopened.data.sessionId });
 	}
 });
+
+test('clean TTF and image attributes survive a revision-checked edit and fresh Backend session', async (t) => {
+	const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-clean-attributes-'));
+	t.teardown(() => fs.rm(root, { recursive: true, force: true }));
+	const projectPath = path.join(root, 'Project.fairy');
+	const assets = path.join(root, 'assets', 'Main');
+	await fs.mkdir(assets, { recursive: true });
+	await fs.writeFile(projectPath, '<projectDescription id="clean" type="Unity" version="3.0"/>');
+	await fs.writeFile(
+		path.join(assets, 'package.xml'),
+		`<packageDescription id="pkg"><resources>
+		<font id="face" name="Face.ttf" renderMode="sdfaa" samplePointSize="60"/>
+		<image id="icon" name="Icon.svg" qualityOption="source" duplicatePadding="true"/>
+	</resources><publish name="Main"><atlas index="0" name="atlasPadding"/></publish></packageDescription>`,
+	);
+	await fs.writeFile(path.join(assets, 'Face.ttf'), 'font probe');
+	await fs.writeFile(path.join(assets, 'Icon.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>');
+	for (const reopened of [false, true]) {
+		const runtime = createBackendRuntime();
+		const opened = await runtime.openSession({ projectPath });
+		assert(opened.ok);
+		const { sessionId } = opened.data;
+		try {
+			t.is(opened.data.uamFidelity, 'full');
+			t.like(runtime.validateSession({ sessionId }), { ok: true, data: { status: 'valid', complete: true } });
+			const state = runtime.readSessionState({ sessionId, expectedRevision: 0 });
+			assert(state.ok);
+			const resources = state.data.project.packages[0]!.resources;
+			t.like(resources[0], { kind: 'font', metadata: { renderMode: 'sdfaa', samplePointSize: 60 } });
+			t.like(resources[1], {
+				kind: 'image',
+				favorite: reopened,
+				image: { qualityOption: 'source', duplicatePadding: true },
+			});
+			if (reopened) continue;
+			const input = {
+				sessionId,
+				expectedRevision: 0,
+				operations: [
+					{
+						kind: 'setResourceFavorite' as const,
+						selector: { packageId: 'pkg', resourceId: 'icon' },
+						favorite: true,
+					},
+				],
+			};
+			t.true((await runtime.applyTransaction(input)).ok);
+			t.false((await runtime.applyTransaction(input)).ok);
+			t.like(runtime.validateSession({ sessionId }), { ok: true, data: { status: 'valid', complete: true } });
+			t.true((await runtime.saveSession({ sessionId, expectedRevision: 1 })).ok);
+		} finally {
+			await runtime.closeSession({ sessionId });
+		}
+	}
+});

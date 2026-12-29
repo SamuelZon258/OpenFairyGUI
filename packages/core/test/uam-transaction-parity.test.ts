@@ -927,3 +927,90 @@ test('foreign image move does not carry a local gap exemption into a recreated o
 	t.throws(() => applyUamTransaction(project, operations), { message: /A\/missing/ });
 	t.deepEqual(project, original);
 });
+
+test('mixed image renames cannot rebind or make an unchanged name URL ambiguous', (t) => {
+	const { project, shared, target, component, node } = foreignImageProject();
+	node.resource = icon;
+	node.fileName = 'images/blue.png';
+	component.component.properties.designImage = 'ui://Shared/blue';
+	shared.resources.push({
+		...structuredClone(target),
+		id: 'two',
+		name: 'red',
+		fileName: 'red.png',
+		sourcePath: '/images/red.png',
+	});
+	const swap: UamTransactionOperation[] = [
+		{ kind: 'renameResource', selector: icon, newName: 'red' },
+		{ kind: 'renameResource', selector: { ...icon, resourceId: 'two' }, newName: 'blue' },
+	];
+	const before = structuredClone(project);
+	t.throws(() => applyUamTransaction(project, swap), { message: /ui:\/\/Shared\/blue/ });
+	t.deepEqual(project, before);
+	const updated = applyUamTransaction(project, [
+		...swap,
+		{
+			kind: 'setComponentProps',
+			selector: host,
+			props: { properties: { ...component.component.properties, designImage: 'ui://Shared/red' } },
+		},
+	]);
+	t.is(hostImages(updated)[0]!.fileName, 'images/red.png');
+	t.like(updated.packages[0]!.resources[1], { component: { properties: { designImage: 'ui://Shared/red' } } });
+	t.deepEqual(validateUamReferences(updated), []);
+	component.component.properties.designImage = 'ui://B/icon';
+	t.throws(
+		() =>
+			applyUamTransaction(project, [
+				{ kind: 'renameResource', selector: { ...icon, resourceId: 'two' }, newName: 'icon' },
+			]),
+		{ message: /ui:\/\/B\/icon/ },
+	);
+	t.notThrows(() => applyUamTransaction(project, swap));
+});
+
+test('direct moveResource keeps enabled high-resolution slots on the final batch and exact inverse', (t) => {
+	const { project, shared, target } = foreignImageProject();
+	const unrelated = project.packages[0]!.resources[0]!;
+	if (unrelated.kind !== 'image') throw new Error('Missing unrelated image');
+	unrelated.sourceBytes = null;
+	project.settings.publish = { includeHighResolution: 1 };
+	target.sourceBytes = new Uint8Array([1]);
+	shared.resources.push({
+		...structuredClone(target),
+		id: 'double',
+		name: 'blue@2x',
+		fileName: 'blue@2x.png',
+		sourcePath: '/images/blue@2x.png',
+	});
+	const move = (resourceId: string, toPath = '/moved/') => ({
+		kind: 'moveResource' as const,
+		selector: { packageId: 'B', resourceId },
+		toPath,
+	});
+	const original = structuredClone(project);
+	for (const ordered of [
+		['icon', 'double'],
+		['double', 'icon'],
+	]) {
+		t.throws(() => applyUamTransaction(project, [move(ordered[0]!)]), { message: /high-resolution/i });
+		const moved = applyUamTransaction(
+			project,
+			ordered.map((id) => move(id)),
+		);
+		t.deepEqual(
+			moved.packages[1]!.resources.map((r) => r.path),
+			['/moved/', '/moved/'],
+		);
+		const restored = applyUamTransaction(
+			moved,
+			ordered.map((id) => move(id, target.path)),
+		);
+		t.deepEqual(restored.packages[1]!.resources, applyUamTransaction(project, []).packages[1]!.resources);
+	}
+	t.deepEqual(project, original);
+	shared.resources[1]!.path = '/moved/';
+	t.throws(() => applyUamTransaction(project, [move('icon')]), { message: /high-resolution/i });
+	project.settings.publish.includeHighResolution = 2;
+	t.notThrows(() => applyUamTransaction(project, [move('icon')]));
+});

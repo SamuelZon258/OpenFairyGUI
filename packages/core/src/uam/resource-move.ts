@@ -1,7 +1,8 @@
 import { TransitionActionType } from '../constants.js';
+import { highResolutionVariantNames } from '../utils/high-resolution.js';
 import { parseFnt } from '../utils/fnt-parser.js';
 import { normalizeResourceFolderPath } from '../utils/resource-folder.js';
-import type { UamComponentResource, UamPackage, UamProject, UamResource } from './model.js';
+import type { UamComponentResource, UamImageResource, UamPackage, UamProject, UamResource } from './model.js';
 import { normalizeUamProject } from './normalize.js';
 import { isSafeBranchName } from './preflight/values.js';
 import { serializedAssetFileName } from './project-source-files.js';
@@ -40,7 +41,11 @@ function sameResourceName(a: UamResource, b: UamResource) {
 	return a.kind === b.kind && (a.name === b.name || reopenedName(a) === reopenedName(b));
 }
 
-function resolveUrl(project: UamProject, url: string): Target {
+export function matchesResourceName(item: UamResource, name: string, candidate = item.name): boolean {
+	return item.id === name || candidate === name || candidate.replace(/\.[^.]+$/, '') === name;
+}
+
+export function resolveUrl(project: UamProject, url: string): Target {
 	const key = url.slice(5);
 	const slash = key.indexOf('/');
 	if (slash < 0) {
@@ -58,16 +63,13 @@ function resolveUrl(project: UamProject, url: string): Target {
 		project.packages.filter((p) => p.name === prefix || p.id === prefix),
 		url,
 	);
-	function matches(item: UamResource, candidate: string) {
-		return item.id === name || candidate === name || candidate.replace(/\.[^.]+$/, '') === name;
-	}
 	const resource = unique(
-		pkg.resources.filter((item) => matches(item, item.name)),
+		pkg.resources.filter((item) => matchesResourceName(item, name)),
 		url,
 	);
 	if (
 		unique(
-			pkg.resources.filter((item) => matches(item, reopenedName(item))),
+			pkg.resources.filter((item) => matchesResourceName(item, name, reopenedName(item))),
 			`serialized ${url}`,
 		) !== resource
 	)
@@ -194,6 +196,75 @@ function bitmapGlyphImages(bytes: Uint8Array, label: string): string[] {
 	if (!ids.size || ids.size !== glyphs.length || (declaredCount !== undefined && declaredCount !== ids.size))
 		throw invalid();
 	return glyphs.flatMap((glyph) => (glyph.img ? [glyph.img] : []));
+}
+
+// Compare the affected native @Nx edges in final package coordinates. Moving an entire
+// set preserves its edges regardless of operation order; an equal ID in another package does not.
+export function checkHighResolutionMoves(
+	baseline: UamProject,
+	projected: UamProject,
+	operations: UamResourceMoveOperation[],
+) {
+	const mask =
+		(baseline.settings.publish?.includeHighResolution ?? 0) |
+		(projected.settings.publish?.includeHighResolution ?? 0);
+	if (!(mask & 7) || !operations.length) return;
+	const original = new Map<string, string>();
+	const final = new Map<string, string>();
+	const key = (pkg: string, id: string) => JSON.stringify([pkg, id]);
+	for (const op of operations) {
+		if (op.kind === 'moveComponent') continue;
+		const { packageId, resourceId } = op.selector;
+		const destination = op.kind === 'relocateResource' ? op.destination.packageId : packageId;
+		original.set(key(packageId, resourceId), destination);
+		final.set(key(destination, resourceId), destination);
+	}
+	if (!original.size) return;
+	function links(project: UamProject, moves: Map<string, string>, serialized: boolean) {
+		const edges = new Set<string>();
+		const nameOf = (image: UamImageResource) => (serialized ? reopenedImageName(image) : image.name);
+		const imageKey = (image: UamImageResource, name: string) => JSON.stringify([image.branch, image.path, name]);
+		for (const pkg of project.packages) {
+			const destination = (image: UamImageResource) => moves.get(key(pkg.id, image.id));
+			const images = pkg.resources.filter(
+				(r): r is UamImageResource => r.kind === 'image' && !pkg.publish?.excludedResourceIds.includes(r.id),
+			);
+			if (!images.some(destination)) continue;
+			const byKey = new Map<string, UamImageResource[]>();
+			for (const image of images) {
+				const id = imageKey(image, nameOf(image));
+				const entries = byKey.get(id) ?? [];
+				entries.push(image);
+				byKey.set(id, entries);
+			}
+			for (const base of images) {
+				for (const [slot, name] of highResolutionVariantNames(nameOf(base), mask).entries()) {
+					const matches = name && byKey.get(imageKey(base, name));
+					if (!matches || !(destination(base) || matches.some(destination))) continue;
+					const variant = unique(matches, `high-resolution image ${pkg.id}/${name}`);
+					edges.add(
+						JSON.stringify([
+							destination(base) ?? pkg.id,
+							base.id,
+							slot,
+							destination(variant) ?? pkg.id,
+							variant.id,
+						]),
+					);
+				}
+			}
+		}
+		return edges;
+	}
+	const before = links(baseline, original, false);
+	for (const next of [
+		links(baseline, original, true),
+		links(projected, final, false),
+		links(projected, final, true),
+	]) {
+		if (before.size !== next.size || [...before].some((edge) => !next.has(edge)))
+			throw new Error('Cannot preserve high-resolution image variants. Move the linked set together.');
+	}
 }
 
 function assertValidGraph(project: UamProject): void {
@@ -417,6 +488,7 @@ export function projectResourceMoves(
 			throw new Error('Invalid destination index.');
 		destination.resources.splice(index, 0, resource);
 	}
+	checkHighResolutionMoves(baseline, project, operations);
 	for (const check of checks) check();
 	checkCycles(edges);
 	assertValidGraph(project);

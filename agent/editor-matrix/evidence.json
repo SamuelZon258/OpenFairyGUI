@@ -24,6 +24,18 @@
     "reason": "未找到 atlasPadding 的配对工程 XML；合成样例只验证与 italicStyle、boldWeight 一同出现时能定位并阻止有损保存，不证明缺省值或往返。"
   },
   {
+    "id": "font.ttf.render", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#clean TTF and image attributes survive a revision-checked edit and fresh Backend session",
+    "reason": "合成 Unity 工程修改图片收藏后按 revision 保存，新会话仍读取 renderMode=sdfaa；不验证字形渲染。"
+  },
+  {
+    "id": "font.ttf.size", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#clean TTF and image attributes survive a revision-checked edit and fresh Backend session",
+    "reason": "同一干净 TTF 描述在保存和新会话中保留 samplePointSize=60；不验证真实字体可用性。"
+  },
+  {
     "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
@@ -48,6 +60,12 @@
     "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f", "FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/read-project-package.test.ts#package.xml resources preserve image qualityOption and TMP font import attrs",
     "reason": "读取编辑器 UI 工程中 Builder 包的 au3n10 图片，核对质量模式为 source。"
+  },
+  {
+    "id": "image.quality.mode", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#clean TTF and image attributes survive a revision-checked edit and fresh Backend session",
+    "reason": "干净 Unity 工程修改图片收藏后保存重开，核对 qualityOption=source 和 duplicatePadding=true。"
   },
   {
     "id": "image.trim.disable", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "unverified",
@@ -186,6 +204,12 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/save-semantics.integration.test.ts#move saves and reopens image, Gear, list and instance references",
     "reason": "Unity 临时工程保存重开，验证完整有效，核对图片、文件提示、Loader、Gear 状态与默认值、列表、实例、Icon 动效和目标字节。"
+  },
+  {
+    "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish-dependencies.test.ts#URL-only migration resolves the rewritten Loader package name in the native dependency block",
+    "reason": "跨包迁移后 Loader 仅按名称引用 Shared/icon，单独发布 Main 并独立解析依赖块，核对 shared01/Shared。"
   },
   {
     "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",

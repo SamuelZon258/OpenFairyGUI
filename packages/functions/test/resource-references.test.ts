@@ -92,7 +92,6 @@ test('resource reference scanner separates local resources from external package
 		'listSelected',
 		'loaderImage',
 		'overrideIcon',
-		'panel001',
 		'textIcon',
 	]);
 	t.deepEqual([...references.packageIds], ['shared01']);
@@ -472,3 +471,20 @@ for (const folder of ['/moved', '/moved/', '/']) {
 		t.deepEqual([...(await sharp(resolved).ensureAlpha().raw().toBuffer()).subarray(0, 4)], [255, 0, 0, 255]);
 	});
 }
+
+test('name URL scanner resolves local IDs and rejects ambiguous package or resource names', (t) => {
+	const doc = new Document();
+	const pkg = doc.createPackage('Main').setId('main0001');
+	const host = doc.createComponent('Host').setId('host');
+	const loader = doc.createGLoader('image').setId('n0').setUrl('ui://Main/icon');
+	host.addChild(loader);
+	pkg.addResource(host);
+	pkg.addResource(doc.createImageResource('icon').setId('item'));
+	t.deepEqual([...collectPackageResourceReferences(pkg).localResourceIds], ['item']);
+	pkg.addResource(doc.createImageResource('second').setId('icon'));
+	t.throws(() => collectPackageResourceReferences(pkg, doc), { message: /Ambiguous resource URL/ });
+	loader.setUrl('ui://Shared/name');
+	doc.createPackage('Shared').setId('shared01');
+	doc.createPackage('Other').setId('Shared');
+	t.throws(() => collectPackageResourceReferences(pkg, doc), { message: /Ambiguous resource URL/ });
+});

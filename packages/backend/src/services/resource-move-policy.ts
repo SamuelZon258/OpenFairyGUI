@@ -1,5 +1,6 @@
 import type { ProjectSourceFile } from '@openfairygui/core/project-io';
 import {
+	captureProjectSources,
 	isResourceMove,
 	type ProjectSourceSnapshot,
 	describeResourceMoves,
@@ -43,8 +44,12 @@ export async function checkResourceMoves(
 	const changes = editing
 		? projectMembershipChanges(session, batch, check.project)
 		: session.resourceMembershipChanges;
+	if (changes?.disguisedMove)
+		return blocked(
+			`Restoring ${changes.disguisedMove} at another location requires a guarded move, not delete and add.`,
+		);
 	if (changes)
-		for (const [id, packages] of changes) {
+		for (const [id, packages] of changes.counts) {
 			if (new Set(Array.from(packages.values(), Math.sign)).size > 1)
 				return blocked(
 					`Removing and introducing ${id} across packages requires a guarded move, not delete and add.`,
@@ -117,9 +122,12 @@ export function projectMembershipChanges(
 			op.kind === 'addPackage' ||
 			op.kind === 'removePackage',
 	);
-	if (!edited && (!transfers.length || !session.resourceMembershipChanges?.size))
+	if (!edited && (!transfers.length || !session.resourceMembershipChanges?.counts.size))
 		return session.resourceMembershipChanges;
-	const changes = structuredClone(session.resourceMembershipChanges ?? new Map<string, Map<string, number>>());
+	const history: NonNullable<BackendSessionState['resourceMembershipChanges']> = structuredClone(
+		session.resourceMembershipChanges ?? { counts: new Map(), removedLocations: new Map() },
+	);
+	const changes = history.counts;
 	function record(id: string, packageId: string, delta: number) {
 		const entries = changes.get(id) ?? new Map<string, number>();
 		const count = (entries.get(packageId) ?? 0) + delta;
@@ -144,10 +152,43 @@ export function projectMembershipChanges(
 		}
 	}
 	if (edited) {
+		// Net membership is unchanged for a remove/add pair. Retain the removed location
+		// across revisions (including saves), and consume it only on exact restoration.
+		const before = captureProjectSources(session.project).files;
+		const after = captureProjectSources(next).files;
+		const location = (file: ProjectSourceFile) =>
+			JSON.stringify([file.packageName, file.branch, file.path, file.fileName]);
+		const remember = (packageId: string, id: string) => {
+			const key = `${packageId}/${id}`;
+			const source = before.get(key);
+			if (source) history.removedLocations.set(key, location(source));
+		};
+		for (const op of batch) {
+			if (op.kind === 'removeResource') remember(op.selector.packageId, op.selector.resourceId);
+			if (op.kind === 'removeComponent') remember(op.selector.packageId, op.selector.componentResourceId);
+			if (op.kind === 'removePackage') {
+				const pkg = session.project.packages.find((item) => item.id === op.selector.packageId);
+				for (const resource of pkg?.resources ?? []) remember(op.selector.packageId, resource.id);
+			}
+		}
+		const restore = (packageId: string, id: string) => {
+			const key = `${packageId}/${id}`;
+			const target = after.get(key);
+			const previous = history.removedLocations.get(key);
+			if (!previous || !target) return;
+			if (location(target) !== previous) history.disguisedMove = key;
+			else history.removedLocations.delete(key);
+		};
+		for (const op of batch) {
+			if (op.kind === 'addResource') restore(op.selector.packageId, op.resource.id);
+			if (op.kind === 'addComponent') restore(op.selector.packageId, op.component.id);
+			if (op.kind === 'addPackage')
+				for (const resource of op.package.resources) restore(op.package.id, resource.id);
+		}
 		difference(session.project, next, -1);
 		difference(next, session.project, 1);
 	}
-	return changes;
+	return history;
 }
 
 export function moveDestinations(

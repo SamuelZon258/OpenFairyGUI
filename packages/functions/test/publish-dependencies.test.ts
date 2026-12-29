@@ -521,9 +521,7 @@ test('publish: dependency block follows project package order instead of package
 	}
 });
 
-test('foreign image publish reads blue pixels from the referenced package despite a red local icon', async (t) => {
-	const output = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-foreign-image-'));
-	t.teardown(() => fs.rm(output, { recursive: true, force: true }));
+async function publishForeignImage(output: string, localExported: boolean) {
 	const basePath = path.join(output, 'assets');
 	const doc = new Document();
 	for (const [id, name, background] of [
@@ -539,7 +537,7 @@ test('foreign image publish reads blue pixels from the referenced package despit
 				.setFileName('icon.png')
 				.setWidth(8)
 				.setHeight(8)
-				.setExported(true),
+				.setExported(id !== 'A' || localExported),
 		);
 		await fs.mkdir(path.join(basePath, name), { recursive: true });
 		await sharp({ create: { width: 8, height: 8, channels: 4, background } })
@@ -568,6 +566,12 @@ test('foreign image publish reads blue pixels from the referenced package despit
 			codeGeneration: false,
 		}),
 	);
+}
+
+test('foreign image publish reads blue pixels from the referenced package despite a red local icon', async (t) => {
+	const output = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-foreign-image-'));
+	t.teardown(() => fs.rm(output, { recursive: true, force: true }));
+	await publishForeignImage(output, true);
 	const mainFile = path.join(output, 'Main.fui');
 	t.deepEqual(parseDependencies(await fs.readFile(mainFile)), [{ id: 'B', name: 'Shared' }]);
 	const main = (await new NodeIO().readBinary(mainFile)).getRoot().getPackageById('A')!;
@@ -580,6 +584,21 @@ test('foreign image publish reads blue pixels from the referenced package despit
 		.getPackageById(image.getPackageId())!;
 	t.deepEqual(await publishedPixel(output, main, image.getSrc()), [255, 0, 0, 255]);
 	t.deepEqual(await publishedPixel(output, foreign, image.getSrc()), [0, 0, 255, 255]);
+});
+
+test('foreign image publish omits an unused colliding local item and atlas sprite', async (t) => {
+	const output = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-unreferenced-local-'));
+	t.teardown(() => fs.rm(output, { recursive: true, force: true }));
+	await publishForeignImage(output, false);
+	const mainFile = path.join(output, 'Main.fui');
+	const bytes = await fs.readFile(mainFile);
+	t.deepEqual(parseDependencies(bytes), [{ id: 'B', name: 'Shared' }]);
+	t.false(parseItemIds(bytes).includes('icon'));
+	const main = (await new NodeIO().readBinary(mainFile)).getRoot().getPackageById('A')!;
+	t.false(main.listAtlases().some((atlas) => atlas.listSprites().some((sprite) => sprite.getItemId() === 'icon')));
+	t.false((await fs.readdir(output)).some((name) => name.startsWith('Main_atlas')));
+	const foreign = (await new NodeIO().readBinary(path.join(output, 'Shared.fui'))).getRoot().getPackageById('B')!;
+	t.deepEqual(await publishedPixel(output, foreign, 'icon'), [0, 0, 255, 255]);
 });
 
 async function publishedPixel(output: string, pkg: ReturnType<Document['createPackage']>, id: string) {
@@ -699,4 +718,60 @@ test('foreign image unresolved merged mapping fails before any package writes', 
 		message: /B\/night/,
 	});
 	t.deepEqual(await fs.readdir(output), []);
+});
+
+test('URL-only migration resolves the rewritten Loader package name in the native dependency block', async (t) => {
+	const output = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-url-only-'));
+	t.teardown(() => fs.rm(output, { recursive: true, force: true }));
+	const doc = new Document();
+	doc.getRoot().setProjectType(0);
+	const pkg = doc.createPackage('Main').setId('main0001');
+	doc.createPackage('Shared').setId('shared01');
+	pkg.addResource(
+		doc
+			.createImageResource('icon')
+			.setId('art')
+			.setFileName('icon.png')
+			.setWidth(8)
+			.setHeight(8)
+			.setPath('/')
+			.setExported(true),
+	);
+	const host = doc.createComponent('Host').setId('host').setSize(8, 8).setExported(true);
+	host.addChild(doc.createGLoader('image').setId('n0').setUrl('ui://Main/icon').setSize(8, 8));
+	pkg.addResource(host);
+	const project = liftDocumentToUamProject(doc);
+	const image = project.packages[0]!.resources[0]!;
+	if (image.kind !== 'image') throw new Error('Missing image');
+	image.sourceBytes = new Uint8Array(
+		await sharp({ create: { width: 8, height: 8, channels: 4, background: '#0000ff' } })
+			.png()
+			.toBuffer(),
+	);
+	const moved = applyUamTransaction(project, [
+		{
+			kind: 'relocateResource',
+			selector: { packageId: 'main0001', resourceId: 'art' },
+			destination: { packageId: 'shared01', path: '/' },
+		},
+	]);
+	const published = materializeUamProject(moved);
+	const loader = published.getRoot().getPackage('Main')!.getComponent('Host')!.getChildById('n0') as ReturnType<
+		Document['createGLoader']
+	>;
+	t.is(loader.getUrl(), 'ui://Shared/icon');
+	await published.transform(
+		publish({
+			output,
+			packages: ['Main'],
+			fileExtension: 'fui',
+			compressed: false,
+			encoder: sharp,
+			fs: createFs(),
+			codeGeneration: false,
+		}),
+	);
+	t.deepEqual(parseDependencies(await fs.readFile(path.join(output, 'Main.fui'))), [
+		{ id: 'shared01', name: 'Shared' },
+	]);
 });

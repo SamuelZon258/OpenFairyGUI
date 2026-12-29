@@ -472,7 +472,7 @@ function createResourceFromXML(
 			res.setFavorite(favorite);
 			// Store file path for second-pass parsing
 			const filePath = fs.join(packageDir, path.replace(/^\//, ''), name);
-			ctx.componentPaths.set(res, filePath);
+			ctx.componentPaths.set(res, { path: filePath, packageId: pkg.getId(), fileName: name });
 			pkg.addResource(res);
 			ctx.registerResource(pkg.getId(), id, res);
 			return res;

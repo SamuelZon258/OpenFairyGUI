@@ -5,6 +5,7 @@ import {
 	type FontResource,
 	type GImage,
 	type ImageResource,
+	highResolutionVariantNames,
 	type MiscResource,
 	type MovieClipResource,
 	type Package,
@@ -191,12 +192,6 @@ function buildBranchResourceKey(resource: { propertyType: string; getPath(): str
 	return `${resource.propertyType}|${resource.getPath() ?? ''}|${resource.getName() ?? ''}`;
 }
 
-const HIGH_RESOLUTION_LEVELS = [
-	{ scale: 2, bit: 1, slot: 0 },
-	{ scale: 3, bit: 2, slot: 1 },
-	{ scale: 4, bit: 4, slot: 2 },
-] as const;
-
 function buildHighResolutionResourceKey(
 	resource: {
 		propertyType: string;
@@ -207,18 +202,6 @@ function buildHighResolutionResourceKey(
 	name = resource.getName(),
 ): string {
 	return `${resource.propertyType}|${resource.getBranch?.() ?? ''}|${resource.getPath() ?? ''}|${name}`;
-}
-
-function isHighResolutionVariantName(name: string): boolean {
-	return /@(?:2|3|4)x(?:\.[^./\\]+)?$/iu.test(name);
-}
-
-function appendHighResolutionScaleToName(name: string, scale: number): string {
-	const extensionIndex = name.lastIndexOf('.');
-	if (extensionIndex > 0) {
-		return `${name.slice(0, extensionIndex)}@${scale}x${name.slice(extensionIndex)}`;
-	}
-	return `${name}@${scale}x`;
 }
 
 function trimTrailingMissingHighResolutionIds(ids: Array<string | null>): Array<string | null> {
@@ -246,30 +229,13 @@ function collectHighResolutionItemIds(
 	for (const resource of resources) {
 		if (!isHighResolutionResource(resource) || excludedResourceIds.has(resource.getId())) continue;
 		if (!publishedResourceIds.has(resource.getId())) continue;
-		if (isHighResolutionVariantName(resource.getName())) continue;
-
-		const ids: Array<string | null> = [];
-		for (const level of HIGH_RESOLUTION_LEVELS) {
-			if ((includeHighResolution & level.bit) === 0) {
-				ids[level.slot] = null;
-				continue;
-			}
-
-			const highResolutionResource = highResolutionResourceByKey.get(
-				buildHighResolutionResourceKey(
-					resource,
-					appendHighResolutionScaleToName(resource.getName(), level.scale),
-				),
-			);
-			if (!highResolutionResource) {
-				ids[level.slot] = null;
-				continue;
-			}
-
-			const highResolutionId = highResolutionResource.getId();
-			publishedResourceIds.add(highResolutionId);
-			ids[level.slot] = highResolutionId;
-		}
+		const ids = highResolutionVariantNames(resource.getName(), includeHighResolution).map((name) => {
+			if (!name) return null;
+			const variant = highResolutionResourceByKey.get(buildHighResolutionResourceKey(resource, name));
+			if (!variant) return null;
+			publishedResourceIds.add(variant.getId());
+			return variant.getId();
+		});
 
 		trimTrailingMissingHighResolutionIds(ids);
 		if (ids.length > 0) result.set(resource.getId(), ids);

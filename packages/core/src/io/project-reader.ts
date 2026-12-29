@@ -15,6 +15,7 @@ import { validateComponentXmlValues } from './project-component-xml-validation.j
 
 export type { ProjectReadOptions, ProjectReadResult } from './project-io-contracts.js';
 
+type ImportedComponent = NonNullable<ProjectReadResult['componentSourceNames']>[number];
 type XmlNode = Record<string, unknown>;
 type ProjectSettingKey = 'publish' | 'common' | 'adaptation' | 'customProperties' | 'i18n';
 
@@ -79,8 +80,10 @@ export class ProjectReader {
 	async readDetailed(projectPath: string, options: ProjectReadOptions = {}): Promise<ProjectReadResult> {
 		const diagnostics: ProjectDiagnostic[] = [];
 		try {
-			const document = await this._read(projectPath, options, diagnostics);
+			const componentSourceNames: ImportedComponent[] = [];
+			const document = await this._read(projectPath, options, diagnostics, componentSourceNames);
 			return {
+				componentSourceNames,
 				document,
 				diagnostics,
 				complete: !diagnostics.some((diagnostic) =>
@@ -112,6 +115,7 @@ export class ProjectReader {
 		projectPath: string,
 		options: ProjectReadOptions,
 		diagnostics?: ProjectDiagnostic[],
+		componentSourceNames?: ImportedComponent[],
 	): Promise<Document> {
 		const fs = this._fs;
 		const doc = new Document();
@@ -174,8 +178,9 @@ export class ProjectReader {
 		for (const [_key, resource] of ctx.resourceMap) {
 			if (resource.propertyType !== 'Component') continue;
 			const comp = resource as Component;
-			const compPath = ctx.componentPaths.get(comp);
-			if (!compPath) continue;
+			const source = ctx.componentPaths.get(comp);
+			if (!source) continue;
+			const compPath = source.path;
 
 			try {
 				const compContent = await fs.readFile(compPath);
@@ -187,6 +192,12 @@ export class ProjectReader {
 					validateComponentXmlValues(ctx, comp, compPath, componentNode);
 				}
 				readComponentXml(ctx, comp, compContent);
+				componentSourceNames?.push({
+					packageId: source.packageId,
+					resourceId: comp.getId(),
+					branch: comp.getBranch(),
+					fileName: source.fileName,
+				});
 			} catch (err) {
 				ctx.logger.warn(`Failed to parse component: ${compPath} — ${err}`);
 				ctx.addDiagnostic({

@@ -1,5 +1,5 @@
 import { capturedDirectoriesEqual, capturedFilesEqual, createCaptureFileSystem } from './capture-project.js';
-import { unsupportedResourceAttributeDiagnostic } from '@openfairygui/core';
+import { type ProjectReadResult, unsupportedResourceAttributeDiagnostic } from '@openfairygui/core';
 import { type FileSystem, ProjectReader, ProjectWriter } from '@openfairygui/core/project-io';
 import {
 	liftDocumentToUamProject,
@@ -97,6 +97,33 @@ function createProjectReaderFileSystem(
 			return fileSystem.dirname(filePath);
 		},
 	};
+}
+
+function importedSources(project: UamProject, names: ProjectReadResult['componentSourceNames']) {
+	const snapshot = captureProjectSources(project);
+	const imported = new Map(
+		(names ?? []).map((entry) => [
+			JSON.stringify([entry.packageId, entry.resourceId, entry.branch]),
+			entry.fileName,
+		]),
+	);
+	if (imported.size !== names?.length) return null;
+	const seen = new Set<string>();
+	for (const pkg of project.packages) {
+		for (const resource of pkg.resources) {
+			const key = `${pkg.id}/${resource.id}`;
+			if (seen.has(key) || pkg.id.includes('/') || resource.id.includes('/') || resource.id === 'package.xml')
+				return null;
+			seen.add(key);
+			if (resource.kind !== 'component') continue;
+			const identity = JSON.stringify([pkg.id, resource.id, resource.branch]);
+			const name = imported.get(identity);
+			if (!name || /[\\/:]/.test(name) || name.replace(/\.xml$/i, '') !== resource.name) return null;
+			snapshot.files.get(key)!.fileName = name;
+			imported.delete(identity);
+		}
+	}
+	return imported.size ? null : snapshot;
 }
 
 async function hasFullUamFidelity(
@@ -222,6 +249,7 @@ export class RuntimeService {
 			if (!read.document) throw createProjectReadFailure(read.diagnostics[0]?.message);
 			const document = read.document;
 			const project = liftDocumentToUamProject(document);
+			const sources = importedSources(project, read.componentSourceNames);
 			const session: BackendSessionState = {
 				sessionId,
 				fairyPath,
@@ -231,10 +259,13 @@ export class RuntimeService {
 				sessionLock,
 				fileSystem,
 				project,
-				committedSources: new WeakMap([[fileSystem, new Map([[fairyPath, captureProjectSources(project)]])]]),
+				committedSources: sources
+					? new WeakMap([[fileSystem, new Map([[fairyPath, sources]])]])
+					: new WeakMap(),
 				readDiagnostics: read.diagnostics,
 				readComplete: read.complete,
-				uamFidelity: read.complete && (await hasFullUamFidelity(document, project)) ? 'full' : 'unsupported',
+				uamFidelity:
+					sources && read.complete && (await hasFullUamFidelity(document, project)) ? 'full' : 'unsupported',
 				revision: 0,
 				lastSavedRevision: 0,
 				dirty: false,
