@@ -578,18 +578,125 @@ test('foreign image publish reads blue pixels from the referenced package despit
 	const foreign = (await new NodeIO().readBinary(path.join(output, `${dependency.getName()}.fui`)))
 		.getRoot()
 		.getPackageById(image.getPackageId())!;
-	async function pixel(pkg: typeof main) {
-		const atlas = pkg
-			.listAtlases()
-			.find((entry) => entry.listSprites().some((sprite) => sprite.getItemId() === image.getSrc()))!;
-		const sprite = atlas.listSprites().find((entry) => entry.getItemId() === image.getSrc())!;
-		const bytes = await sharp(path.join(output, `${pkg.getName()}_${atlas.getFile()}`))
-			.extract({ left: sprite.getRectX(), top: sprite.getRectY(), width: 1, height: 1 })
-			.ensureAlpha()
-			.raw()
-			.toBuffer();
-		return [...bytes];
+	t.deepEqual(await publishedPixel(output, main, image.getSrc()), [255, 0, 0, 255]);
+	t.deepEqual(await publishedPixel(output, foreign, image.getSrc()), [0, 0, 255, 255]);
+});
+
+async function publishedPixel(output: string, pkg: ReturnType<Document['createPackage']>, id: string) {
+	const atlas = pkg.listAtlases().find((entry) => entry.listSprites().some((sprite) => sprite.getItemId() === id))!;
+	const sprite = atlas.listSprites().find((entry) => entry.getItemId() === id)!;
+	const bytes = await sharp(path.join(output, `${pkg.getName()}_${atlas.getFile()}`))
+		.extract({ left: sprite.getRectX(), top: sprite.getRectY(), width: 1, height: 1 })
+		.ensureAlpha()
+		.raw()
+		.toBuffer();
+	return [...bytes];
+}
+
+test('foreign image variants use the target package id and pixels in merged and retained publishes', async (t) => {
+	const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-foreign-variants-'));
+	t.teardown(() => fs.rm(temp, { recursive: true, force: true }));
+	const doc = new Document();
+	doc.getRoot().addBranch('dark');
+	for (const [name, id, baseId, color] of [
+		['Main', 'A', 'local', '#ff0000'],
+		['Shared', 'B', 'icon', '#0000ff'],
+	] as const) {
+		const pkg = doc.createPackage(name).setId(id).setBranchNames(['dark']);
+		for (const branch of ['', 'dark']) {
+			pkg.addResource(
+				doc
+					.createImageResource('icon')
+					.setId(branch ? 'night' : baseId)
+					.setBranch(branch)
+					.setPath('/')
+					.setFileName('icon.png')
+					.setWidth(8)
+					.setHeight(8)
+					.setExported(true),
+			);
+			const folder = path.join(temp, branch ? 'assets_dark' : 'assets', name);
+			await fs.mkdir(folder, { recursive: true });
+			await sharp({ create: { width: 8, height: 8, channels: 4, background: branch ? color : '#00ff00' } })
+				.png()
+				.toFile(path.join(folder, 'icon.png'));
+		}
 	}
-	t.deepEqual(await pixel(main), [255, 0, 0, 255]);
-	t.deepEqual(await pixel(foreign), [0, 0, 255, 255]);
+	const host = doc.createComponent('Host').setId('host').setSize(8, 8).setBranch('dark').setExported(true);
+	host.addChild(doc.createGImage('image').setId('n0').setSrc('night').setSize(8, 8));
+	host.addChild(doc.createGImage('local').setId('n1').setSrc('night').setSize(8, 8));
+	host.addChild(doc.createGImage('base').setId('n2').setPackageId('B').setSrc('icon').setSize(8, 8));
+	doc.getRoot().getPackageById('A')!.addResource(host);
+	const edited = applyUamTransaction(liftDocumentToUamProject(doc), [
+		{
+			kind: 'setDisplayNodeProps',
+			selector: { packageId: 'A', componentResourceId: 'host', displayNodeId: 'n0' },
+			props: { resource: { packageId: 'B', resourceId: 'night' } },
+		},
+	]);
+	for (const merged of [false, true]) {
+		const output = path.join(temp, merged ? 'merged' : 'retained');
+		const source = materializeUamProject(edited);
+		source.getRoot().setSettings({ publish: { branchProcessing: merged ? 1 : 0 } });
+		const options = {
+			output,
+			basePath: path.join(temp, 'assets'),
+			branch: 'dark',
+			fileExtension: 'fui',
+			compressed: false,
+			encoder: sharp,
+			fs: createFs(),
+			codeGeneration: false,
+		};
+		await source.transform(publish(options));
+		const mainFile = path.join(output, 'Main.fui');
+		t.deepEqual(parseDependencies(await fs.readFile(mainFile)), [{ id: 'B', name: 'Shared' }]);
+		const main = (await new NodeIO().readBinary(mainFile)).getRoot().getPackageById('A')!;
+		const component = main.getResourceById('host') as ReturnType<Document['createComponent']>;
+		const image = component.getChildById('n0') as ReturnType<Document['createGImage']>;
+		const local = component.getChildById('n1') as ReturnType<Document['createGImage']>;
+		t.is(image.getPackageId(), 'B');
+		t.is(image.getSrc(), merged ? 'icon' : 'night');
+		t.is(local.getSrc(), merged ? 'local' : 'night');
+		const foreignFile = path.join(output, 'Shared.fui');
+		const foreign = (await new NodeIO().readBinary(foreignFile)).getRoot().getPackageById(image.getPackageId())!;
+		t.is(parseItemIds(await fs.readFile(foreignFile)).includes('night'), !merged);
+		t.deepEqual(await publishedPixel(output, main, local.getSrc()), [255, 0, 0, 255]);
+		t.deepEqual(await publishedPixel(output, foreign, image.getSrc()), [0, 0, 255, 255]);
+		const base = component.getChildById('n2') as ReturnType<Document['createGImage']>;
+		t.is(base.getPackageId(), 'B');
+		t.is(base.getSrc(), 'icon');
+		t.deepEqual(await publishedPixel(output, foreign, base.getSrc()), merged ? [0, 0, 255, 255] : [0, 255, 0, 255]);
+		if (merged) {
+			const single = path.join(temp, 'single');
+			await source.transform(publish({ ...options, output: single, packages: ['Main'] }));
+			const result = (await new NodeIO().readBinary(path.join(single, 'Main.fui')))
+				.getRoot()
+				.getPackageById('A')!;
+			const selectedHost = result.getResourceById('host') as ReturnType<Document['createComponent']>;
+			t.is((selectedHost.getChildById('n0') as ReturnType<Document['createGImage']>).getSrc(), 'icon');
+			t.false((await fs.readdir(single)).includes('Shared.fui'));
+		}
+	}
+});
+
+test('foreign image unresolved merged mapping fails before any package writes', async (t) => {
+	const output = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-unresolved-variant-'));
+	t.teardown(() => fs.rm(output, { recursive: true, force: true }));
+	const doc = new Document();
+	doc.getRoot()
+		.addBranch('dark')
+		.setSettings({ publish: { branchProcessing: 1 } });
+	doc.createPackage('First').setId('first');
+	const host = doc.createComponent('Host').setId('host').setExported(true);
+	host.addChild(doc.createGImage('ref').setId('n0').setPackageId('B').setSrc('night'));
+	doc.createPackage('Main').setId('A').addResource(host);
+	doc.createPackage('Shared')
+		.setId('B')
+		.setBranchNames(['dark'])
+		.addResource(doc.createImageResource('icon').setId('night').setBranch('dark').setExported(true));
+	await t.throwsAsync(doc.transform(publish({ output, fs: createFs(), codeGeneration: false })), {
+		message: /B\/night/,
+	});
+	t.deepEqual(await fs.readdir(output), []);
 });

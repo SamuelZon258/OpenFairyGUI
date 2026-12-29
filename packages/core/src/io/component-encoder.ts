@@ -3,6 +3,7 @@
  *
  * @internal
  */
+import type { BinaryPackageEncodingContext } from './binary-writer.js';
 import type { Document } from '../document.js';
 import type { Component } from '../properties/component.js';
 import type { Package } from '../properties/package.js';
@@ -27,8 +28,9 @@ export function encodeComponent(
 	version = 2,
 	parentBuf?: WriteBuffer,
 	effectiveResourceIds?: ReadonlyMap<string, string>,
+	foreignImageIds?: BinaryPackageEncodingContext['foreignImageIds'],
 ): Uint8Array {
-	const context = { packageId: pkg.getId(), effectiveResourceIds };
+	const context = { packageId: pkg.getId(), effectiveResourceIds, foreignImageIds };
 	const buf = parentBuf ? new WriteBuffer(4096, parentBuf) : new WriteBuffer(4096);
 
 	// Write index table header: 8 blocks, uint32 offsets (matches editor format)

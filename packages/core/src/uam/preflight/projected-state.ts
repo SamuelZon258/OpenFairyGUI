@@ -12,6 +12,7 @@ import {
 	findDisplayNodeSpecWithPath,
 	findResourceSpec,
 	referencesImage,
+	replacesDisplayNode,
 	isDisplayListRewriteOperation,
 	isLifecycleOperation,
 	isResourceLifecycleOperation,
@@ -369,7 +370,9 @@ function validateProjectedImages(
 				const packageId = node.resource.packageId || pkg.id;
 				const target = { packageId, resourceId: node.resource.resourceId };
 				const selector = { packageId: pkg.id, componentResourceId: resource.id, displayNodeId: node.id };
-				const previous = findDisplayNodeSpec(baseline, selector);
+				const previous = operations.some((op) => replacesDisplayNode(op, selector))
+					? null
+					: findDisplayNodeSpec(baseline, selector);
 				const unchanged = referencesImage(previous, pkg.id, target);
 				// Old fileName hints can be stale even in editor-authored projects. Never use them for lookup.
 				if (!message && node.fileName && !(unchanged && previous.fileName === node.fileName)) {
@@ -388,10 +391,10 @@ function validateProjectedImages(
 				) {
 					const touched = operations.some(
 						(op) =>
-							(op.kind === 'attachDisplayNode' || op.kind === 'setDisplayNodeProps') &&
+							op.kind === 'setDisplayNodeProps' &&
 							op.selector.packageId === pkg.id &&
 							op.selector.componentResourceId === resource.id &&
-							(op.kind === 'attachDisplayNode' ? op.node.id : op.selector.displayNodeId) === node.id,
+							op.selector.displayNodeId === node.id,
 					);
 					if (!touched) continue;
 				}
@@ -478,6 +481,7 @@ export function validateProjectedGroupState(
 	issues: UamTransactionSupportIssue[],
 ): void {
 	if (issues.length > 0 || operations.every(isUamNativeOperation)) return;
+	const hasRename = operations.some((op) => op.kind === 'renameResource');
 	const relevantOperations = operations.filter(
 		(operation) =>
 			isLifecycleOperation(operation) ||
@@ -488,7 +492,17 @@ export function validateProjectedGroupState(
 			operation.kind === 'updatePackageSettings' ||
 			operation.kind === 'setResourceExported' ||
 			operation.kind === 'renameResource' ||
-			operation.kind === 'moveResource',
+			operation.kind === 'moveResource' ||
+			(hasRename &&
+				(operation.kind === 'addTransition' ||
+					operation.kind === 'updateTransition' ||
+					operation.kind === 'removeTransition' ||
+					operation.kind === 'addLookGear' ||
+					operation.kind === 'updateLookGear' ||
+					operation.kind === 'removeLookGear' ||
+					operation.kind === 'addGear' ||
+					operation.kind === 'updateGear' ||
+					operation.kind === 'removeGear')),
 	);
 	let projected: UamProject;
 	try {

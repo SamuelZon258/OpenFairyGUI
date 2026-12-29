@@ -3296,3 +3296,30 @@ test('foreign image binary round trip keeps the package and src despite local id
 	t.is(child.getPackageId(), 'B');
 	t.is(child.getSrc(), 'icon');
 });
+
+test('foreign image effective ids are scoped by target package and child kind', async (t) => {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-foreign-id-'));
+	t.teardown(() => fs.rm(dir, { recursive: true, force: true }));
+	const doc = new Document();
+	const main = doc.createPackage('Main').setId('A');
+	const host = doc.createComponent('Host').setId('host');
+	main.addResource(host);
+	host.addChild(doc.createGImage('image').setId('n0').setPackageId('B').setSrc('night'));
+	host.addChild(doc.createGImage('other').setId('n1').setPackageId('C').setSrc('night'));
+	host.addChild(doc.createGMovieClip('clip').setId('n2').setPackageId('B').setSrc('night'));
+	const out = path.join(dir, 'main.bytes');
+	await new NodeIO().writeBinary(doc, out, {
+		packageContext: {
+			publishedResourceIds: new Set(['host']),
+			effectiveResourceIds: new Map([['night', 'local']]),
+			foreignImageIds: new Map([['B', new Map([['night', 'icon']])]]),
+			publishedFiles: new Map(),
+			includeBranches: false,
+		},
+	});
+	const decoded = (await new NodeIO().readBinary(out)).getRoot().getPackageById('A')!.getComponent('Host')!;
+	t.deepEqual(
+		decoded.listChildren().map((node) => (node as ReturnType<Document['createGImage']>).getSrc()),
+		['icon', 'night', 'night'],
+	);
+});

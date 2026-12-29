@@ -208,8 +208,8 @@
   {
     "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/functions/test/publish-dependencies.test.ts#foreign image publish reads blue pixels from the referenced package despite a red local icon",
-    "reason": "原生发布后独立解析依赖为 B/Shared，读取实例的包与资源 ID，再从两个图集的对应图块解码蓝、红像素。"
+    "testRef": "packages/functions/test/publish-dependencies.test.ts#foreign image variants use the target package id and pixels in merged and retained publishes",
+    "reason": "保留及合并分支发布后独立解析依赖 B/Shared，核对同 ID 变体的目标包和发布 ID，解码本包红色、目标包蓝色和未合并主干绿色图块。"
   },
   {
     "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",

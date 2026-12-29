@@ -402,3 +402,77 @@ test('foreign image edit and rename save and reopen without rebinding an equal l
 		await runtime.closeSession({ sessionId: reopened.data.sessionId });
 	}
 });
+
+test('foreign image rename must not create a private implicit branch link on reopen', async (t) => {
+	const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-image-branch-'));
+	t.teardown(() => fs.rm(directory, { recursive: true, force: true }));
+	const fairyPath = path.join(directory, 'Project.fairy');
+	const main = path.join(directory, 'assets', 'Main');
+	const shared = path.join(directory, 'assets', 'Shared');
+	const dark = path.join(directory, 'assets_dark', 'Shared');
+	for (const dir of [main, shared, dark]) await fs.mkdir(dir, { recursive: true });
+	await fs.writeFile(fairyPath, '<projectDescription id="branch" type="Unity" version="3.0"/>');
+	await fs.writeFile(
+		path.join(main, 'package.xml'),
+		'<packageDescription id="A"><resources><component id="host" name="Host.xml" path="/" exported="true"/></resources></packageDescription>',
+	);
+	await fs.writeFile(
+		path.join(main, 'Host.xml'),
+		'<component size="8,8"><displayList><image id="n0" name="image" xy="0,0" src="icon" pkg="B" fileName="blue.svg"/></displayList></component>',
+	);
+	await fs.writeFile(
+		path.join(shared, 'package.xml'),
+		'<packageDescription id="B"><resources><image id="icon" name="blue.svg" path="/" exported="true"/></resources></packageDescription>',
+	);
+	await fs.writeFile(
+		path.join(dark, 'package_branch.xml'),
+		'<branchDescription><resources><image id="variant" name="night.svg" path="/"/></resources></branchDescription>',
+	);
+	const svg = (color: string) =>
+		`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="${color}"/></svg>`;
+	await fs.writeFile(path.join(shared, 'blue.svg'), svg('blue'));
+	await fs.writeFile(path.join(dark, 'night.svg'), svg('black'));
+	const runtime = createBackendRuntime({ allowedProjectRoots: [directory] });
+	const opened = await runtime.openSession({ projectPath: fairyPath });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	try {
+		const rename = {
+			kind: 'renameResource' as const,
+			selector: { packageId: 'B', resourceId: 'icon' },
+			newName: 'night',
+		};
+		const bad = { sessionId, expectedRevision: 0, operations: [rename] };
+		t.false((await runtime.preflightTransaction(bad)).ok);
+		t.false((await runtime.applyTransaction(bad)).ok);
+		t.is(await fs.readFile(path.join(shared, 'blue.svg'), 'utf8'), svg('blue'));
+		const repaired = await runtime.applyTransaction({
+			sessionId,
+			expectedRevision: 0,
+			operations: [
+				rename,
+				{ kind: 'setResourceExported', selector: { packageId: 'B', resourceId: 'variant' }, exported: true },
+			],
+		});
+		assert(repaired.ok);
+		const validation = runtime.validateSession({ sessionId });
+		assert(validation.ok);
+		t.like(validation.data, { status: 'valid', complete: true });
+		t.true((await runtime.saveSession({ sessionId, expectedRevision: 1 })).ok);
+	} finally {
+		await runtime.closeSession({ sessionId });
+	}
+	const reopened = await runtime.openSession({ projectPath: fairyPath });
+	assert(reopened.ok);
+	try {
+		const validation = runtime.validateSession({ sessionId: reopened.data.sessionId });
+		assert(validation.ok);
+		t.like(validation.data, { status: 'valid', complete: true });
+		const project = await readProjectAsUam(new NodeIO(), fairyPath, { hydrateResourceBytes: true });
+		const pkg = project.packages.find((pkg) => pkg.id === 'B')!;
+		t.deepEqual(pkg.branchNames, ['dark']);
+		t.deepEqual(pkg.resources.find((item) => item.id === 'icon')!.branchItemIds, ['variant']);
+	} finally {
+		await runtime.closeSession({ sessionId: reopened.data.sessionId });
+	}
+});

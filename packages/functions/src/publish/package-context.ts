@@ -1,7 +1,9 @@
 import {
+	type BinaryPackageEncodingContext,
 	type Component,
 	type DragonBonesResource,
 	type FontResource,
+	type GImage,
 	type ImageResource,
 	type MiscResource,
 	type MovieClipResource,
@@ -23,6 +25,7 @@ interface BranchAwarePublishedResource {
 }
 
 export interface PackagePublishContext {
+	foreignImageIds?: BinaryPackageEncodingContext['foreignImageIds'];
 	publishedFiles: Map<string, string>;
 	referencedIds: Set<string>;
 	publishedResourceIds: Set<string>;
@@ -466,6 +469,61 @@ export function collectPackagePublishContext(
 		effectiveResourceIds: new Map([...publishedResourceIds].map((resourceId) => [resourceId, resourceId])),
 		includeBranches: true,
 	};
+}
+
+function publishedImageIds(
+	target: Package,
+	plan: Pick<PackagePublishContext, 'effectiveResourceIds'>,
+): Map<string, string> {
+	const excluded = new Set(target.getSourceAtlasSettings().excludedResourceIds);
+	const exported = new Set(
+		target
+			.listImageResources()
+			.filter((image) => image.getExported() && !excluded.has(image.getId()))
+			.map((image) => image.getId()),
+	);
+	const ids = new Map<string, string>();
+	for (const id of exported) {
+		const effective = plan.effectiveResourceIds.get(id);
+		if (!effective) continue;
+		ids.set(id, effective);
+		// A merged override can also be addressed through its exported base id.
+		if (id !== effective && exported.has(effective)) ids.set(effective, effective);
+	}
+	return ids;
+}
+
+/** Resolve all published foreign image instances before the first package can write output. */
+export function collectForeignImageIds(
+	contexts: ReadonlyMap<Package, PackagePublishContext>,
+	packages: ReadonlyMap<string, Package>,
+	options: Parameters<typeof collectPackagePublishContext>[1],
+): NonNullable<BinaryPackageEncodingContext['foreignImageIds']> {
+	const mappings = new Map<string, Map<string, string>>();
+	for (const [owner, context] of contexts) {
+		for (const component of owner.listComponents()) {
+			if (!context.publishedResourceIds.has(component.getId())) continue;
+			for (const child of component.listChildren()) {
+				if (child.propertyType !== 'GImage') continue;
+				const image = child as GImage;
+				const packageId = image.getPackageId();
+				if (!packageId || packageId === owner.getId()) continue;
+				const target = packages.get(packageId);
+				let ids = mappings.get(packageId);
+				if (target && !ids) {
+					// Unselected dependencies need the same branch plan, not an extra publish or atlas pass.
+					const plan = contexts.get(target) ?? collectPackagePublishContext(target, options);
+					ids = publishedImageIds(target, plan);
+					mappings.set(packageId, ids);
+				}
+				if (!ids?.has(image.getSrc()))
+					throw new Error(
+						`publish: Cannot resolve foreign image "${packageId}/${image.getSrc()}" for package "${owner.getId()}".`,
+					);
+			}
+		}
+	}
+	return mappings;
 }
 
 async function applyPixelHitTests(

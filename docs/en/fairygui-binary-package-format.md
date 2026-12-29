@@ -460,6 +460,8 @@ Notes:
 | 8 | `GList` static list items |
 | 9 | Tree settings |
 
+For a foreign image child, `pkgId` identifies the target package and `src` is the image ID published by that package. When branches are retained, a direct variant reference uses its variant ID. When the active branch is merged, a variant overriding a main image uses the main ID.
+
 #### Child Block 4
 
 | Type | Content |

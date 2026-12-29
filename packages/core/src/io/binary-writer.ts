@@ -171,6 +171,8 @@ function sortResources(resources: PackageResource[]): PackageResource[] {
 export interface BinaryPackageEncodingContext {
 	readonly publishedResourceIds: ReadonlySet<string>;
 	readonly effectiveResourceIds: ReadonlyMap<string, string>;
+	/** Per target package: source image id to the image id emitted for this publish. */
+	readonly foreignImageIds?: ReadonlyMap<string, ReadonlyMap<string, string>>;
 	readonly publishedFiles: ReadonlyMap<string, string>;
 	readonly includeBranches: boolean;
 }
@@ -442,7 +444,17 @@ export class BinaryWriter {
 					// Extension type: 0=None, 11=Label, 12=Button, 13=ComboBox, 14=ProgressBar, 15=Slider, 16=ScrollBar
 
 					data.writeUint8(extTypeMap[res.getExtensionType()] ?? 0);
-					data.writeBuffer(encodeComponent(res, doc, pkg, version, data, context?.effectiveResourceIds));
+					data.writeBuffer(
+						encodeComponent(
+							res,
+							doc,
+							pkg,
+							version,
+							data,
+							context?.effectiveResourceIds,
+							context?.foreignImageIds,
+						),
+					);
 					break;
 				}
 				case 'FontResource': {

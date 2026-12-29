@@ -15,7 +15,7 @@ Validation does not repair files, enforce style, preflight publish settings, gen
 
 SVG accepts the standard `http://www.w3.org/2000/svg` namespace while rejecting external references, non-fragment URLs, script URLs, event attributes, DTD/entities and active elements.
 
-For a foreign image, OpenFairyGUI checks the final target package and image ID, export status and package exclusions. A local image with the same ID never substitutes for a missing target. A pixel hit test cannot use a foreign image child. As a conservative editing rule, a direct variant must match the component branch. Explicit variant slots are checked against the **target** package’s branch order; a base reference retains its base ID. These checks do not establish official editor behavior.
+For a foreign image, OpenFairyGUI checks the final target package and image ID, export status and package exclusions. A local image with the same ID never substitutes for a missing target. A pixel hit test cannot use a foreign image child. As a conservative editing rule, a direct variant must match the component branch. A base reference retains its base ID. Validation checks every slot in the **target** package’s branch order. Even for missing or empty slots, it matches variants by final resource kind, path and name as on reopen. Inconsistent, ambiguous, unexported or excluded mappings are rejected. These checks do not establish official editor behavior.
 
 ## Reports and incomplete reads
 

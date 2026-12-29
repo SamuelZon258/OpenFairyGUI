@@ -455,6 +455,8 @@ child 自身带独立 index table，不同对象类型的 block 数量不同：
 | 8 | `GList` 的静态 list items |
 | 9 | tree settings |
 
+跨包图片子节点的 `pkgId` 指向目标包，`src` 是该包发布的图片 ID。保留分支时，直接引用的变体使用变体 ID；合并活跃分支时，覆盖主干图片的变体使用主干 ID。
+
 #### Child Block 4
 
 | 类型 | 内容 |

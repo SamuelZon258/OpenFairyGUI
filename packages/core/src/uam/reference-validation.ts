@@ -24,12 +24,13 @@ function matchesImageBranch(pkg: UamPackage, base: UamImageResource, id: string,
 	const variants = pkg.resources.filter(
 		(item) => item.kind === 'image' && item.branch === branch && item.path === base.path && item.name === base.name,
 	);
+	if (!id && variants.length === 0) return true;
 	const variant = variants[0];
 	return (
 		variants.length === 1 &&
 		variant?.kind === 'image' &&
-		variant.id === id &&
-		!pkg.resources.some((item) => item !== variant && item.id === id) &&
+		(!id || variant.id === id) &&
+		!pkg.resources.some((item) => item !== variant && item.id === variant.id) &&
 		isPublishedImage(pkg, variant)
 	);
 }
@@ -61,8 +62,11 @@ export function imageReferenceError(
 		return `${label} targets an incompatible branch.`;
 	}
 	// Slots belong to the referenced package. Keep the base id in the component, even for a variant owner.
-	for (const [index, id] of target.branchItemIds.entries()) {
-		if (id && !matchesImageBranch(pkg, target, id, index)) {
+	const implicitSlots = target.branch ? 0 : pkg.branchNames.length;
+	for (let index = 0; index < Math.max(implicitSlots, target.branchItemIds.length); index++) {
+		const id = target.branchItemIds[index] ?? '';
+		if (!id && index >= implicitSlots) continue;
+		if (!matchesImageBranch(pkg, target, id, index)) {
 			return `${label} has an incompatible branch mapping at slot ${index}.`;
 		}
 	}

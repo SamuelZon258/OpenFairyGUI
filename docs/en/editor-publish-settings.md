@@ -214,6 +214,8 @@ Browser Laya publishing never uses project or package desktop output paths benea
 
 ## Current publish completeness requirements
 
+Native publishing resolves foreign images using the target package’s branch plan, even when only the referencing package is selected. A matching local ID does not affect that mapping. If the target image cannot be resolved to a published ID, publishing stops before the first package is written.
+
 Bitmap fonts load their branch's `.fnt` before resource selection. Texture and glyph images form the publication dependency closure, including images not explicitly exported; merged branches remap glyph references to published IDs. Fonts in `assets_<branch>` do not read the main branch's same-named `.fnt`. TTF/TTC/OTF resources are engine fonts: text stores the font resource name, without an empty bitmap Font item or a package dependency caused by that font URL.
 
 Republishing the same Document replaces old Atlas/Sprite nodes after successful generation and retains the previous complete atlas model on generation failure. The publication set is recomputed from export flags and dependencies; previously generated sprites do not become new publication inputs.

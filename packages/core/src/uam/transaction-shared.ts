@@ -294,14 +294,38 @@ export function referencesImage(
 	);
 }
 
+/** A reused id does not carry edits or baseline exemptions across a new snapshot. */
+export function replacesDisplayNode(op: UamTransactionOperation, selector: UamDisplayNodeSelector): boolean {
+	switch (op.kind) {
+		case 'addPackage':
+			return op.package.id === selector.packageId;
+		case 'addComponent':
+			return op.selector.packageId === selector.packageId && op.component.id === selector.componentResourceId;
+		case 'moveComponent':
+			return (
+				op.toPackageId === selector.packageId &&
+				op.selector.componentResourceId === selector.componentResourceId
+			);
+		case 'attachDisplayNode':
+			return (
+				op.selector.packageId === selector.packageId &&
+				op.selector.componentResourceId === selector.componentResourceId &&
+				op.node.id === selector.displayNodeId
+			);
+		default:
+			return false;
+	}
+}
+
 /** Repair existing display hints only after all targets, including forward references, are available. */
 export function refreshImageFileHints(
 	baseline: UamProject,
 	project: UamProject,
 	operations: UamTransactionOperation[],
 ): void {
-	for (const op of operations) {
+	for (const [index, op] of operations.entries()) {
 		if (op.kind === 'setDisplayNodeProps' && op.props.resource) {
+			if (operations.some((next, i) => i > index && replacesDisplayNode(next, op.selector))) continue;
 			const node = findDisplayNodeSpec(project, op.selector);
 			if (node?.kind !== 'image' || !node.fileName) continue;
 			const image = findResourceSpec(project, {
@@ -319,11 +343,10 @@ export function refreshImageFileHints(
 				if (resource.kind !== 'component') continue;
 				for (const node of resource.component.displayList) {
 					if (!referencesImage(node, pkg.id, op.selector) || !node.fileName) continue;
-					const original = findDisplayNodeSpec(baseline, {
-						packageId: pkg.id,
-						componentResourceId: resource.id,
-						displayNodeId: node.id,
-					});
+					const selector = { packageId: pkg.id, componentResourceId: resource.id, displayNodeId: node.id };
+					const original = operations.some((op) => replacesDisplayNode(op, selector))
+						? null
+						: findDisplayNodeSpec(baseline, selector);
 					// Leave conflicting new snapshot hints intact for preflight to reject.
 					if (
 						(referencesImage(original, pkg.id, op.selector) && original.fileName === node.fileName) ||

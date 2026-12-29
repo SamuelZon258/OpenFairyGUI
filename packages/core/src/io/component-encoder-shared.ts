@@ -1,3 +1,4 @@
+import type { BinaryPackageEncodingContext } from './binary-writer.js';
 import type { LabelInputSettings } from '../properties/g-component.js';
 import type { RelationDef } from '../constants.js';
 import type { Component } from '../properties/component.js';
@@ -230,6 +231,7 @@ export interface ChildEncoderExtras extends Record<string, unknown> {
 export interface ResourceReferenceEncodingContext {
 	packageId: string;
 	effectiveResourceIds?: ReadonlyMap<string, string>;
+	foreignImageIds?: BinaryPackageEncodingContext['foreignImageIds'];
 }
 
 export interface RelationOwner {
@@ -250,7 +252,7 @@ export function remapLocalResourceId(
 
 export function resolveChildResourceRef(
 	context: ResourceReferenceEncodingContext,
-	child: Pick<EncoderChildLike, 'getSrc' | 'getPackageId'>,
+	child: Pick<EncoderChildLike, 'getSrc' | 'getPackageId' | 'propertyType'>,
 ): { src: string | null; packageId: string | null } {
 	const src = child.getSrc?.() ?? null;
 	const packageId = child.getPackageId?.() ?? '';
@@ -261,7 +263,7 @@ export function resolveChildResourceRef(
 		};
 	}
 	return {
-		src,
+		src: src && child.propertyType === 'GImage' ? (context.foreignImageIds?.get(packageId)?.get(src) ?? src) : src,
 		packageId,
 	};
 }

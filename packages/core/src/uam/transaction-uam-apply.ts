@@ -369,6 +369,39 @@ function applyUamNativeOperation(project: UamProject, operation: UamTransactionO
 			folder.atlas = operation.atlas;
 			return;
 		}
+		// The rename guard must see the URLs that survive the batch, not the baseline behaviors.
+		case 'addTransition':
+		case 'updateTransition':
+		case 'removeTransition': {
+			const transitions = findComponentSpec(project, operation.selector)?.component.transitions;
+			if (!transitions) throw new Error('Missing transition owner.');
+			const index = transitions.findIndex((entry) => entry.name === operation.selector.transitionName);
+			if (operation.kind === 'addTransition') transitions.push(structuredClone(operation.transition));
+			else if (index < 0) throw new Error('Missing transition.');
+			else if (operation.kind === 'removeTransition') transitions.splice(index, 1);
+			else transitions[index] = structuredClone(operation.transition);
+			return;
+		}
+		case 'addLookGear':
+		case 'updateLookGear':
+		case 'removeLookGear':
+		case 'addGear':
+		case 'updateGear':
+		case 'removeGear': {
+			const gears = findDisplayNodeSpecWithPath(project, operation.selector)?.node.gears;
+			if (!gears) throw new Error('Missing gear owner.');
+			if (operation.kind !== 'addGear' && operation.kind !== 'addLookGear') {
+				const index = gears.findIndex(
+					(gear) =>
+						gear.kind === operation.selector.kind &&
+						gear.controllerName === operation.selector.controllerName,
+				);
+				if (index < 0) throw new Error('Missing gear.');
+				gears.splice(index, 1);
+			}
+			if ('gear' in operation) gears.push(structuredClone(operation.gear));
+			return;
+		}
 		// Mixed preflight needs the final image path; actual renames and moves still run on Document.
 		case 'renameResource':
 		case 'moveResource': {

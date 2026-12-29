@@ -16,6 +16,7 @@ import { dirname, expandPathVariables, isAbsolutePathLike, trimTrailingSlashes }
 import { formatPluginError, type LoadedPlugin, shouldAbortPluginFailure } from './plugins/types.js';
 import type { PublishFileSystem } from './publish/contracts.js';
 import {
+	collectForeignImageIds,
 	preparePackagePublishContext,
 	type PackagePublishContext,
 	isFontResource,
@@ -382,9 +383,10 @@ export function publish(options: PublishOptions): Transform {
 			);
 		}
 
+		const foreignImageIds = collectForeignImageIds(contexts, pkgMap, resolved);
 		const plans: ResolvedPackagePublishPlan[] = allPackages.map((pkg) => ({
 			...resolvePackagePublishPlan(pkg, resolved, projectBasePath),
-			context: contexts.get(pkg)!,
+			context: { ...contexts.get(pkg)!, foreignImageIds },
 		}));
 
 		if (!options.fs) {
