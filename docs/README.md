@@ -28,6 +28,8 @@
 | [二进制封包协议](./fairygui-binary-package-format.md) | 说明 `.fui` / `_fui.bytes` 的协议布局、block 结构与 Component 解码规则 |
 | [网站首页](./index.md) | 面向使用者的入门、包导航、参考文档与 API 入口 |
 
+**设计提案（未发布）**：[面向 AI 的无头创作与发布](./superpowers/specs/2026-12-29-headless-authoring-design.md)
+
 ## 使用约定
 
 | 项目 | 说明 |

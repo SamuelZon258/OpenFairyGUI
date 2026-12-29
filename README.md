@@ -67,6 +67,8 @@ MCP 提供 Backend 会话编辑能力；发布已保存工程与可信本地产�
 | 架构与协议 | [架构总览](./docs/architecture-overview.md) · [完整文档索引](./docs/README.md) · [API Reference](https://fairygui.dev/api/) |
 | 参与开发 | [开发与验证](./docs/guide/development.md) · [开发任务指引](./docs/guide/task-recipes.md) |
 
+**设计提案（未发布）**：[面向 AI 的无头创作与发布](./docs/superpowers/specs/2026-12-29-headless-authoring-design.md)
+
 ## 当前状态与边界
 
 0.x API 仍可能演进，稳定版与预发布版见[更新日志](./CHANGELOG_CN.md)。Node.js 宿主要求 22+；浏览器宿主使用运行时无关入口或明确的 `/web` 入口，并注入宿主能力。无法保真写回时会拒绝保存；预演或状态读取成功不保证后续写盘、发布或渲染成功。

@@ -67,6 +67,8 @@ MCP provides Backend session editing. Publishing saved projects and limited reco
 | Architecture and protocols | [Architecture Overview](./docs/en/architecture-overview.md) · [Complete Documentation Index](./docs/en/README.md) · [API Reference](https://fairygui.dev/api/) |
 | Contributing | [Development and Verification](./docs/en/guide/development.md) · [Development Task Recipes](./docs/en/guide/task-recipes.md) |
 
+**Design proposal (not shipped):** [Headless authoring and publishing for AI agents](./docs/en/superpowers/specs/2026-12-29-headless-authoring-design.md)
+
 ## Status and boundaries
 
 The 0.x APIs may evolve; see the [Changelog](./CHANGELOG.md) for stable releases and prereleases. Node.js hosts require 22+; browser hosts use runtime-neutral or explicit `/web` entrypoints and inject host capabilities. Saving is rejected when faithful writeback is unsupported. A successful preview or state read does not guarantee later writes, publishing, or rendering.
