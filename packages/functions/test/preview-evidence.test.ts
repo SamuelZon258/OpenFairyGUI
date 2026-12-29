@@ -37,7 +37,14 @@ test('visible pages require pixels in the component and known feature region', a
 				{ name: spec.component, x: 50, y: 50, width: 420, height: 320 },
 				{ name: 'rewardIcon', x: 228, y: 154, width: 64, height: 64 },
 			],
-			[{ node: 'rewardIcon', rgb: [255, 0, 0], minimum: 512 }],
+			[
+				{
+					node: 'rewardIcon',
+					rgb: [255, 0, 0],
+					minimum: 512,
+					stageAnchor: { x: 0, y: 0, width: 64, height: 64 },
+				},
+			],
 			alpha,
 		);
 	t.false(await accepted(await raster('transparent').png().toBuffer()));
@@ -49,6 +56,7 @@ test('visible pages require pixels in the component and known feature region', a
 	const pixels = await withIcon(240);
 	t.false(await accepted(pixels, pixels));
 	t.true(await accepted(pixels));
+	t.false(await accepted(pixels, background, 0.75));
 	t.true(await accepted(background, background, 0));
 	t.false(await accepted(pixels, background, 0));
 	t.false(await accepted(icon, icon, 0));
@@ -364,7 +372,17 @@ async function inspectPanel(
 			internalVisible2: true,
 			onStage: true,
 			alpha: 1,
-			displayObject: { textWidth: 68, textHeight: 21, overflow: 'visible' },
+			displayObject: {
+				textWidth: 68,
+				textHeight: 21,
+				overflow: 'visible',
+				parent: {
+					parent: sprite,
+					localToGlobal: sprite.localToGlobal,
+					scrollRect: { x: 0, y: 0, width: 100, height: 40 },
+				},
+				localToGlobal: ({ x, y }: { x: number; y: number }) => sprite.localToGlobal({ x: x + 10, y: y + 48 }),
+			},
 		}),
 		onClick() {},
 	};
@@ -519,6 +537,29 @@ test.serial('showPanel seeks before paint, measures rotated corners, clips and t
 			textWidth: 68,
 			textHeight: 21,
 			overflow: 'visible',
+			label: {
+				quad: [
+					[52, 20],
+					[52, 95],
+					[30, 95],
+					[30, 20],
+				],
+				clips: [
+					[
+						[100, 10],
+						[100, 110],
+						[60, 110],
+						[60, 10],
+					],
+					[
+						[0, 0],
+						[80, 0],
+						[80, 30],
+						[0, 30],
+					],
+				],
+				masked: true,
+			},
 		});
 	}
 });
@@ -562,4 +603,58 @@ test.serial('showPanel flags reverse masks and routes nested sprite identity, no
 	const { nodes, receivers } = await inspectPanel([]);
 	t.deepEqual(receivers, ['claimButton', 'stage']);
 	t.true(nodes[1].masked);
+});
+
+test('middle reward pixels need distinguishable measured-stage blending at the exposed anchor', async (t) => {
+	const { rewardFeatures } = await example();
+	const anchor = {
+		node: 'background',
+		rgb: [243, 246, 244] as [number, number, number],
+		minimum: 512,
+		stageAnchor: { x: 64, y: 76, width: 64, height: 16 },
+	};
+	const panel = { name: spec.component, x: 50, y: 56, width: 420, height: 320 };
+	const nodes = [panel, { ...panel, name: 'background' }];
+	const raster = (background: string) => sharp({ create: { width: 520, height: 420, channels: 4, background } });
+	const patch = async (background: string, top = 132, width = 64) =>
+		raster('#202020')
+			.composite([
+				{
+					input: await sharp({ create: { width, height: 16, channels: 4, background } })
+						.png()
+						.toBuffer(),
+					left: 114,
+					top,
+				},
+			])
+			.png()
+			.toBuffer();
+	const blank = await raster('#202020').png().toBuffer();
+	const accepted = (png: Buffer, alpha = 0.75, stage = blank) =>
+		visiblePixels(png, stage, viewport, nodes, [anchor], alpha);
+	// 75% of (243,246,244) over (32,32,32), rounded independently of the predicate.
+	const middle = await patch('#bec1bf');
+	t.true(await accepted(middle));
+	t.false(await accepted(await patch('#f3f6f4', 126))); // terminal, 640 pixels still overlap the requested region
+	t.false(await accepted(blank));
+	t.false(await accepted(middle, 0.75, await raster('#808080').png().toBuffer()));
+	t.false(await accepted(middle, 0.75, await raster('transparent').png().toBuffer()));
+	t.false(await accepted(await patch('#bec1bf', 132, 31)));
+	t.false(await accepted(await patch('#bec1bf', 164)));
+	t.false(await accepted(await patch('#eff2f0'), 0.98));
+	t.false(
+		await visiblePixels(
+			middle,
+			blank,
+			viewport,
+			nodes,
+			[{ node: 'background', rgb: anchor.rgb, minimum: 512 }],
+			0.75,
+		),
+	);
+	for (const page of pages)
+		t.deepEqual(
+			rewardFeatures(page).filter((item: { stageAnchor?: unknown }) => item.stageAnchor),
+			[anchor],
+		);
 });

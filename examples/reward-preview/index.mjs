@@ -181,6 +181,13 @@ function checkCapture(frames, input, covered) {
 
 export function rewardFeatures({ rewardState }) {
 	const features = [
+		// The first solid graph is exposed between the title (ends at y=64) and icon (starts at y=104).
+		{
+			node: 'background',
+			rgb: [243, 246, 244],
+			minimum: 512,
+			stageAnchor: { x: 64, y: 76, width: 64, height: 16 },
+		},
 		{ node: 'rewardIcon', rgb: [255, 0, 0], minimum: 512 },
 		// This fixture has no disabled controller: Layabox GTextField applies #AAAAAA when grayed.
 		{ node: 'claimButton', rgb: rewardState === 'Claimable' ? [255, 255, 255] : [170, 170, 170], minimum: 20 },

@@ -17,18 +17,29 @@ export interface PreviewInput {
 /** Four stage-space corners in local winding order. */
 export type PreviewQuad = [[number, number], [number, number], [number, number], [number, number]];
 
-export interface PreviewNode {
+export interface PreviewRegion {
+	quad: PreviewQuad;
+	clips: PreviewQuad[];
+	masked: boolean;
+}
+
+export interface PreviewNode extends PreviewRegion {
 	name: string;
 	x: number;
 	y: number;
 	width: number;
 	height: number;
-	quad: PreviewQuad;
-	clips: PreviewQuad[];
-	masked: boolean;
 	order: number;
 	/** Typeset pixels and allocation in the same local text-field coordinates. */
-	measurement?: { textWidth: number; textHeight: number; width: number; height: number; overflow: string };
+	measurement?: {
+		textWidth: number;
+		textHeight: number;
+		width: number;
+		height: number;
+		overflow: string;
+		/** Only nested button text has its own region; direct text uses the node's. */
+		label?: PreviewRegion;
+	};
 	alpha: number;
 	visible: boolean;
 	touchable: boolean;

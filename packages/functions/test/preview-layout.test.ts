@@ -175,3 +175,34 @@ test('reward timeline predicate requires one bound ordered sequence and host-rel
 	frames.pop();
 	t.throws(check);
 });
+
+test('locally fitting button label has its own visible region and clipping exemption', (t) => {
+	const frame = fixture();
+	const button = box(10, 10, 100, 40);
+	const label = { quad: box(15, 60, 75, 22), clips: [button], masked: false };
+	frame.nodes = [
+		frame.nodes[0],
+		node('action', {
+			quad: button,
+			clips: [button],
+			measurement: { width: 75, height: 22, textWidth: 68, textHeight: 21, overflow: 'visible', label },
+		}),
+	];
+	const issues = () => diagnoseFrames([frame], { allowedClips: [], targets: [] });
+	t.deepEqual(
+		issues().map(({ code, node, observed }) => [code, node, observed]),
+		[['clipped', 'action', { part: 'label', area: 0 }]],
+	);
+	t.deepEqual(diagnoseFrames([frame], { allowedClips: ['action'], targets: [] }), []);
+	t.deepEqual(
+		diagnoseFrames([frame], { ...policy, allowedClips: ['action'] }).map((i) => i.code),
+		['hit_blocked'],
+	);
+	label.quad = box(15, 15, 75, 22);
+	t.deepEqual(issues(), []);
+	label.clips.push(box(15, 15, 50, 22));
+	t.deepEqual(
+		issues().map((i) => i.observed),
+		[{ part: 'label', area: 1100 }],
+	);
+});

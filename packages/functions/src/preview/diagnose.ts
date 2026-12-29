@@ -1,4 +1,4 @@
-import type { FrameEvidence, PreviewQuad } from './contracts.js';
+import type { FrameEvidence, PreviewQuad, PreviewRegion } from './contracts.js';
 
 export interface LayoutPolicy {
 	/** Node names allowed to extend beyond a clipping region. Never exempts input. */
@@ -72,19 +72,32 @@ export function diagnoseFrames(frames: FrameEvidence[], policy: LayoutPolicy): L
 		) {
 			issues.push({ node, code, severity, page, frame, viewport, observed, expected });
 		}
-		const regions = new Map<string, Point[]>();
-		for (const node of nodes) {
-			if (!nodes[0].visible || !nodes[0].alpha || !node.visible || !node.alpha) continue;
-			const { name, quad, measurement } = node;
-			const region = node.clips.reduce<Point[]>(intersect, intersect(quad, stage));
+		function visibleRegion(name: string, { quad, clips, masked }: PreviewRegion, part: 'node' | 'label') {
+			const region = clips.reduce<Point[]>(intersect, intersect(quad, stage));
 			const visible = Math.abs(area(region)),
 				full = Math.abs(area(quad));
 			if (visible + 0.001 < full && !policy.allowedClips.includes(name))
-				report(name, 'clipped', 'warning', { area: visible }, { area: full });
-			if (!visible) continue;
-			regions.set(name, region);
-			if (node.masked) report(name, 'occlusion_unknown', 'warning', 'mask', 'verified visible region');
-			if (measurement) {
+				report(name, 'clipped', 'warning', part === 'label' ? { part, area: visible } : { area: visible }, {
+					area: full,
+				});
+			if (!visible) return;
+			if (masked)
+				report(
+					name,
+					'occlusion_unknown',
+					'warning',
+					part === 'label' ? { part, mask: true } : 'mask',
+					'verified visible region',
+				);
+			return region;
+		}
+		const regions = new Map<string, Point[]>();
+		for (const node of nodes) {
+			if (!nodes[0].visible || !nodes[0].alpha || !node.visible || !node.alpha) continue;
+			const { name, measurement } = node;
+			const region = visibleRegion(name, node, 'node');
+			if (region) regions.set(name, region);
+			if (measurement && (measurement.label ? visibleRegion(name, measurement.label, 'label') : region)) {
 				const { width, height, textWidth, textHeight, overflow } = measurement;
 				if ((textWidth > width || textHeight > height) && overflow !== 'shrink' && overflow !== 'scroll') {
 					const truncated = overflow === 'hidden' || overflow === 'ellipsis';

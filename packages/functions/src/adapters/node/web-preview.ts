@@ -32,6 +32,8 @@ interface PixelFeature {
 	node: string;
 	rgb: [number, number, number];
 	minimum: number;
+	/** Trusted solid patch directly over the empty stage, in pixels from this node's top left. */
+	stageAnchor?: { x: number; y: number; width: number; height: number };
 }
 
 /** Trusted capabilities only. The host owns engine approval, conversion and the isolated result root. */
@@ -146,6 +148,7 @@ export async function visiblePixels(
 	if (!pixels || !blank || !features.length || !nodes.length) return false;
 	if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) return false;
 	if (alpha === 0) return pixels.equals(blank) && pixels.every((v, i) => i % 4 !== 3 || v === 255);
+	if (alpha < 1 && !features.some((feature) => feature.stageAnchor)) return false;
 	const panel = nodes[0];
 	const left = Math.max(0, Math.ceil(panel.x)),
 		top = Math.max(0, Math.ceil(panel.y));
@@ -168,21 +171,48 @@ export async function visiblePixels(
 			}
 		}
 	if (!varied) return false;
-	return features.every(({ node, rgb, minimum }) => {
+	return features.every(({ node, rgb, minimum, stageAnchor }) => {
 		const box = nodes.find((item) => item.name === node);
 		if (!box || !Number.isSafeInteger(minimum) || minimum < 1 || !tuple(rgb, 3)) return false;
+		const region = stageAnchor ?? { x: 0, y: 0, width: box.width, height: box.height };
+		if (
+			stageAnchor &&
+			(minimum < 512 ||
+				region.x < 0 ||
+				region.y < 0 ||
+				region.x + region.width > box.width ||
+				region.y + region.height > box.height)
+		)
+			return false;
+		const x0 = box.x + region.x,
+			y0 = box.y + region.y;
 		let count = 0;
-		for (let y = Math.max(top, Math.ceil(box.y)); y < Math.min(bottom, box.y + box.height); y++)
-			for (let x = Math.max(left, Math.ceil(box.x)); x < Math.min(right, box.x + box.width); x++) {
+		for (let y = Math.max(top, Math.ceil(y0)); y < Math.min(bottom, y0 + region.height); y++)
+			for (let x = Math.max(left, Math.ceil(x0)); x < Math.min(right, x0 + region.width); x++) {
 				const i = (y * width + x) * 4;
-				if (
-					pixels[i + 3] === 255 &&
-					// The layer under a fading feature may itself be animated. Bound all possible backdrop colours.
+				if (pixels[i + 3] !== 255 || !rgb.some((_, j) => Math.abs(pixels[i + j] - blank[i + j]) > 16)) continue;
+				if (stageAnchor && alpha < 1) {
+					// Only an exposed patch has a known backdrop. Require an observable fade, not just plausible RGB.
+					if (
+						blank[i + 3] !== 255 ||
+						!rgb.some((color, j) => {
+							const contrast = Math.abs(color - blank[i + j]);
+							return contrast * Math.min(alpha, 1 - alpha) > 16 && Math.abs(pixels[i + j] - color) > 16;
+						})
+					)
+						continue;
+					if (
+						rgb.every(
+							(color, j) => Math.abs(pixels[i + j] - (color * alpha + blank[i + j] * (1 - alpha))) <= 8,
+						)
+					)
+						count++;
+				} else if (
 					rgb.every((color, j) => {
+						// Other features can overlap animated layers. Preserve their existing color and count checks.
 						const remainder = pixels[i + j] - color * alpha;
 						return remainder >= -8 && remainder <= 255 * (1 - alpha) + 8;
-					}) &&
-					rgb.some((_, j) => Math.abs(pixels[i + j] - blank[i + j]) > 16)
+					})
 				)
 					count++;
 			}
@@ -450,13 +480,7 @@ export async function showPanel({
 		return [corner(x, y), corner(x + width, y), corner(x + width, y + height), corner(x, y + height)];
 	};
 	const visible = (object: RuntimeObject) => object.internalVisible && object.internalVisible2 && object.onStage;
-	const nodes: PreviewNode[] = [panel, ...children].map((child, index) => {
-		const { alpha, touchable, grayed, title, text, displayObject: sprite } = child;
-		const quad = corners(sprite, 0, 0, child.width, child.height);
-		const xs = quad.map((p) => p[0]),
-			ys = quad.map((p) => p[1]);
-		const x = Math.min(...xs),
-			y = Math.min(...ys);
+	const geometry = ({ displayObject: sprite, width, height }: RuntimeObject) => {
 		const clips: PreviewQuad[] = [];
 		let masked = false;
 		for (let current: Sprite | undefined = sprite; current; current = current.parent) {
@@ -464,6 +488,15 @@ export async function showPanel({
 			if (rect) clips.push(corners(current, rect.x, rect.y, rect.width, rect.height));
 			if (current.mask || current.$owner?.mask) masked = true;
 		}
+		return { quad: corners(sprite, 0, 0, width, height), clips, masked };
+	};
+	const nodes: PreviewNode[] = [panel, ...children].map((child, index) => {
+		const { alpha, touchable, grayed, title, text, displayObject: sprite } = child;
+		const { quad, clips, masked } = geometry(child);
+		const xs = quad.map((p) => p[0]),
+			ys = quad.map((p) => p[1]);
+		const x = Math.min(...xs),
+			y = Math.min(...ys);
 		const label = child.constructor === fgui.GTextField ? child : child.getTextField?.();
 		let measurement: PreviewNode['measurement'];
 		if (label && visible(label) && label.alpha > 0) {
@@ -477,6 +510,7 @@ export async function showPanel({
 			)
 				throw new Error('Missing text metrics');
 			measurement = { textWidth, textHeight, overflow, width: label.width, height: label.height };
+			if (child.constructor === fgui.GButton) measurement.label = geometry(label);
 		}
 		return {
 			name: index ? child.name : component,
@@ -611,9 +645,9 @@ async function capturePage(
 	const fading = request.transition && request.frame < 12;
 	requirePreview(
 		nodes[0].visible &&
-			(fading && request.frame === 0 ? alpha === 0 : alpha > 0) &&
+			(fading ? (request.frame === 0 ? alpha === 0 : alpha > 0 && alpha < 1) : alpha > 0) &&
 			(await visiblePixels(png, background, request.viewport, nodes, features, fading ? alpha : 1)),
-		'frame pixel mismatch',
+		fading && request.frame > 0 ? 'insufficient intermediate pixel evidence' : 'frame pixel mismatch',
 	);
 	return { nodes, click, png, background, laya, offsetX, offsetY };
 }
