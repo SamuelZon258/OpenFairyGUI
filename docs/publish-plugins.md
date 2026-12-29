@@ -7,6 +7,8 @@ OpenFairyGUI 自动化发布链路，不等同于 FairyGUI 编辑器插件。
 
 Node 的 `preflightPublish` 是独立的只读检查，不扫描或加载插件。宿主提供本次受限环境的完整插件与模块清单（名称、所属发布器、是否获准、依赖名），必须恰好覆盖策略要求的传递闭包。缺项、多项、同名、跨协议或未获准均阻断。宿主还必须确认全局插件与延迟写入受控。清单不是实际加载或生成成功的证据。
 
+隔离入口 `runPublisher` 不发现插件，副本不含 `plugins/`。宿主在受限环境中固定依赖与模块身份，只给策略直接指定的原生插件提供已加载的 hooks，按策略顺序传给 `publishNode`（没有则传 `[]`）。启动 hook 不能重写选择、输出或候选模型；hook 失败中止执行。官方路径不接收 Node hooks，宿主必须约束编辑器实际可加载的项目、用户和全局插件。无法约束加载或后续写入时不得运行。
+
 只有 Node adapter（`@openfairygui/functions/node` 的 `publishNode()`）会从工程 `plugins/` 目录自动发现和加载 publish 插件。
 
 - 低层 `publish()` 内核不访问 Node 文件系统；它只执行调用方通过 `PublishOptions.plugins` 注入的 hooks。

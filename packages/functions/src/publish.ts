@@ -24,6 +24,8 @@ import {
 } from './publish/package-context.js';
 import { exportPackageExternalResources, exportPackageSounds } from './publish/external-resources.js';
 import {
+	onPackageWritten,
+	type PackageObserver,
 	resolvePublishAtlasRuntimeOptions,
 	resolvePublishFileName,
 	resolvePublishOptions,
@@ -145,6 +147,11 @@ function selectPublishPackages(packages: Package[], requested?: string[]): Packa
  * ```
  */
 export function publish(options: PublishOptions): Transform {
+	const written = (options as PackageObserver)[onPackageWritten];
+	if (written) {
+		options = { ...options };
+		delete (options as PackageObserver)[onPackageWritten];
+	}
 	return createTransform('publish', async (doc: Document): Promise<void> => {
 		const resolveConfiguredOutputPath = (value?: string, projectBasePath?: string): string | undefined => {
 			const trimmed = value?.trim();
@@ -332,6 +339,7 @@ export function publish(options: PublishOptions): Transform {
 
 			const bw = new BinaryWriter(writerFs);
 			await bw.write(doc, filePath, bwOptions);
+			written?.(plan.pkg.getName());
 
 			logger.info(`publish: Written ${plan.fileName}`);
 		};

@@ -4,6 +4,12 @@ import type { LoadedPlugin } from '../plugins/types.js';
 import type { CliPublishSettings, RootProjectSettings } from '../shared-types.js';
 import type { AtlasRasterBackend, PublishFileSystem } from './contracts.js';
 
+/** @internal Binary write observation for the confined Node adapter only. */
+export const onPackageWritten = Symbol('onPackageWritten');
+export interface PackageObserver {
+	[onPackageWritten]?: (name: string) => void;
+}
+
 export interface PublishOptions {
 	/**
 	 * Output directory override for published files (.fui + atlas PNGs).

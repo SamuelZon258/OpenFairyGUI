@@ -6,6 +6,8 @@ This document defines the publish plugin contract currently supported by the Ope
 
 Node's separate `preflightPublish` check neither discovers nor loads plugins. The host supplies the complete inventory for the confined environment (name, publisher, approval and dependency names). It must match the transitive closure required by the policy. Missing, extra, duplicate, wrong-protocol and unapproved entries block the plan. The host must also attest to confinement of global plugins and delayed writes. Inventory is not evidence of loading or successful generation.
 
+The confined `runPublisher` entry never discovers plugins; the copy has no `plugins/` directory. The host pins module identities and dependencies inside confinement. It supplies preloaded hooks only for directly required native plugins. The runner passes them to `publishNode` in policy order, or passes `[]`. Start hooks cannot rewrite the selection, outputs or candidate model. Hook failures abort the run. Official dispatch accepts no Node hooks. The host must confine the project, user and global plugins actually visible to the editor. Do not run if loading or subsequent writes cannot be constrained.
+
 Only the Node.js adapter, `publishNode()` from `@openfairygui/functions/node`, automatically discovers and loads publish plugins from a project's `plugins/` directory.
 
 - The low-level `publish()` kernel does not access the Node.js filesystem. It runs only the hooks supplied through `PublishOptions.plugins`.
