@@ -112,8 +112,10 @@ function addUnknownReferences(target: ReferenceScan, ownerPackageId: string, val
 		return;
 	}
 	if (typeof value === 'string') {
-		if (value.startsWith('ui://') && !/\s/.test(value)) addUiReference(target, ownerPackageId, value);
-		else addTextReferences(target, ownerPackageId, value);
+		// Gear and override text can start with a URL immediately followed by inline markup.
+		if (value.startsWith('ui://') && !/[\s<>[\]"']/.test(value) && !value.includes('ui://', 5)) {
+			addUiReference(target, ownerPackageId, value);
+		} else addTextReferences(target, ownerPackageId, value);
 	}
 }
 
@@ -184,10 +186,14 @@ function collectComponentReferences(
 			child.getPropertyOverrides?.().map((property) => property.value),
 		);
 		for (const gear of child.listGears?.() ?? []) {
+			if (gear.getGearType() === GearType.Icon) {
+				for (const value of [...Object.values(gear.getPageValues()), gear.getDefaultValue()]) {
+					if (typeof value === 'string') addUiReference(target, ownerPackageId, value);
+				}
+				continue;
+			}
 			const values =
-				gear.getGearType() === GearType.Text || gear.getGearType() === GearType.Icon
-					? Object.values(gear.getPageValues())
-					: gear.getValues();
+				gear.getGearType() === GearType.Text ? Object.values(gear.getPageValues()) : gear.getValues();
 			addUnknownReferences(target, ownerPackageId, values);
 			addUnknownReferences(target, ownerPackageId, gear.getDefaultValue?.());
 		}

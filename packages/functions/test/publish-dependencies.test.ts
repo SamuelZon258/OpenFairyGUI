@@ -775,3 +775,75 @@ test('URL-only migration resolves the rewritten Loader package name in the nativ
 		{ id: 'shared01', name: 'Shared' },
 	]);
 });
+
+test('publish: compound Text Gear URLs select local items and foreign dependencies independently', async (t) => {
+	const doc = new Document();
+	const main = doc.createPackage('Main').setId('main0001');
+	doc.createPackage('Common')
+		.setId('common01')
+		.addResource(doc.createImageResource('remote.png').setId('remote').setWidth(8).setHeight(8).setExported(true));
+	for (const [id, name] of [
+		['used', 'used'],
+		['unused', 'icon'],
+		['exact', 'icon[1]'],
+	] as const)
+		main.addResource(doc.createImageResource(`${name}.png`).setId(id).setPath('/').setWidth(8).setHeight(8));
+	const component = doc.createComponent('Host').setId('host').setSize(100, 100).setExported(true);
+	main.addResource(component);
+	const controller = doc.createController('state');
+	controller.addPage(doc.createControllerPage('active').setId('0'));
+	component.addController(controller);
+	const text = doc.createGTextField('text').setId('text');
+	text.addGear(
+		doc
+			.createGear()
+			.setGearType(GearType.Text)
+			.setController(controller)
+			.setPages('0')
+			.setPageValues({ '0': 'ui://main0001used[img]ui://common01remote[/img]' }),
+	);
+	component.addChild(text);
+	const icon = doc.createGLoader('icon').setId('icon');
+	icon.addGear(
+		doc
+			.createGear()
+			.setGearType(GearType.Icon)
+			.setController(controller)
+			.setPages('0')
+			.setPageValues({ '0': 'ui://Main/icon[1]' }),
+	);
+	component.addChild(icon);
+	const output = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-compound-gear-'));
+	t.teardown(() => fs.rm(output, { recursive: true, force: true }));
+	const basePath = path.join(output, 'assets');
+	await fs.mkdir(path.join(basePath, 'Main'), { recursive: true });
+	await sharp({ create: { width: 8, height: 8, channels: 4, background: '#ff0000' } })
+		.png()
+		.toFile(path.join(basePath, 'Main', 'used.png'));
+	await fs.copyFile(path.join(basePath, 'Main', 'used.png'), path.join(basePath, 'Main', 'icon[1].png'));
+	await doc.transform(
+		publish({
+			output,
+			packages: ['Main'],
+			basePath,
+			fileExtension: 'fui',
+			compressed: false,
+			encoder: sharp,
+			fs: createFs(),
+			codeGeneration: false,
+		}),
+	);
+	const bytes = await fs.readFile(path.join(output, 'Main.fui'));
+	t.deepEqual(parseDependencies(bytes), [{ id: 'common01', name: 'Common' }]);
+	const ids = parseItemIds(bytes);
+	t.true(ids.includes('used'));
+	t.true(ids.includes('exact'));
+	t.false(ids.includes('unused'));
+	t.deepEqual(
+		main
+			.listAtlases()
+			.flatMap((atlas) => atlas.listSprites().map((sprite) => sprite.getItemId()))
+			.sort(),
+		['exact', 'used'],
+	);
+});
