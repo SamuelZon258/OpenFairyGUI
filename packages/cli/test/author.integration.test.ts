@@ -694,7 +694,7 @@ for (const boundary of ['first verify', 'second verify', 'dispatch', 'job guard'
 	});
 }
 
-function consumerFixture(t: ExecutionContext) {
+function consumerFixture(t: ExecutionContext, configure?: (doc: Document) => void) {
 	return authorFixture(t, 'native', 'none', (doc, profile) => {
 		profile.outputs[0].template = '{package}_fui.bytes';
 		for (const rule of profile.outputs.slice(1)) rule.packages = ['Bag'];
@@ -719,6 +719,7 @@ function consumerFixture(t: ExecutionContext) {
 			doc.createGComponent('purchase').setId('buy').setPackageId('bag00001').setSrc('panel').setSize(32, 16),
 		);
 		shop.addResource(owner);
+		configure?.(doc);
 	});
 }
 
@@ -768,6 +769,50 @@ test.serial('T5 P1 scope: missing publisher and saved selection expansion are in
 	t.is(calls.length, 0);
 	t.deepEqual(await liveTree(root), before);
 });
+
+test.serial(
+	'T5 P1 scope: saved selection expansion still reports the authorized bitmap font atlas requirement',
+	async (t) => {
+		const { host, root, calls, commit } = await consumerFixture(t, (doc) => {
+			const bag = doc.getRoot().getPackage('Bag')!;
+			bag.addResource(
+				doc
+					.createFontResource('Digits')
+					.setId('font0001')
+					.setPath('/')
+					.setFileName('Digits.fnt')
+					.setExported(true),
+			);
+			bag.addResource(
+				doc
+					.createImageResource('glyph')
+					.setId('glyph001')
+					.setPath('/')
+					.setFileName('glyph.png')
+					.setWidth(1)
+					.setHeight(1),
+			);
+		});
+		commit.publish.packages.push('Shop');
+		await fs.writeFile(path.join(root, 'assets/Bag/Digits.fnt'), 'char id=65 img=glyph001');
+		await fs.writeFile(
+			path.join(root, 'assets/Bag/glyph.png'),
+			Buffer.from(
+				'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+				'base64',
+			),
+		);
+		const before = await liveTree(root);
+		const result = await runSavedPublish(root, host);
+		t.is(result.status, 'blocked');
+		t.is(calls.length, 0);
+		t.deepEqual(await liveTree(root), before);
+		t.deepEqual(result.blockers.map(({ code, target }) => `${code}:${target}`).sort(), [
+			'output_required:Bag/atlas',
+			'scope_unknown:packages',
+		]);
+	},
+);
 
 test.serial('T5 P1 scope: unknown scope carries the safe full proposal only as candidates', async (t) => {
 	const { host, root, calls, commit } = await authorFixture(t, 'native', 'none', (doc) => {

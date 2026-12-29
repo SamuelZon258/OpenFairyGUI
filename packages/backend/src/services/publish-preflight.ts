@@ -302,14 +302,6 @@ export async function preflightNodePublish(
 	if (host.branch !== '' && project.branches.filter((b) => b === host.branch).length !== 1)
 		report('branch_ambiguous', 'branch', 'Grant a unique saved branch.');
 	function checkScope(plan: PublishPlan) {
-		// A saved publication may not expand its fixed selection, even when another check also denies execution.
-		if (
-			exactSelection &&
-			plan.scope === 'selection' &&
-			(plan.publishPackages.length !== changed.length ||
-				plan.publishPackages.some((name) => !changed.includes(name)))
-		)
-			report('scope_unknown', 'packages', 'Authorize an exact selection including all required consumers.');
 		if (plan.scope === 'full' && host.allowFull !== true)
 			report('full_not_allowed', 'packages', 'Grant an explicit full publish.');
 		for (const name of plan.publishPackages)
@@ -331,6 +323,14 @@ export async function preflightNodePublish(
 			plan = planPublish(project, changed, plan.profile);
 			checkScope(plan);
 		}
+		// A fixed selection limits execution, not the authorized font reads needed to report other blockers.
+		if (
+			exactSelection &&
+			plan.scope === 'selection' &&
+			(plan.publishPackages.length !== changed.length ||
+				plan.publishPackages.some((name) => !changed.includes(name)))
+		)
+			report('scope_unknown', 'packages', 'Authorize an exact selection including all required consumers.');
 		for (const blocker of plan.blockers) report(blocker.code, blocker.target, blocker.next);
 		result.fullProposal = plan.fullProposal;
 	}
