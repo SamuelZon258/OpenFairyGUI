@@ -1,5 +1,7 @@
 import {
-	projectSourceFiles,
+	type ProjectSourceSnapshot,
+	captureProjectSources,
+	staleProjectSources,
 	commitUamProjectSourcePaths,
 	materializeUamProject,
 	validateUamProject,
@@ -144,6 +146,32 @@ export class PersistenceService {
 		return this.sessionOperations.run(captured.sessionId, () => this.saveSessionExclusive(captured));
 	}
 
+	private async writeProject(
+		session: BackendSessionState,
+		fileSystem: BackendFileSystem,
+		fairyPath: string,
+		document: ReturnType<typeof materializeUamProject>,
+		writtenPaths: string[],
+		failedPaths: string[],
+	) {
+		const key = await fileSystem.resolvePath(fairyPath);
+		const targets = session.committedSources.get(fileSystem) ?? new Map<string, ProjectSourceSnapshot>();
+		const previous = targets.get(key);
+		const current = captureProjectSources(session.project);
+		const warnings = await writeSessionProject({
+			fileSystem,
+			document,
+			fairyPath,
+			moveDestinations: moveDestinations(this.context, session, fileSystem, previous?.files, current.files),
+			...staleProjectSources(previous, current),
+			writtenPaths,
+			failedPaths,
+		});
+		targets.set(key, current);
+		session.committedSources.set(fileSystem, targets);
+		return warnings;
+	}
+
 	private finishSuccessfulSave(session: BackendSessionState): void {
 		session.lastSavedRevision = session.revision;
 		session.dirty = false;
@@ -280,22 +308,15 @@ export class PersistenceService {
 			revision: session.revision,
 		});
 		try {
-			const warnings = await writeSessionProject({
+			const warnings = await this.writeProject(
+				session,
 				fileSystem,
-				document: materializeUamProject(session.project),
-				fairyPath: session.fairyPath,
-				moveDestinations: moveDestinations(this.context, session, fileSystem, session.fairyPath),
-				staleSourceFiles: [...session.pendingStaleSourceFiles.values()],
-				staleResourceFolders: [...session.pendingStaleResourceFolders.values()],
-				staleBranchDirectories: [...session.pendingStaleBranchDirectories.values()],
-				writtenPaths: committedPaths,
+				session.fairyPath,
+				materializeUamProject(session.project),
+				committedPaths,
 				failedPaths,
-			});
-			session.savedResourceFiles = projectSourceFiles(session.project);
+			);
 			session.fileSystem ??= fileSystem;
-			session.pendingStaleSourceFiles.clear();
-			session.pendingStaleResourceFolders.clear();
-			session.pendingStaleBranchDirectories.clear();
 			commitUamProjectSourcePaths(session.project);
 			this.finishSuccessfulSave(session);
 			return success('authoring', startedAt, toSessionSnapshot(session, this.context.capabilities), {
@@ -538,31 +559,15 @@ export class PersistenceService {
 		});
 		try {
 			const isSessionStorageTarget = fileSystem === session.fileSystem && fairyPath === session.fairyPath;
-			const warnings = await writeSessionProject({
+			const warnings = await this.writeProject(
+				session,
 				fileSystem,
-				document,
 				fairyPath,
-				moveDestinations: moveDestinations(this.context, session, fileSystem, fairyPath),
-				staleSourceFiles: isSessionStorageTarget ? [...session.pendingStaleSourceFiles.values()] : [],
-				staleResourceFolders: isSessionStorageTarget ? [...session.pendingStaleResourceFolders.values()] : [],
-				staleBranchDirectories: isSessionStorageTarget
-					? [...session.pendingStaleBranchDirectories.values()]
-					: [],
+				document,
 				writtenPaths,
 				failedPaths,
-			});
-			if (isSessionStorageTarget) {
-				session.pendingStaleSourceFiles.clear();
-				session.pendingStaleResourceFolders.clear();
-				session.pendingStaleBranchDirectories.clear();
-			}
-			if (storageTarget && !isSessionStorageTarget) {
-				session.pendingStaleSourceFiles.clear();
-				session.pendingStaleResourceFolders.clear();
-				session.pendingStaleBranchDirectories.clear();
-			}
+			);
 			if (isSessionStorageTarget || storageTarget) {
-				session.savedResourceFiles = projectSourceFiles(session.project);
 				commitUamProjectSourcePaths(session.project);
 			}
 			reservation?.commit(session);

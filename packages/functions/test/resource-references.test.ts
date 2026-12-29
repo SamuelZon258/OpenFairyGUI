@@ -1,9 +1,22 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'ava';
+import sharp from 'sharp';
 import { Document } from '@openfairygui/core';
-import { applyUamTransaction, type UamProject, type UamTransactionOperation } from '@openfairygui/core/uam';
+import { NodeIO } from '@openfairygui/core/node';
+import {
+	applyUamTransaction,
+	liftDocumentToUamProject,
+	materializeUamProject,
+	writeProjectFromUam,
+	type UamProject,
+	type UamTransactionOperation,
+} from '@openfairygui/core/uam';
 import { createMinimalUamProject, createUamDisplayNodeBase } from '@openfairygui/test-utils';
 import { planResourceMove } from '../src/index.js';
+import { resolveImagePath } from '../src/publish/package-context.js';
 import { collectPackageResourceReferences } from '../src/publish/resource-references.js';
 
 test('resource reference scanner separates local resources from external packages', (t) => {
@@ -335,3 +348,127 @@ test('moving a component cannot bind implicit children to an equal destination i
 	image.exported = false;
 	t.deepEqual(planResourceMove(project, { ...request, source: selector }).operations, []);
 });
+
+for (const kind of ['list', 'tree'] as const) {
+	test(`bare ${kind} src cannot lose its local target or rebind to a namesake`, (t) => {
+		const project = moveProject();
+		const pkg = project.packages[0]!;
+		const host = pkg.resources[1]!;
+		assert(host.kind === 'component');
+		const panel = structuredClone(host);
+		panel.id = 'panel';
+		panel.name = 'Panel';
+		panel.component.displayList = [];
+		pkg.resources.push(panel);
+		const doc = materializeUamProject(project);
+		const owner = doc.getRoot().getPackage(pkg.name)!.getComponent(host.name)!;
+		const list = kind === 'list' ? doc.createGList(kind) : doc.createGTree(kind);
+		list.setId('choices').setSrc('panel');
+		owner.addChild(list);
+		const baseline = liftDocumentToUamProject(doc);
+		const destinationPkg = baseline.packages[1]!;
+		const panelMove = { ...move, selector: { ...source, resourceId: panel.id } };
+		const hostMove = { ...move, selector: { ...source, resourceId: host.id } };
+		t.notThrows(() => applyUamTransaction(baseline, [panelMove, hostMove]));
+		t.throws(() => applyUamTransaction(baseline, [panelMove]), { message: /bare .*src/i });
+		destinationPkg.resources.push(structuredClone(panel));
+		t.throws(() => applyUamTransaction(baseline, [hostMove]), { message: /bare .*src/i });
+		t.deepEqual(planResourceMove(baseline, { ...request, source: hostMove.selector }).operations, []);
+	});
+}
+
+test('bitmap glyphs keep their package-local images; ignored or ambiguous rows are not clearance', (t) => {
+	const project = moveProject();
+	const pkg = project.packages[0]!;
+	const image = pkg.resources[0]!;
+	assert(image.kind === 'image');
+	pkg.resources.push({ ...image, id: 'fou917', name: 'h0', fileName: 'h0.png' });
+	const font = {
+		kind: 'font' as const,
+		id: 'fou916',
+		name: 'number3',
+		fileName: 'number3.fnt',
+		path: '/',
+		exported: true,
+		favorite: false,
+		branch: '',
+		branchItemIds: [],
+		sourceBytes: new Uint8Array(),
+	};
+	pkg.resources.push(font);
+	const setRows = (rows: string) => {
+		font.sourceBytes = new TextEncoder().encode(`info creator=UIBuilder\r\ncommon lineHeight=0\r\n${rows}\r\n`);
+	};
+	setRows('char id=48 img=fou917 xoffset=0 yoffset=0 xadvance=33');
+	t.deepEqual(planResourceMove(project, request).operations, [move]);
+	const glyphMove = { ...move, selector: { ...source, resourceId: 'fou917' } };
+	t.throws(() => applyUamTransaction(project, [glyphMove]), { message: /glyph/i });
+	t.deepEqual(planResourceMove(project, { ...request, source: glyphMove.selector }).operations, []);
+	for (const row of [
+		'char id=0 img=img001',
+		'char id=not-a-number img=img001',
+		'char id=49 img=img001 img=fou917',
+		'char id=49 img=img001=bad',
+		'char id=49 img=',
+		'char id=49 img="img001"',
+		'char id=49 img =img001',
+		'invalid img=img001',
+	]) {
+		setRows('char id=48 img=fou917\n' + row);
+		t.throws(() => applyUamTransaction(project, [move]), { message: /glyph|bitmap/i }, row);
+	}
+	for (const row of [
+		'char id=48 IMG=123',
+		'chars count=2\nchar id=48 img=fou917',
+		'char id=49 x=5 img=123 IMG=123',
+	]) {
+		font.sourceBytes = new TextEncoder().encode(`info face=Demo size=16\ncommon lineHeight=18\n${row}`);
+		t.throws(() => applyUamTransaction(project, [move]), { message: /glyph|bitmap/i }, row);
+	}
+	font.sourceBytes = new Uint8Array();
+	t.deepEqual(planResourceMove(project, request).operations, []);
+});
+
+test('resource moves reject serialized image name and implicit branch identity conflicts', (t) => {
+	for (const mode of ['url', 'branch', 'alias'] as const) {
+		const project = moveProject();
+		const pkg = project.packages[0]!;
+		const image = pkg.resources[0]!;
+		const host = pkg.resources[1]!;
+		assert(image.kind === 'image' && host.kind === 'component');
+		if (mode === 'branch') {
+			project.branches = ['night'];
+			pkg.branchNames = ['night'];
+			pkg.resources.push({ ...image, id: 'other', branch: 'night', name: 'Alias' });
+		} else {
+			host.component.properties.designImage = `ui://${pkg.name}/${image.name}`;
+			if (mode === 'alias') image.fileName = 'different.png';
+			else project.packages[1]!.resources.push({ ...image, id: 'other', name: 'Alias', path: '/existing/' });
+		}
+		t.throws(() => applyUamTransaction(project, [move]), undefined, mode);
+		t.deepEqual(planResourceMove(project, request).operations, [], mode);
+	}
+});
+
+for (const folder of ['/moved', '/moved/', '/']) {
+	test(`relocation keeps ${folder} and native resolveImagePath reads the reopened pixels`, async (t) => {
+		const project = moveProject();
+		const moved = applyUamTransaction(project, [{ ...move, destination: { ...destination, path: folder } }]);
+		const root = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-native-move-'));
+		t.teardown(() => fs.rm(root, { recursive: true, force: true }));
+		const fairyPath = path.join(root, 'Move.fairy');
+		const io = new NodeIO();
+		await writeProjectFromUam(io, moved, fairyPath);
+		const doc = await io.readProject(fairyPath, { hydrateResourceBytes: true });
+		const target = doc.getRoot().getPackage('Shared')!;
+		const image = target.listImageResources()[0]!;
+		t.is(image.getPath(), folder);
+		const resolved = resolveImagePath(image, target, path.join(root, 'assets'));
+		t.is(path.normalize(resolved), path.join(root, 'assets/Shared', folder, 'background.png'));
+		t.deepEqual(
+			new Uint8Array(await fs.readFile(resolved)),
+			moved.packages[1]!.resources.find((r) => r.kind === 'image')!.sourceBytes,
+		);
+		t.deepEqual([...(await sharp(resolved).ensureAlpha().raw().toBuffer()).subarray(0, 4)], [255, 0, 0, 255]);
+	});
+}

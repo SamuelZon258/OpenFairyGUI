@@ -31,19 +31,15 @@ export interface BackendSessionState {
 	project: import('@openfairygui/core/uam').UamProject;
 	/** Keep move obligations across later edits, scratch saves and storage rebinding. */
 	resourceMoves?: import('@openfairygui/core/uam').UamResourceMoveOperation[];
-	resourceMembershipChanges?: Map<string, Map<string, 'added' | 'removed'>>;
-	savedResourceFiles?: Map<string, import('@openfairygui/core/project-io').ProjectSourceFile>;
+	resourceMembershipChanges?: Map<string, Map<string, number>>;
+	unprovenScratchMoves?: boolean;
+	// Only an import or completed write establishes ownership, never an in-memory binding.
+	committedSources: WeakMap<BackendFileSystem, Map<string, import('@openfairygui/core/uam').ProjectSourceSnapshot>>;
 	readDiagnostics: import('@openfairygui/core').ProjectDiagnostic[];
 	readComplete: boolean;
 	uamFidelity: 'full' | 'unsupported';
 	revision: number;
 	lastSavedRevision: number;
-	/** Package-controlled files deferred until a successful replacement project write. */
-	pendingStaleSourceFiles: Map<string, import('@openfairygui/core/project-io').ProjectSourceFile>;
-	/** Empty resource directories deferred until a successful replacement project write. */
-	pendingStaleResourceFolders: Map<string, import('@openfairygui/core/project-io').ProjectResourceFolder>;
-	/** Removed package-branch and root-branch directories deferred until controlled files are replaced. */
-	pendingStaleBranchDirectories: Map<string, import('@openfairygui/core/project-io').ProjectBranchDirectory>;
 	dirty: boolean;
 	lockHeld: boolean;
 	closed: boolean;

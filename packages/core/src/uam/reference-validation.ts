@@ -18,7 +18,7 @@ function isPublishedImage(pkg: UamPackage, image: UamImageResource): boolean {
 }
 
 // ProjectWriter emits the image filename and ProjectReader strips its last word extension.
-function reopenedImageName(image: UamImageResource): string {
+export function reopenedImageName(image: UamImageResource): string {
 	return (image.fileName || image.name).replace(/\.\w+$/, '');
 }
 

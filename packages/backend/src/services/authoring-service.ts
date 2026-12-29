@@ -1,11 +1,4 @@
-import type { ProjectBranchDirectory, ProjectResourceFolder, ProjectSourceFile } from '@openfairygui/core/project-io';
-import {
-	staleBranchDirectories,
-	staleResourceFolders,
-	staleSourceFiles,
-	isResourceMove,
-	type UamProject,
-} from '@openfairygui/core/uam';
+import { isResourceMove } from '@openfairygui/core/uam';
 import { type ApplyUamTransactionAppError, applyUamTransactionAppAsync } from '@openfairygui/functions/uam';
 import type { BackendDiagnostic } from '../contracts.js';
 import type {
@@ -18,51 +11,13 @@ import type {
 	ResourceMoveBlockedError,
 	TransactionPreviewError,
 } from '../runtime/contracts.js';
-import { checkResourceMoves, projectMembershipChanges } from './resource-move-policy.js';
+import { checkResourceMoves, projectMembershipChanges, isUnprovenScratchMove } from './resource-move-policy.js';
 import type { CacheService } from './cache-service.js';
-import { type BackendContext, type BackendSessionState, failure, success } from './context.js';
+import { type BackendContext, failure, success } from './context.js';
 import type { EventService } from './event-service.js';
 import type { SessionOperationQueue } from './session-operation-queue.js';
 import { createSessionNotFoundError, createStaleWriteError, toSessionSnapshot } from './session-utils.js';
 import { PreviewBudgetError, previewTransactionImpact } from './transaction-preview.js';
-
-function sourceFileKey(source: ProjectSourceFile): string {
-	return [source.branch, source.packageName, source.path, source.fileName].join('\0');
-}
-
-function resourceFolderKey(folder: ProjectResourceFolder): string {
-	return [folder.branch, folder.packageName, folder.path].join('\0');
-}
-
-function branchDirectoryKey(directory: ProjectBranchDirectory): string {
-	return [directory.branch, directory.packageName ?? ''].join('\0');
-}
-
-function recordStaleProjectFiles(
-	session: BackendSessionState,
-	previousProject: UamProject,
-	nextProject: UamProject,
-): void {
-	if (!session.fileSystem) return;
-	for (const source of staleSourceFiles(previousProject, nextProject)) {
-		session.pendingStaleSourceFiles.set(sourceFileKey(source), source);
-	}
-	for (const source of staleSourceFiles(nextProject, previousProject)) {
-		session.pendingStaleSourceFiles.delete(sourceFileKey(source));
-	}
-	for (const folder of staleResourceFolders(previousProject, nextProject)) {
-		session.pendingStaleResourceFolders.set(resourceFolderKey(folder), folder);
-	}
-	for (const folder of staleResourceFolders(nextProject, previousProject)) {
-		session.pendingStaleResourceFolders.delete(resourceFolderKey(folder));
-	}
-	for (const directory of staleBranchDirectories(previousProject, nextProject)) {
-		session.pendingStaleBranchDirectories.set(branchDirectoryKey(directory), directory);
-	}
-	for (const directory of staleBranchDirectories(nextProject, previousProject)) {
-		session.pendingStaleBranchDirectories.delete(branchDirectoryKey(directory));
-	}
-}
 
 function toBackendDiagnostics(error: ApplyUamTransactionAppError): BackendDiagnostic[] {
 	return error.diagnostics.length > 0
@@ -289,7 +244,13 @@ export class AuthoringService {
 		session.resourceMembershipChanges = projectMembershipChanges(session, input.operations, result.project);
 		const moves = input.operations.filter(isResourceMove);
 		if (moves.length) (session.resourceMoves ??= []).push(...moves);
-		recordStaleProjectFiles(session, session.project, result.project);
+		if (
+			moves.length &&
+			session.fileSystem &&
+			session.fileSystem === this.context.isolatedScratchFileSystem &&
+			isUnprovenScratchMove(session.project, input.operations)
+		)
+			session.unprovenScratchMoves = true;
 		session.project = result.project;
 		session.revision += 1;
 		session.dirty = true;

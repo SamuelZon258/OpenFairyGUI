@@ -378,9 +378,10 @@ function sessionState(runtime: BackendRuntime, sessionId: string) {
 	return structuredClone({
 		snapshot: snapshot.data,
 		project: session.project,
-		pendingFiles: session.pendingStaleSourceFiles,
-		pendingFolders: session.pendingStaleResourceFolders,
-		pendingBranches: session.pendingStaleBranchDirectories,
+		committedSources: session.fileSystem ? session.committedSources.get(session.fileSystem) : undefined,
+		resourceMoves: session.resourceMoves,
+		membership: session.resourceMembershipChanges,
+		unprovenScratchMoves: session.unprovenScratchMoves,
 		cache: cache.data,
 		events: events.data,
 		eventSequence: eventService.sequence,

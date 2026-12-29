@@ -23,8 +23,8 @@ The root re-exports the complete `/uam` API. `BinaryReader` and `BinaryWriter` a
 | Entrypoint | Boundary |
 |---|---|
 | `@openfairygui/core` | Runtime-neutral property model, `Document`, UAM, binary protocol, and project I/O with an injected filesystem. |
-| `@openfairygui/core/uam` | Focused UAM models, normalization, validation, transactions, and lift/materialize APIs. |
-| `@openfairygui/core/project-io` | Project I/O through a caller-provided `FileSystem`, without binding to Node.js or a browser host. |
+| `@openfairygui/core/uam` | Focused UAM models, normalization, validation, transactions, and lift/materialize APIs. `captureProjectSources` and `staleProjectSources` record and compare managed paths without retaining source bytes. |
+| `@openfairygui/core/project-io` | Project I/O through a caller-provided `FileSystem`, without binding to Node.js or a browser host. `parseFnt` reads BMFont text; it is a permissive parser, not a validator. |
 | `@openfairygui/core/node` | Node.js filesystem entrypoint exposing `NodeIO`. |
 | `@openfairygui/core/web` | Browser project I/O through `WebIO` and the File System Access API adapter. |
 | `@openfairygui/core/image-validation-worker` | Standalone bundler entry for the browser image-validation Worker, not a regular application module; package metadata preserves its message-listener initialization side effect. |

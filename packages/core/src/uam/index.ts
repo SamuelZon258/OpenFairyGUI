@@ -99,7 +99,12 @@ export {
 	normalizeUamProject,
 } from './normalize.js';
 export { assertValidUamProject, validateUamProject } from './validate.js';
-export { projectSourceFiles } from './project-source-files.js';
+export {
+	projectSourceFiles,
+	captureProjectSources,
+	staleProjectSources,
+	type ProjectSourceSnapshot,
+} from './project-source-files.js';
 export { isResourceMove, type UamResourceMoveOperation } from './transaction-shared.js';
 export { describeResourceMoves } from './resource-move.js';
 export { validateUamReferences } from './reference-validation.js';

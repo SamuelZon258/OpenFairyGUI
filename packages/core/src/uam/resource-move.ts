@@ -1,10 +1,11 @@
 import { TransitionActionType } from '../constants.js';
+import { parseFnt } from '../utils/fnt-parser.js';
 import { normalizeResourceFolderPath } from '../utils/resource-folder.js';
 import type { UamComponentResource, UamPackage, UamProject, UamResource } from './model.js';
 import { normalizeUamProject } from './normalize.js';
 import { isSafeBranchName } from './preflight/values.js';
-import { primaryResourceFileName } from './preflight/resources.js';
-import { validateUamReferences } from './reference-validation.js';
+import { serializedAssetFileName } from './project-source-files.js';
+import { reopenedImageName, validateUamReferences } from './reference-validation.js';
 import type { UamResourceMoveOperation } from './transaction-shared.js';
 import { asTransactionError } from './transaction-shared.js';
 import { validateUamProject } from './validate.js';
@@ -28,6 +29,17 @@ function resolve(project: UamProject, packageId: string, id: string): Target {
 	return { pkg, resource };
 }
 
+function reopenedName(resource: UamResource): string {
+	if (resource.kind === 'component') return resource.name;
+	if (resource.kind === 'image') return reopenedImageName(resource);
+	const filename = serializedAssetFileName(resource);
+	return filename.replace(resource.kind === 'swf' ? /\.swf$/i : /\.\w+$/, '');
+}
+
+function sameResourceName(a: UamResource, b: UamResource) {
+	return a.kind === b.kind && (a.name === b.name || reopenedName(a) === reopenedName(b));
+}
+
 function resolveUrl(project: UamProject, url: string): Target {
 	const key = url.slice(5);
 	const slash = key.indexOf('/');
@@ -46,15 +58,25 @@ function resolveUrl(project: UamProject, url: string): Target {
 		project.packages.filter((p) => p.name === prefix || p.id === prefix),
 		url,
 	);
+	function matches(item: UamResource, candidate: string) {
+		return item.id === name || candidate === name || candidate.replace(/\.[^.]+$/, '') === name;
+	}
 	const resource = unique(
-		pkg.resources.filter((r) => r.id === name || r.name === name || r.name.replace(/\.[^.]+$/, '') === name),
+		pkg.resources.filter((item) => matches(item, item.name)),
 		url,
 	);
+	if (
+		unique(
+			pkg.resources.filter((item) => matches(item, reopenedName(item))),
+			`serialized ${url}`,
+		) !== resource
+	)
+		throw new Error(`Changed URL identity after serialization: ${url}.`);
 	return { pkg, resource };
 }
 
 function fileName(resource: UamResource): string {
-	return resource.kind === 'component' ? `${resource.name}.xml` : primaryResourceFileName(resource);
+	return resource.kind === 'component' ? `${resource.name}.xml` : serializedAssetFileName(resource);
 }
 
 function filePath(resource: UamResource): string {
@@ -89,7 +111,7 @@ function checkDestination(pkg: UamPackage, resource: UamResource, path: string):
 			current === target ||
 			target.startsWith(`${current}/`) ||
 			current.startsWith(`${target}/`) ||
-			(item.kind === resource.kind && item.name === resource.name)
+			sameResourceName(item, resource)
 		)
 			throw new Error(`Destination conflict for ${pkg.id}/${resource.id} at ${target}.`);
 	}
@@ -129,6 +151,49 @@ function visitUrls(value: unknown, path: string, visit: (url: string, path: stri
 		if (!supported || !entry.startsWith('ui://')) throw new Error(`Unsupported resource reference at ${field}.`);
 		record[key] = visit(entry, field);
 	}
+}
+
+/** The publishing parser is tolerant. Migration additionally needs every glyph row to be accounted for. */
+function bitmapGlyphImages(bytes: Uint8Array, label: string): string[] {
+	const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+	const { glyphs } = parseFnt(text);
+	const ids = new Set<number>();
+	let declaredCount: number | undefined;
+	const invalid = () => new Error(`Unproven bitmap glyph references in ${label}.`);
+	for (const line of text.split(/\r?\n/)) {
+		const [kind, ...tokens] = line.trim().split(/\s+/);
+		if (!kind) continue;
+		if (kind === 'chars') {
+			if (declaredCount !== undefined || tokens.length !== 1 || !/^count=\d+$/.test(tokens[0]!)) throw invalid();
+			declaredCount = Number(tokens[0]!.slice('count='.length));
+			continue;
+		}
+		if (kind !== 'char') {
+			if (
+				!/^(info|common|page|kerning|kernings)$/.test(kind) ||
+				tokens.some((token) => /^(img|char)\b/i.test(token))
+			)
+				throw invalid();
+			continue;
+		}
+		const glyph = glyphs[ids.size];
+		if (!glyph || ids.has(glyph.charId) || glyph.charId <= 0 || glyph.charId > 0x10ffff) throw invalid();
+		const keys = new Set<string>();
+		for (const token of tokens) {
+			const match = /^(id|img|x|y|width|height|xoffset|yoffset|xadvance|page|chnl)=([^=\s]+)$/.exec(token);
+			if (!match || keys.has(match[1]!)) throw invalid();
+			const key = match[1]!;
+			const value = match[2]!;
+			if (key === 'img' ? !/^[\w-]+$/.test(value) || glyph.img !== value : !/^-?\d+$/.test(value))
+				throw invalid();
+			keys.add(key);
+		}
+		if (!keys.has('id') || keys.has('img') !== Boolean(glyph.img)) throw invalid();
+		ids.add(glyph.charId);
+	}
+	if (!ids.size || ids.size !== glyphs.length || (declaredCount !== undefined && declaredCount !== ids.size))
+		throw invalid();
+	return glyphs.flatMap((glyph) => (glyph.img ? [glyph.img] : []));
 }
 
 function assertValidGraph(project: UamProject): void {
@@ -183,13 +248,13 @@ export function projectResourceMoves(
 			throw new Error(`Invalid or repeated move of ${pkg.id}/${id}.`);
 		if (resource.kind !== 'component' && resource.kind !== 'image')
 			throw new Error(`Unsupported move kind ${resource.kind}.`);
+		if (resource.kind === 'image' && !resource.fileName)
+			throw new Error(`Missing image file name for ${pkg.id}/${id}.`);
 		if (
 			resource.branch ||
 			resource.branchItemIds.some(Boolean) ||
 			pkg.resources.some(
-				(item) =>
-					item.branchItemIds.includes(id) ||
-					(item.branch && item.name === resource.name && item.kind === resource.kind),
+				(item) => item.branchItemIds.includes(id) || (item.branch && sameResourceName(item, resource)),
 			)
 		)
 			throw new Error(`Unsupported branch mapping for ${pkg.id}/${id}.`);
@@ -217,6 +282,23 @@ export function projectResourceMoves(
 			});
 		}
 	});
+	const imagePackages = new Set<UamPackage>();
+	for (const { resource, pkg, destination } of moves) {
+		if (resource.kind === 'image' && destination !== pkg) {
+			imagePackages.add(pkg);
+			imagePackages.add(destination);
+		}
+	}
+	for (const pkg of imagePackages) {
+		for (const font of pkg.resources) {
+			if (font.kind !== 'font' || /\.(ttf|ttc|otf)$/i.test(font.fileName ?? '')) continue;
+			for (const id of bitmapGlyphImages(font.sourceBytes!, `${pkg.id}/${font.id}`)) {
+				const { resource } = resolve(project, pkg.id, id);
+				if (resource.kind !== 'image' || (destinations.get(resource) ?? pkg) !== pkg)
+					throw new Error(`Cannot preserve glyph image ${pkg.id}/${id} for ${font.id}.`);
+			}
+		}
+	}
 	const legacyComponents = new Set<UamResource>(
 		moves.filter(({ op }) => op.kind === 'moveComponent').map((move) => move.resource),
 	);
@@ -244,6 +326,16 @@ export function projectResourceMoves(
 			return target;
 		}
 		for (const node of component.component.displayList) {
+			if ((node.kind === 'list' || node.kind === 'tree') && node.src && !node.src.startsWith('ui://')) {
+				const original = resolve(project, owner.id, node.src);
+				if (
+					original.resource.kind !== 'component' ||
+					(destinations.get(original.resource) ?? owner) !== finalOwner
+				)
+					throw new Error(`Cannot preserve bare ${node.kind} src at ${base}.${node.id}.`);
+				bind(original, `displayList.${node.id}.src`);
+				continue;
+			}
 			const ref =
 				'resource' in node
 					? node.resource

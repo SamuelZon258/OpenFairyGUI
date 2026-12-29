@@ -108,7 +108,9 @@ export function resolveImagePath(resource: ImageResource, pkg: Package, basePath
 	const fileName = resolveImageFileName(resource);
 	const resourcePath = resource.getPath() ?? '/';
 	const packageBasePath = resolvePackageAssetsBasePath(basePath, resource);
-	return `${packageBasePath}/${pkg.getName()}${resourcePath}${fileName}`;
+	// ProjectWriter accepts both /folder and /folder/ without changing the stored path.
+	const folder = resourcePath.endsWith('/') ? resourcePath : `${resourcePath}/`;
+	return `${packageBasePath}/${pkg.getName()}${folder}${fileName}`;
 }
 
 export function resolveImageFileName(resource: ImageResource): string {

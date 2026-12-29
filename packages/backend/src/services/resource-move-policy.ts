@@ -1,6 +1,7 @@
+import type { ProjectSourceFile } from '@openfairygui/core/project-io';
 import {
 	isResourceMove,
-	projectSourceFiles,
+	type ProjectSourceSnapshot,
 	describeResourceMoves,
 	type UamProject,
 	type UamTransactionOperation,
@@ -38,12 +39,13 @@ export async function checkResourceMoves(
 		!operations.some((op) => op.kind === 'relocateResource')
 	)
 		return null;
+	if (session.unprovenScratchMoves) return blocked('Original scratch move bindings cannot be proven for export.');
 	const changes = editing
 		? projectMembershipChanges(session, batch, check.project)
 		: session.resourceMembershipChanges;
 	if (changes)
 		for (const [id, packages] of changes) {
-			if (new Set(packages.values()).size > 1)
+			if (new Set(Array.from(packages.values(), Math.sign)).size > 1)
 				return blocked(
 					`Removing and introducing ${id} across packages requires a guarded move, not delete and add.`,
 				);
@@ -85,42 +87,64 @@ export async function checkResourceMoves(
 	return blocked('External resource references were not verified clear.');
 }
 
-/** Track net changes to real (package,id) memberships, not mere ID coincidences. */
+/** Scratch may run legacy compound edits. Never infer their original bindings from a later graph. */
+export function isUnprovenScratchMove(project: UamProject, batch: UamTransactionOperation[]): boolean {
+	if (!batch.every(isResourceMove)) return true;
+	if (batch.some((op) => op.kind === 'relocateResource')) return false;
+	try {
+		describeResourceMoves(project, batch);
+		return false;
+	} catch {
+		return true;
+	}
+}
+
+/** Signed counts preserve independent deletions even when approved transfers reuse a vacant slot. */
 export function projectMembershipChanges(
 	session: BackendSessionState,
 	batch: UamTransactionOperation[],
 	next: UamProject,
 ) {
-	if (
-		!batch.some(
-			(op) =>
-				op.kind === 'addResource' ||
-				op.kind === 'removeResource' ||
-				op.kind === 'addComponent' ||
-				op.kind === 'removeComponent' ||
-				op.kind === 'addPackage' ||
-				op.kind === 'removePackage',
-		)
-	)
-		return session.resourceMembershipChanges;
-	const changes = structuredClone(
-		session.resourceMembershipChanges ?? new Map<string, Map<string, 'added' | 'removed'>>(),
+	const transfers = batch.filter((op) => op.kind === 'moveComponent' || op.kind === 'relocateResource');
+	const edited = batch.some(
+		(op) =>
+			op.kind === 'addResource' ||
+			op.kind === 'removeResource' ||
+			op.kind === 'addComponent' ||
+			op.kind === 'removeComponent' ||
+			op.kind === 'addPackage' ||
+			op.kind === 'removePackage',
 	);
-	function record(from: UamProject, to: UamProject, change: 'added' | 'removed') {
-		for (const pkg of from.packages) {
-			const ids = new Set(to.packages.find((other) => other.id === pkg.id)?.resources.map((r) => r.id));
-			for (const resource of pkg.resources) {
-				if (ids.has(resource.id)) continue;
-				const entries = changes.get(resource.id) ?? new Map();
-				if (entries.has(pkg.id)) entries.delete(pkg.id);
-				else entries.set(pkg.id, change);
-				if (entries.size) changes.set(resource.id, entries);
-				else changes.delete(resource.id);
-			}
+	if (!edited && (!transfers.length || !session.resourceMembershipChanges?.size))
+		return session.resourceMembershipChanges;
+	const changes = structuredClone(session.resourceMembershipChanges ?? new Map<string, Map<string, number>>());
+	function record(id: string, packageId: string, delta: number) {
+		const entries = changes.get(id) ?? new Map<string, number>();
+		const count = (entries.get(packageId) ?? 0) + delta;
+		if (count) entries.set(packageId, count);
+		else entries.delete(packageId);
+		if (entries.size) changes.set(id, entries);
+		else changes.delete(id);
+	}
+	// A newly added membership follows its approved transfer. Moving an original does not undo an earlier removal.
+	for (const op of transfers) {
+		const id = op.kind === 'moveComponent' ? op.selector.componentResourceId : op.selector.resourceId;
+		const destination = op.kind === 'moveComponent' ? op.toPackageId : op.destination.packageId;
+		if ((changes.get(id)?.get(op.selector.packageId) ?? 0) > 0) {
+			record(id, op.selector.packageId, -1);
+			record(id, destination, 1);
 		}
 	}
-	record(session.project, next, 'removed');
-	record(next, session.project, 'added');
+	function difference(from: UamProject, to: UamProject, delta: number) {
+		for (const pkg of from.packages) {
+			const ids = new Set(to.packages.find((other) => other.id === pkg.id)?.resources.map((r) => r.id));
+			for (const resource of pkg.resources) if (!ids.has(resource.id)) record(resource.id, pkg.id, delta);
+		}
+	}
+	if (edited) {
+		difference(session.project, next, -1);
+		difference(next, session.project, 1);
+	}
 	return changes;
 }
 
@@ -128,7 +152,8 @@ export function moveDestinations(
 	policy: Pick<BackendRuntimeOptions, 'isolatedScratchFileSystem'>,
 	session: BackendSessionState,
 	fileSystem: BackendFileSystem,
-	fairyPath: string,
+	previous: ProjectSourceSnapshot['files'] | undefined,
+	current: ProjectSourceSnapshot['files'],
 ) {
 	if (
 		!session.resourceMoves?.length ||
@@ -136,10 +161,7 @@ export function moveDestinations(
 			!session.resourceMoves.some((op) => op.kind === 'relocateResource'))
 	)
 		return undefined;
-	const previous =
-		fileSystem === session.fileSystem && fairyPath === session.fairyPath ? session.savedResourceFiles : undefined;
-	const current = projectSourceFiles(session.project);
-	const targets = [];
+	const targets = new Set<ProjectSourceFile>();
 	for (const op of session.resourceMoves) {
 		const key =
 			op.kind === 'moveComponent'
@@ -155,7 +177,7 @@ export function moveDestinations(
 			saved.fileName !== target.fileName ||
 			saved.path !== target.path
 		)
-			targets.push(target);
+			targets.add(target);
 	}
-	return targets;
+	return [...targets];
 }

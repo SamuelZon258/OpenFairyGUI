@@ -7,8 +7,28 @@ export function defaultAssetSourcePath(resource: UamAssetResource): string {
 	return `/${[path, fileName].filter(Boolean).join('/')}`;
 }
 
-function sourceFileReference(packageName: string, resource: UamAssetResource): ProjectSourceFile | null {
-	const fileName = resource.fileName ?? ('file' in resource ? resource.file : '') ?? '';
+/** Match the concrete getter used by ProjectWriter, not an unused field of a generic asset. */
+export function serializedAssetFileName(resource: UamAssetResource): string {
+	switch (resource.kind) {
+		case 'movieClip':
+			return resource.fileName || `${resource.name}.jta`;
+		case 'image':
+		case 'font':
+			return resource.fileName || resource.name;
+		default:
+			return resource.file || resource.name;
+	}
+}
+
+function sourceFileReference(
+	packageName: string,
+	resource: UamAssetResource,
+	committed: boolean,
+): ProjectSourceFile | null {
+	if (committed && !(resource.sourceBytes instanceof Uint8Array)) return null;
+	const fileName = committed
+		? serializedAssetFileName(resource)
+		: (resource.fileName ?? ('file' in resource ? resource.file : '') ?? '');
 	if (!fileName) return null;
 	return {
 		packageName,
@@ -23,6 +43,10 @@ function sourceFileKey(source: ProjectSourceFile): string {
 }
 
 export function projectSourceFiles(project: UamProject): Map<string, ProjectSourceFile> {
+	return collectProjectSourceFiles(project, false);
+}
+
+function collectProjectSourceFiles(project: UamProject, committed: boolean) {
 	const sources = new Map<string, ProjectSourceFile>();
 	for (const pkg of project.packages) {
 		sources.set(`${pkg.id}/package.xml`, {
@@ -45,7 +69,7 @@ export function projectSourceFiles(project: UamProject): Map<string, ProjectSour
 							path: resource.path,
 							fileName: `${resource.name}.xml`,
 						}
-					: sourceFileReference(pkg.name, resource);
+					: sourceFileReference(pkg.name, resource, committed);
 			if (source) sources.set(`${pkg.id}/${resource.id}`, source);
 		}
 		for (const branch of branches) {
@@ -60,36 +84,35 @@ export function projectSourceFiles(project: UamProject): Map<string, ProjectSour
 	return sources;
 }
 
+function removed<T>(previous: Iterable<T>, current: Iterable<T>, key: (item: T) => string): T[] {
+	const nextKeys = new Set(Array.from(current, key));
+	return Array.from(previous).filter((item) => !nextKeys.has(key(item)));
+}
+
 export function staleSourceFiles(previousProject: UamProject, nextProject: UamProject): ProjectSourceFile[] {
-	const previous = projectSourceFiles(previousProject);
-	const nextKeys = new Set([...projectSourceFiles(nextProject).values()].map(sourceFileKey));
-	return [...previous.values()].filter((source) => !nextKeys.has(sourceFileKey(source)));
+	return removed(
+		projectSourceFiles(previousProject).values(),
+		projectSourceFiles(nextProject).values(),
+		sourceFileKey,
+	);
 }
 
 function resourceFolderKey(folder: ProjectResourceFolder): string {
 	return [folder.branch, folder.packageName, folder.path].join('\0');
 }
 
-export function staleResourceFolders(previousProject: UamProject, nextProject: UamProject): ProjectResourceFolder[] {
-	const previous = previousProject.packages.flatMap((pkg) =>
+function projectResourceFolders(project: UamProject): ProjectResourceFolder[] {
+	return project.packages.flatMap((pkg) =>
 		pkg.folders.map((folder) => ({
 			packageName: pkg.name,
 			branch: folder.branch,
 			path: folder.path,
 		})),
 	);
-	const nextKeys = new Set(
-		nextProject.packages.flatMap((pkg) =>
-			pkg.folders.map((folder) =>
-				resourceFolderKey({
-					packageName: pkg.name,
-					branch: folder.branch,
-					path: folder.path,
-				}),
-			),
-		),
-	);
-	return previous.filter((folder) => !nextKeys.has(resourceFolderKey(folder)));
+}
+
+export function staleResourceFolders(previousProject: UamProject, nextProject: UamProject): ProjectResourceFolder[] {
+	return removed(projectResourceFolders(previousProject), projectResourceFolders(nextProject), resourceFolderKey);
 }
 
 function branchDirectoryKey(directory: ProjectBranchDirectory): string {
@@ -104,10 +127,32 @@ function projectBranchDirectories(project: UamProject): ProjectBranchDirectory[]
 }
 
 export function staleBranchDirectories(previousProject: UamProject, nextProject: UamProject): ProjectBranchDirectory[] {
-	const nextKeys = new Set(projectBranchDirectories(nextProject).map(branchDirectoryKey));
-	return projectBranchDirectories(previousProject).filter(
-		(directory) => !nextKeys.has(branchDirectoryKey(directory)),
+	return removed(
+		projectBranchDirectories(previousProject),
+		projectBranchDirectories(nextProject),
+		branchDirectoryKey,
 	);
+}
+
+export interface ProjectSourceSnapshot {
+	files: Map<string, ProjectSourceFile>;
+	folders: ProjectResourceFolder[];
+	branches: ProjectBranchDirectory[];
+}
+
+/** Compact, detached output paths. ProjectWriter skips binary sources without hydrated bytes. */
+export function captureProjectSources(project: UamProject): ProjectSourceSnapshot {
+	const files = collectProjectSourceFiles(project, true);
+	return { files, folders: projectResourceFolders(project), branches: projectBranchDirectories(project) };
+}
+
+/** Compare only the last imported or committed paths at the actual write destination. */
+export function staleProjectSources(previous: ProjectSourceSnapshot | undefined, current: ProjectSourceSnapshot) {
+	return {
+		staleSourceFiles: previous ? removed(previous.files.values(), current.files.values(), sourceFileKey) : [],
+		staleResourceFolders: previous ? removed(previous.folders, current.folders, resourceFolderKey) : [],
+		staleBranchDirectories: previous ? removed(previous.branches, current.branches, branchDirectoryKey) : [],
+	};
 }
 
 /** Marks hydrated resource bytes as committed at their current package-relative paths. */
