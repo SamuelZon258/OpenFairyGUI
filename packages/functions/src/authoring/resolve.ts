@@ -56,6 +56,7 @@ export function resolveLocalNode(
 }
 
 export interface BehaviorContext {
+	project?: UamProject;
 	owner?: { component: UamComponentModel; scope: UamComponentSelector };
 	plan: EditPlan;
 	target(ref: string): UamDisplayNode | undefined;
@@ -215,4 +216,48 @@ export function resolveResource(
 		);
 	}
 	return match;
+}
+
+/** Native extension dispatch uses the referenced package item, not an optional instance overlay. */
+export function componentDefinition(
+	project: UamProject,
+	packageId: string,
+	node: UamDisplayNode,
+): ResourceMatch | undefined {
+	const ref =
+		node.kind === 'component'
+			? node.resource
+			: 'src' in node && 'packageId' in node
+				? { packageId: node.packageId, resourceId: node.src }
+				: undefined;
+	if (!ref?.resourceId) return;
+	const packages = project.packages.filter((p) => p.id === (ref.packageId || packageId));
+	if (packages.length !== 1) return;
+	const pkg = packages[0];
+	const resources = pkg.resources.filter((r) => r.id === ref.resourceId);
+	if (resources.length === 1 && resources[0].kind === 'component') return { pkg, resource: resources[0] };
+}
+
+// Button, Label and ComboBox forward text/icon through a named child, which can itself be an extension.
+export function nativeMember(
+	project: UamProject,
+	source: ResourceMatch | undefined,
+	field: 'title' | 'icon',
+): boolean | Blocker {
+	const visited = new Set<UamResource>();
+	while (source?.resource.kind === 'component' && !visited.has(source.resource)) {
+		const { pkg, resource } = source;
+		visited.add(resource);
+		if (!['Button', 'Label', 'ComboBox'].includes(resource.component.properties.extensionType)) return false;
+		const child = resolveLocalNode(
+			resource.component,
+			{ packageId: pkg.id, componentResourceId: resource.id },
+			field,
+		);
+		if ('code' in child) return child.code === 'ambiguous' ? child : false;
+		if (field === 'title' ? ['text', 'richText', 'textInput'].includes(child.kind) : child.kind === 'loader')
+			return true;
+		source = componentDefinition(project, pkg.id, child);
+	}
+	return false;
 }

@@ -661,3 +661,50 @@ test('Unicode controller, page and text Gear values with escaped whitespace surv
 	const saved = await reopen(t, apply(t, project, compileIntent(project, input)));
 	t.deepEqual(compileIntent(saved, input), { operations: [], affected: [], warnings: [], blockers: [] });
 });
+
+test('native title comes from a unique definition even without an instance overlay, across packages', async (t) => {
+	const project = fixture();
+	const instance = panel(project).displayList[3];
+	if (instance.kind !== 'component') throw new Error('Missing button');
+	delete instance.instanceProperties;
+	const saved = await reopen(t, project);
+	const result = apply(t, saved, compileIntent(saved, request));
+	t.deepEqual(compileIntent(result, request).operations, []);
+	const main = project.packages[0];
+	const shared = project.packages[1];
+	const button = main.resources[0];
+	button.exported = true;
+	shared.resources.push(structuredClone(button));
+	if (button.kind !== 'component') throw new Error('Missing definition');
+	button.component.displayList = [];
+	instance.resource.packageId = shared.id;
+	const cross = apply(t, project, compileIntent(project, request));
+	t.deepEqual(compileIntent(cross, request).operations, []);
+	delete instance.resource.packageId;
+	blocked(t, compileIntent(project, request));
+});
+
+for (const issue of ['missing', 'wrong kind', 'duplicate', 'wrong extension'])
+	test(`native title refuses ${issue} on saved and newly attached instances`, (t) => {
+		const project = fixture();
+		const button = project.packages[0].resources[0];
+		if (button.kind !== 'component') throw new Error('Missing definition');
+		const members = button.component.displayList;
+		if (issue === 'missing') members.length = 0;
+		if (issue === 'wrong kind') members[0] = { ...panel(project).displayList[0], name: 'title' };
+		if (issue === 'duplicate') members.push({ ...members[0], id: 'extra' });
+		if (issue === 'wrong extension') button.component.properties.extensionType = 'Slider';
+		const original = structuredClone(project);
+		for (const plan of [
+			compileIntent(project, request),
+			compileIntent(project, {
+				component,
+				children: [{ name: 'extra', kind: 'component', resource: 'Main/ClaimButton' }],
+				states: { state: { page: { '@extra.title': 'Claim' } } },
+			}),
+		]) {
+			blocked(t, plan);
+			t.is(plan.blockers[0].code, issue === 'duplicate' ? 'ambiguous' : 'invalid_property');
+		}
+		t.deepEqual(project, original);
+	});

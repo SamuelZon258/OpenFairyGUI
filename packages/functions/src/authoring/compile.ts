@@ -402,6 +402,7 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 			? editChildren({ project, scope, panel, plan, declarations, ordered, assets: resolved, patches, saved })
 			: undefined;
 	const context = {
+		project: resolutionProject,
 		plan,
 		owner: scope && panel ? { component: panel.component, scope } : undefined,
 		target(ref: string) {

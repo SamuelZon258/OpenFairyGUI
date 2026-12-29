@@ -9,7 +9,14 @@ import type {
 	UamLookGearValue,
 	UamTextGearBinding,
 } from '@openfairygui/core/uam';
-import { behaviorContext, blocker, finishBehaviors, type BehaviorContext } from './resolve.js';
+import {
+	componentDefinition,
+	nativeMember,
+	behaviorContext,
+	blocker,
+	finishBehaviors,
+	type BehaviorContext,
+} from './resolve.js';
 import { name, projectDecimal, record, stableBehaviorName, xmlString, type EditPlan, type States } from './types.js';
 
 interface NodeStates {
@@ -18,7 +25,9 @@ interface NodeStates {
 	display: Map<string, boolean>;
 }
 
-function hasTitle(node: UamDisplayNode) {
+function hasTitle({ project, owner }: BehaviorContext, node: UamDisplayNode) {
+	if (project && owner)
+		return nativeMember(project, componentDefinition(project, owner.scope.packageId, node), 'title');
 	return node.kind === 'component'
 		? !!node.instanceProperties && 'title' in node.instanceProperties
 		: 'title' in node;
@@ -60,8 +69,9 @@ function collectPage(
 			);
 		if (field === 'text' || field === 'title') {
 			const compatible =
-				field === 'title' ? hasTitle(node) : ['text', 'richText', 'textInput'].includes(node.kind);
-			if (!xmlString(value) || !compatible) invalid();
+				field === 'title' ? hasTitle(context, node) : ['text', 'richText', 'textInput'].includes(node.kind);
+			if (typeof compatible !== 'boolean') context.plan.blockers.push(compatible);
+			else if (!xmlString(value) || !compatible) invalid();
 			else if (value.includes('|'))
 				context.plan.blockers.push(
 					blocker('invalid_property', key, 'Remove |, the native text gear delimiter.'),
