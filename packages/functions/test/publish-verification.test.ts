@@ -873,3 +873,37 @@ test('T3 P1-3: a valid mask from a different candidate is not an expected hit te
 	t.false(report.ok);
 	t.deepEqual(report.files, []);
 });
+
+for (const index of [-2, 1, 123])
+	test(`final strict display group ${index}`, async (t) => {
+		const input = await fixture(t);
+		input.doc.getRoot().getPackage('Bag')!.listComponents()[0].listChildren()[0].setRotation(12.5);
+		mutateBag(input, (bytes) => {
+			const rotation = Buffer.alloc(4);
+			rotation.writeFloatBE(12.5);
+			const offset = uniqueBytes(t, bytes, rotation) + 4 + 5 + 2 + 2;
+			t.is(bytes.readInt16BE(offset), -1);
+			bytes.writeInt16BE(index, offset);
+			return bytes;
+		});
+		const { verify } = await input.publish();
+		const file = input.resource('Bag_fui.bytes');
+		const io = new NodeIO();
+		await io.readBinary(file);
+		const report = await verify();
+		t.false(report.ok);
+		t.deepEqual(report.files, []);
+		await t.throwsAsync(io.readBinary(file, { strictReferences: true }), {
+			code: 'binary_format_error',
+			message: /group/i,
+		});
+	});
+
+test('final strict display group retains a valid group target', async (t) => {
+	const input = await fixture(t);
+	const panel = input.doc.getRoot().getPackage('Bag')!.listComponents()[0];
+	panel.addChild(input.doc.createGGroup('group').setAdvanced(true).setId('layout'));
+	(panel.listChildren()[0] as ReturnType<Document['createGTextField']>).setGroup('layout');
+	const report = await (await input.publish()).verify();
+	t.true(report.ok, report.failures.join(','));
+});

@@ -1,3 +1,4 @@
+import { BinaryFormatError } from './errors.js';
 import { GearType } from '../constants.js';
 import type { Document } from '../document.js';
 import type { GComponentPropertyOverride } from '../properties/g-component.js';
@@ -177,13 +178,26 @@ function decodeChildBlock1(child: ComponentDisplayObject, childBuf: ByteBuffer):
 	return childBuf.getInt16();
 }
 
+function readControllerIndex(
+	buf: ByteBuffer,
+	resource: ReturnType<Document['createComponent']>,
+	strict: boolean,
+	optional = true,
+) {
+	const index = buf.getInt16();
+	if (strict && !(optional && index === -1) && !resource.listControllers()[index])
+		throw new BinaryFormatError('Invalid display controller index.');
+	return index;
+}
+
 function decodeChildBlock4ComponentLike(
 	resource: ReturnType<Document['createComponent']>,
 	child: ComponentDisplayObject,
 	childBuf: ByteBuffer,
+	strictReferences = false,
 ): void {
 	if (!childBuf.seek(0, 4) || remainingBytes(childBuf) < 4) return;
-	const pageControllerIndex = childBuf.getInt16();
+	const pageControllerIndex = readControllerIndex(childBuf, resource, strictReferences);
 	const overrideCount = childBuf.getInt16();
 	const overrides: string[] = [];
 	for (let index = 0; index < overrideCount && remainingBytes(childBuf) >= 4; index += 1) {
@@ -540,6 +554,7 @@ function decodeChildBlock6(
 	resource: ReturnType<Document['createComponent']>,
 	child: ComponentDisplayObject,
 	childBuf: ByteBuffer,
+	strictReferences = false,
 ): void {
 	if (!childBuf.seek(0, 6)) return;
 
@@ -574,7 +589,7 @@ function decodeChildBlock6(
 					}
 					component.setInstanceTitleFontSize(childBuf.getInt32());
 					{
-						const relatedControllerIndex = childBuf.getInt16();
+						const relatedControllerIndex = readControllerIndex(childBuf, resource, strictReferences);
 						if (relatedControllerIndex >= 0) {
 							component.setInstanceController(
 								resource.listControllers()[relatedControllerIndex]?.getName() ?? '',
@@ -636,7 +651,7 @@ function decodeChildBlock6(
 					component
 						.setInstanceVisibleItemCount(childBuf.getInt32())
 						.setInstancePopupDirection(childBuf.getUint8());
-					const selectionControllerIndex = childBuf.getInt16();
+					const selectionControllerIndex = readControllerIndex(childBuf, resource, strictReferences);
 					if (selectionControllerIndex >= 0) {
 						component.setInstanceSelectionController(
 							resource.listControllers()[selectionControllerIndex]?.getName() ?? '',
@@ -717,7 +732,7 @@ function decodeChildBlock6(
 		case 'GList':
 		case 'GTree': {
 			if (remainingBytes(childBuf) < 2) return;
-			const controllerIndex = childBuf.getInt16();
+			const controllerIndex = readControllerIndex(childBuf, resource, strictReferences);
 			const controller = controllerIndex >= 0 ? resource.listControllers()[controllerIndex] : null;
 			if (controller) {
 				(
@@ -736,6 +751,7 @@ function decodeChildBlock2(
 	resource: ReturnType<Document['createComponent']>,
 	child: ComponentDisplayObject,
 	childBuf: ByteBuffer,
+	strictReferences = false,
 ): void {
 	if (!childBuf.seek(0, 2) || remainingBytes(childBuf) < 2) return;
 	const gearCount = childBuf.getInt16();
@@ -751,7 +767,7 @@ function decodeChildBlock2(
 		gear.setGearType(gearType);
 
 		if (remainingBytes(childBuf) >= 2) {
-			const controllerIndex = childBuf.getInt16();
+			const controllerIndex = readControllerIndex(childBuf, resource, strictReferences, false);
 			gear.setController(resource.listControllers()[controllerIndex] ?? null);
 		}
 
@@ -852,6 +868,7 @@ export function decodeComponentDisplayList(
 	doc: Document,
 	resource: ReturnType<Document['createComponent']>,
 	buf: ByteBuffer,
+	strictReferences = false,
 ): void {
 	if (!buf.seek(0, 2) || remainingBytes(buf) < 2) return;
 	const childCount = buf.getInt16();
@@ -872,9 +889,12 @@ export function decodeComponentDisplayList(
 		buf.pos = nextPos;
 	}
 
+	if (strictReferences && entries.length !== childCount) throw new BinaryFormatError('Incomplete display list.');
 	for (const entry of entries) {
-		if (entry.groupIndex < 0) continue;
+		if (entry.groupIndex === -1) continue;
 		const target = entries[entry.groupIndex]?.child;
+		if (strictReferences && (target?.propertyType !== 'GGroup' || target === entry.child || !target.getId()))
+			throw new BinaryFormatError('Invalid display group target.');
 		if (target) {
 			if ('setGroup' in entry.child && typeof entry.child.setGroup === 'function') {
 				(entry.child as { setGroup(v: string): void }).setGroup(target.getId());
@@ -883,7 +903,7 @@ export function decodeComponentDisplayList(
 	}
 
 	for (const entry of entries) {
-		decodeChildBlock2(doc, resource, entry.child, entry.childBuf);
+		decodeChildBlock2(doc, resource, entry.child, entry.childBuf, strictReferences);
 		decodeChildBlock3(resource, entry.child, entry.childBuf);
 		if (entry.child.propertyType === 'GTextInput') {
 			decodeChildBlock4TextInput(entry.child, entry.childBuf);
@@ -898,9 +918,9 @@ export function decodeComponentDisplayList(
 			entry.child.propertyType === 'GSlider' ||
 			entry.child.propertyType === 'GScrollBar'
 		) {
-			decodeChildBlock4ComponentLike(resource, entry.child, entry.childBuf);
+			decodeChildBlock4ComponentLike(resource, entry.child, entry.childBuf, strictReferences);
 		}
 		decodeChildBlock5(entry.child, entry.childBuf);
-		decodeChildBlock6(resource, entry.child, entry.childBuf);
+		decodeChildBlock6(resource, entry.child, entry.childBuf, strictReferences);
 	}
 }

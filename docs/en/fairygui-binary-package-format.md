@@ -454,7 +454,7 @@ Notes:
 | Block | Content |
 |---|---|
 | 0 | beforeAdd: object type, src, pkgId, id, name, xy, size, restricted size, scale, skew, pivot, alpha, rotation, visible, touchable, grayed, blend, color filter, customData |
-| 1 | Common afterAdd segment: tooltips, group |
+| 1 | Common afterAdd segment: tooltips, group (int16; `-1` for none, otherwise the index of a group in the display list) |
 | 2 | Gears |
 | 3 | Relations |
 | 4 | `GComponent` / `GList` page controller or `GTextInput` type-specific segment |

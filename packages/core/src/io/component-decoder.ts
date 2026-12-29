@@ -32,7 +32,7 @@ export function decodeComponentDefinition(
 
 	decodeComponentHeader(resource, componentBuf);
 	decodeComponentControllers(doc, resource, componentBuf);
-	decodeComponentDisplayList(doc, resource, componentBuf);
+	decodeComponentDisplayList(doc, resource, componentBuf, strictReferences);
 	decodeComponentRelations(resource, componentBuf);
 	decodeComponentAdvancedProps(resource, componentBuf);
 	decodeComponentTransitions(doc, resource, componentBuf, strictReferences);
