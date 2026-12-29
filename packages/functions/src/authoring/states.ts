@@ -7,9 +7,10 @@ import type {
 	UamGearBinding,
 	UamGearPageState,
 	UamLookGearValue,
+	UamTextGearBinding,
 } from '@openfairygui/core/uam';
 import { behaviorContext, blocker, finishBehaviors, type BehaviorContext } from './resolve.js';
-import { name, projectDecimal, record, type EditPlan, type States } from './types.js';
+import { name, projectDecimal, record, stableBehaviorName, type EditPlan, type States } from './types.js';
 
 interface NodeStates {
 	text: Map<string, string>;
@@ -42,6 +43,12 @@ function collectPage(
 		}
 		const node = context.target(key.slice(0, dot));
 		if (!node) continue;
+		if (node.kind === 'group' && (node.advanced !== true || field !== 'visible')) {
+			context.plan.blockers.push(
+				blocker('invalid_property', key, 'Group states require an advanced group and support only visible.'),
+			);
+			continue;
+		}
 		let edits = nodes.get(node);
 		if (!edits) {
 			edits = { text: new Map(), look: new Map(), display: new Map() };
@@ -153,6 +160,14 @@ function mergeGear(
 	return { ...(gear ?? base), kind, visibleOnPageIds: [...ids] };
 }
 
+function stableTextGear(gear: UamTextGearBinding): boolean {
+	// The writer skips null states and joins the rest into one attribute. Tabs and LF are
+	// escaped before the reader trims the outer edges; CR becomes LF even inside a value.
+	const values = gear.states.flatMap(({ value }) => (value === null ? [] : [value.text])).join('|');
+	const lossy = /\r|^[^\S\t\n]|[^\S\t\n]$/u;
+	return !lossy.test(values) && !lossy.test(gear.defaultValue?.text ?? '');
+}
+
 function appendGears(
 	context: BehaviorContext,
 	controller: UamControllerModel,
@@ -198,6 +213,14 @@ function appendGears(
 				plan.blockers.push(
 					blocker('intent_conflict', target, 'Use a visible owner and at least one visible page.'),
 				);
+			else if (gear.kind === 'text' && !stableTextGear(gear))
+				plan.blockers.push(
+					blocker(
+						'invalid_property',
+						target,
+						'Remove CR or outer padding from the joined text values and default to preserve them on reopen.',
+					),
+				);
 			else if (gear !== old)
 				plan.operations.push({
 					kind: old ? 'updateGear' : 'addGear',
@@ -224,7 +247,17 @@ export function appendStates(context: BehaviorContext, states: States) {
 	}
 	const claimed = new Map<UamDisplayNode, Set<string>>();
 	for (const [controllerName, pages] of Object.entries(states)) {
-		if (!name(controllerName) || !record(pages) || !Object.keys(pages).length) {
+		if (!stableBehaviorName(controllerName, owner?.component.controllers)) {
+			plan.blockers.push(
+				blocker(
+					'invalid_property',
+					controllerName,
+					'Choose a distinct controller name without CR or outer whitespace.',
+				),
+			);
+			continue;
+		}
+		if (!record(pages) || !Object.keys(pages).length) {
 			invalid(controllerName);
 			continue;
 		}
@@ -277,6 +310,20 @@ export function appendStates(context: BehaviorContext, states: States) {
 			}
 			collectPage(context, page.id, values, nodes);
 		}
+		// The pages attribute starts with an ID. Only its final name touches the trimmed end.
+		const lossy = controller.pages.find(
+			(page, index) =>
+				page.name.includes('\r') ||
+				(index === controller.pages.length - 1 && page.name.trimEnd() !== page.name),
+		);
+		if (lossy)
+			plan.blockers.push(
+				blocker(
+					'invalid_property',
+					`${controllerName}.${lossy.name}`,
+					'Remove CR from page names and trailing whitespace from the final page name.',
+				),
+			);
 		if (owner && existing?.pages.length !== controller.pages.length)
 			plan.operations.push({
 				kind: existing ? 'updateController' : 'addController',

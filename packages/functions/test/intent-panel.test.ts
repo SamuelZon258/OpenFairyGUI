@@ -58,7 +58,7 @@ const request: AuthorRequest = {
 	transitions: { intro },
 };
 
-function fixture() {
+function fixture(groups = false) {
 	const doc = new Document();
 	const main = doc.createPackage('Main').setId('main');
 	const shared = doc.createPackage('Shared').setId('pkgshare');
@@ -90,6 +90,10 @@ function fixture() {
 	panel.addChild(
 		doc.createGTextField('claimedMark').setId('claimed-mark').setText('✓ 奖励已领取').setTouchable(false),
 	);
+	if (groups) {
+		panel.addChild(doc.createGGroup('row').setId('g1').setAdvanced(true));
+		panel.addChild(doc.createGGroup('guide').setId('g2'));
+	}
 	main.addResource(panel);
 	return liftDocumentToUamProject(doc);
 }
@@ -454,19 +458,23 @@ test('reject lossy look numbers and text gear delimiters before host staging', (
 		blocked(t, compileStates(panel(project), { a: { b: { [`claimButton.${field}`]: value } } }, scope));
 });
 
-test('reward and fractional endpoints replay after isolated project write and reopen', async (t) => {
+async function reopen(t: ExecutionContext, project: UamProject) {
 	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-intent-panel-'));
 	t.teardown(() => fs.rm(dir, { recursive: true, force: true }));
 	const io = new NodeIO();
 	const file = path.join(dir, 'reward.fairy');
+	await writeProjectFromUam(io, project, file);
+	return readProjectAsUam(io, file);
+}
+
+test('reward and fractional endpoints replay after isolated project write and reopen', async (t) => {
 	const project = fixture();
 	const input: AuthorRequest = {
 		...request,
 		transitions: { intro, fade: { ...intro, alpha: [0.29, 0.57], offsetY: [-1.25, 0] } },
 	};
 	const result = apply(t, project, compileIntent(project, input));
-	await writeProjectFromUam(io, result, file);
-	const reopened = await readProjectAsUam(io, file);
+	const reopened = await reopen(t, result);
 	const replay = compileIntent(reopened, input);
 	t.deepEqual(replay.blockers, []);
 	t.deepEqual(replay.operations, []);
@@ -500,4 +508,140 @@ test('child alpha and look conflict in either order, even for a touchability-onl
 	const unrelated = compileIntent(withLook, { component, transitions: { fade: intro } });
 	t.deepEqual(unrelated.blockers, []);
 	t.is(unrelated.operations[0]?.kind, 'updateTransition');
+});
+
+test('groups refuse Look; ordinary groups also refuse display atomically', (t) => {
+	const project = fixture(true);
+	const model = panel(project);
+	for (const [key, value] of [
+		['row.grayed', true],
+		['#g1.touchable', false],
+		['row.rotation', 15],
+		['row.alpha', 0.5],
+		['guide.visible', true],
+		['#g2.grayed', true],
+	] as const) {
+		const states = { state: { Locked: { [key]: value, 'title.text': 'valid' } } };
+		blocked(t, compileStates(model, states, scope));
+		blocked(t, compileIntent(project, { ...request, states }));
+	}
+});
+
+test('ordinary group alpha transitions block the entire batch', (t) => {
+	const project = fixture(true);
+	const model = panel(project);
+	const transitions: Transitions = { intro, fade: { target: '#g2', duration: '1s', ease: 'Linear', alpha: [0, 1] } };
+	blocked(t, compileTransitions(model, transitions, scope));
+	blocked(t, compileIntent(project, { ...request, transitions }));
+});
+
+test('advanced group display and alpha survive save and replay', async (t) => {
+	const project = fixture(true);
+	const states = { state: { Locked: { 'row.visible': false }, Claimable: { '#g1.visible': true } } };
+	const transitions: Transitions = { fade: { target: 'row', duration: '1s', ease: 'Linear', alpha: [0, 1] } };
+	const input = { component, states, transitions };
+	const result = await reopen(t, apply(t, project, compileIntent(project, input)));
+	const model = panel(result);
+	t.like(
+		model.displayList.find((node) => node.id === 'g1'),
+		{ advanced: true, gears: [{ kind: 'display', visibleOnPageIds: ['1'] }] },
+	);
+	t.is(model.transitions[0]!.items[0]!.targetNodeId, 'g1');
+	t.deepEqual(compileIntent(result, input), { operations: [], affected: [], blockers: [], warnings: [] });
+});
+
+test('lossy text edges and CR normalization block title and text edits', (t) => {
+	const project = fixture();
+	for (const text of [' 领取奖励 ', '\u00a0领取', '领取\u3000', 'a\rb', 'a\r\nb', '   ']) {
+		for (const key of ['claimButton.title', 'title.text']) {
+			const states = { state: { Locked: { [key]: text } } };
+			blocked(t, compileStates(panel(project), states, scope));
+			blocked(t, compileIntent(project, { ...request, states }));
+		}
+	}
+});
+
+test('lossy text boundaries use merged non-null states and a separate default', (t) => {
+	const current = seeded(t);
+	const model = panel(current);
+	const gear = model.displayList[3]!.gears[0]!;
+	if (gear.kind !== 'text') return t.fail('Missing title gear');
+	gear.states[0]!.value = null;
+	for (const [page, value] of [
+		['Claimable', ' 领取'],
+		['Claimed', '已领取 '],
+		['New', '领取 '],
+	] as const) {
+		const states = { rewardState: { [page]: { 'claimButton.title': value } } };
+		blocked(t, compileStates(model, states, scope));
+	}
+	gear.defaultValue = { text: ' padded ' };
+	blocked(t, compileStates(model, { rewardState: { Claimable: { 'claimButton.title': 'new' } } }, scope));
+});
+
+test('lossy behavior names and canonical collisions block without binding a different identity', async (t) => {
+	const project = await reopen(t, seeded(t));
+	const model = panel(project);
+	const invalid: States[] = [
+		{ ' rewardState': { Locked: {} } },
+		{ rewardState: { 'Claimed ': {} } },
+		{ state: { A: {}, 'A ': {} } },
+		{ state: { A: {} }, 'state ': { B: {} } },
+		{ 'new\rstate': { A: {} } },
+		{ state: { 'a\rb': {}, Z: {} } },
+	];
+	for (const states of invalid) {
+		blocked(t, compileStates(model, states, scope));
+		blocked(t, compileIntent(project, { component, states, transitions: { valid: intro } }));
+	}
+});
+
+test('lossy transition names and baseline collisions block the entire batch', async (t) => {
+	const project = await reopen(t, seeded(t));
+	const model = panel(project);
+	for (const name of ['intro ', ' new', 'fa\rde', 'valid\t']) {
+		const transitions = { valid: intro, [name]: intro };
+		blocked(t, compileTransitions(model, transitions, scope));
+		blocked(t, compileIntent(project, { component, transitions, states: { valid: { page: {} } } }));
+	}
+	// A noncanonical baseline must not be mistaken for a different, free name.
+	model.controllers.push({ ...model.controllers[0]!, name: ' state ' });
+	model.transitions[0]!.name = ' fade ';
+	blocked(t, compileStates(model, { state: { page: {} } }, scope));
+	blocked(t, compileTransitions(model, { fade: intro }, scope));
+});
+
+test('distinct page names, interior padding, escaped edges and empty text survive partial edit and replay', async (t) => {
+	const project = fixture();
+	const input: AuthorRequest = {
+		component,
+		states: {
+			'reward state': {
+				'A ': { 'claimButton.title': 'first ', 'title.text': '' },
+				A: { 'claimButton.title': ' middle ', 'title.text': '  ' },
+				' A': { 'claimButton.title': ' last', 'title.text': '\t title \n' },
+			},
+		},
+		transitions: { 'intro fade': intro },
+	};
+	const result = await reopen(t, apply(t, project, compileIntent(project, input)));
+	const model = panel(result);
+	t.deepEqual(
+		model.controllers[0]!.pages.map((page) => page.name),
+		['A ', 'A', ' A'],
+	);
+	t.deepEqual(compileIntent(result, input), { operations: [], affected: [], blockers: [], warnings: [] });
+	const text = model.displayList[1]!.gears.find((gear) => gear.kind === 'text');
+	t.deepEqual(
+		text?.states.map((state) => state.value?.text),
+		['', '  ', '\t title \n'],
+	);
+	const edit = { component, states: { 'reward state': { A: { 'claimButton.title': '  changed  ' } } } };
+	const edited = await reopen(t, apply(t, result, compileIntent(result, edit)));
+	const gear = panel(edited).displayList[3]!.gears.find((g) => g.kind === 'text');
+	t.deepEqual(
+		gear?.states.map((s) => s.value?.text),
+		['first ', '  changed  ', ' last'],
+	);
+	t.deepEqual(compileIntent(edited, edit), { operations: [], affected: [], blockers: [], warnings: [] });
 });

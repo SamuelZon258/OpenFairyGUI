@@ -101,6 +101,16 @@ export function name(value: unknown): value is string {
 	return typeof value === 'string' && value.trim().length > 0;
 }
 
+/** Controller and transition names are individual XML attributes. Never resolve a normalized alias. */
+export function stableBehaviorName(value: string, existing: { name: string }[] = []): boolean {
+	const reopened = (text: string) => text.replace(/\r\n?/g, '\n').trim();
+	return (
+		name(value) &&
+		reopened(value) === value &&
+		!existing.some((item) => item.name !== value && reopened(item.name) === value)
+	);
+}
+
 export function tuple(value: unknown, length: number): value is number[] {
 	return array(value) && value.length === length && value.every(Number.isFinite);
 }

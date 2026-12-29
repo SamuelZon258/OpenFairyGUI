@@ -1,7 +1,7 @@
 import { EaseType, TransitionActionType } from '@openfairygui/core';
 import type { UamComponentModel, UamComponentSelector, UamTransitionModel } from '@openfairygui/core/uam';
 import { behaviorContext, blocker, finishBehaviors, type BehaviorContext } from './resolve.js';
-import { name, projectDecimal, record, tuple, type EditPlan, type Transitions } from './types.js';
+import { name, projectDecimal, record, stableBehaviorName, tuple, type EditPlan, type Transitions } from './types.js';
 
 type Track = 'alpha' | 'offsetY';
 
@@ -92,8 +92,11 @@ export function appendTransitions({ owner, plan, target }: BehaviorContext, tran
 		return;
 	}
 	for (const [transitionName, input] of Object.entries(transitions)) {
+		if (!stableBehaviorName(transitionName, owner?.component.transitions)) {
+			invalid(transitionName, 'Choose a distinct transition name without CR or outer whitespace.');
+			continue;
+		}
 		if (
-			!name(transitionName) ||
 			!record(input, ['target', 'duration', 'ease', 'alpha', 'offsetY']) ||
 			!name(input.target) ||
 			!name(input.duration) ||
@@ -103,7 +106,12 @@ export function appendTransitions({ owner, plan, target }: BehaviorContext, tran
 			invalid(transitionName, 'Supply a target, duration, ease and alpha or offsetY.');
 			continue;
 		}
-		const targetNodeId = input.target === 'self' ? '' : target(input.target)?.id;
+		const node = input.target === 'self' ? undefined : target(input.target);
+		if (node?.kind === 'group' && node.advanced !== true) {
+			invalid(input.target, 'Choose a runtime child; only advanced groups can be transition targets.');
+			continue;
+		}
+		const targetNodeId = input.target === 'self' ? '' : node?.id;
 		const ease = EaseType[input.ease as keyof typeof EaseType];
 		if (typeof ease !== 'number' || ease === EaseType.Custom) {
 			invalid(transitionName, 'Use a built-in easing name such as QuadOut.');
