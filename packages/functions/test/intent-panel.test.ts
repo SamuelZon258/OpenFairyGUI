@@ -400,9 +400,20 @@ test('transitions reject invalid durations, non-data fields, unsupported ease, v
 
 test('mixed unsupported or invalid edits never leak a behavior batch', (t) => {
 	const project = fixture();
+	const mixed: AuthorRequest = {
+		...request,
+		children: [{ name: 'label', kind: 'text' }],
+		patch: [{ kind: 'set', target: 'claimButton', props: { visible: false } }],
+	};
+	const result = apply(t, project, compileIntent(project, mixed));
+	t.is(panel(result).displayList.at(-1)?.name, 'label');
+	t.false(panel(result).displayList[3]!.visible);
+	t.is(panel(result).displayList[3]!.gears.length, 2);
+	t.is(panel(result).transitions[0]!.name, 'intro');
+	t.deepEqual(compileIntent(result, mixed).operations, []);
 	for (const extra of [
-		{ children: [{ name: 'label', kind: 'text' }] },
-		{ patch: [{ kind: 'set', target: 'claimButton', props: { visible: false } }] },
+		{ children: [{ name: 'claimButton', kind: 'text' }] },
+		{ patch: [{ kind: 'set', target: 'claimButton', props: { touchable: false } }] },
 		{ states: { a: { page: { 'gone.visible': true } } } },
 		{ transitions: { intro: { ...intro, ease: 'bad' } } },
 	])

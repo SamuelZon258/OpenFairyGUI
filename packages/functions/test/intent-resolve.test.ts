@@ -68,7 +68,12 @@ test('root creation requires a real package, a unique identity and compatible de
 	t.deepEqual(codes({ component: 'Main/New' }), ['component_missing']);
 	const create = { size: [360, 280] as [number, number] };
 	t.deepEqual(codes({ component: 'Missing/New', create }), ['package_missing']);
-	t.deepEqual(codes({ component: 'Main/New', create }), ['unsupported_edit']);
+	const added = compileIntent(fixture(), { component: 'Main/New', create });
+	t.deepEqual(added.blockers, []);
+	t.like(added.operations[0], {
+		kind: 'addComponent',
+		component: { name: 'New', path: '/', component: { size: { width: 360, height: 280 } } },
+	});
 	t.deepEqual(codes({ component, create }), []);
 	t.deepEqual(codes({ component, create: { size: [1, 1] } }), ['intent_conflict']);
 	t.deepEqual(codes({ component, create, children: [{ kind: 'text', name: 'claimButton' }] }), ['intent_conflict']);
@@ -97,21 +102,32 @@ test('resource paths, named URLs and ID URLs are distinct; scale9 never implicit
 		component,
 		children: [{ kind: 'image', name: 'bg', resource }],
 	});
-	t.deepEqual(codes(image('Shared/icons/blue.png')), ['unsupported_edit']);
+	const inserted = compileIntent(fixture(), image('Shared/icons/blue.png'));
+	t.deepEqual(inserted.blockers, []);
+	t.like(inserted.operations[0], {
+		kind: 'attachDisplayNode',
+		node: { resource: { packageId: 'shared01', resourceId: 'icons' } },
+	});
 	t.deepEqual(codes(image('Shared/blue.png')), ['asset_missing']);
 	t.deepEqual(codes(image('ui://Shared/blue')), ['ambiguous']);
-	t.deepEqual(codes(image('ui://shared01icons')), ['unsupported_edit']);
+	t.deepEqual(compileIntent(fixture(), image('ui://shared01icons')), inserted);
 	t.deepEqual(codes(image('Main/Other')), ['kind_mismatch']);
 	t.deepEqual(codes({ component, patch: [{ ...scale9, scope: 'instance' }] }), ['instance_scope']);
-	t.deepEqual(codes({ component, patch: [{ ...scale9, scope: 'resource' }] }), ['unsupported_edit']);
+	const unknown = compileIntent(fixture(), { component, patch: [{ ...scale9, scope: 'resource' }] });
+	t.like(unknown.blockers[0], { code: 'image_size' });
+	t.deepEqual(unknown.operations, []);
 });
 
 test('register aliases before resolving chains, refusing duplicates, cycles and non-unique expansions', (t) => {
 	const a = { kind: 'image', name: 'a', resource: '@b' } as const;
 	const b = { kind: 'image', name: 'b', resource: 'ui://shared01icons' } as const;
-	t.deepEqual(codes({ component, children: [a, b], patch: [{ kind: 'delete', target: '@a' }] }), [
-		'unsupported_edit',
-	]);
+	const contradictory = compileIntent(fixture(), {
+		component,
+		children: [a, b],
+		patch: [{ kind: 'delete', target: '@a' }],
+	});
+	t.like(contradictory.blockers[0], { code: 'intent_conflict' });
+	t.deepEqual(contradictory.operations, []);
 	t.deepEqual(codes({ component, children: [a] }), ['alias_missing']);
 	t.deepEqual(codes({ component, children: [a, b, b] }), ['duplicate_alias']);
 	t.deepEqual(codes({ component, children: [a, { ...b, resource: '@a' }] }), ['cycle']);
@@ -152,7 +168,11 @@ test('reject illegal properties, resolve behavior targets, and never acknowledge
 	const show = compileIntent(fixture(), { component, states: { state: { page: { 'claimButton.visible': true } } } });
 	t.deepEqual(show.blockers, []);
 	t.like(show.operations[1], { kind: 'addGear', gear: { kind: 'display', visibleOnPageIds: ['0'] } });
-	t.deepEqual(codes({ component, patch: [{ kind: 'delete', target: '#claim-button' }] }), ['unsupported_edit']);
+	const removal = compileIntent(fixture(), { component, patch: [{ kind: 'delete', target: '#claim-button' }] });
+	t.deepEqual(removal.blockers, []);
+	t.deepEqual(removal.operations, [
+		{ kind: 'detachDisplayNode', selector: { ...scope, displayNodeId: 'claim-button' } },
+	]);
 });
 
 test.serial('resolution is read-only and does not access files or the network', (t) => {
@@ -185,9 +205,20 @@ test('insert and replace declare aliases; references cannot depend on insertion 
 	const source = { name: 'source', kind: 'image', resource: 'Shared/icons/blue' } as const;
 	const copy = { ...source, name: 'copy', resource: '@source' };
 	for (const kind of ['insert', 'replace'] as const) {
-		t.deepEqual(codes({ component, children: [copy], patch: [{ kind, target: 'claimButton', child: source }] }), [
-			'unsupported_edit',
-		]);
+		const plan = compileIntent(fixture(), {
+			component,
+			children: [copy],
+			patch: [{ kind, target: 'claimButton', child: source }],
+		});
+		t.deepEqual(plan.blockers, []);
+		t.deepEqual(
+			plan.operations.filter((op) => op.kind === 'attachDisplayNode').map((op) => op.node.name),
+			['copy', 'source'],
+		);
+		t.is(
+			plan.operations.some((op) => op.kind === 'detachDisplayNode'),
+			kind === 'replace',
+		);
 		t.deepEqual(codes({ component, children: [source], patch: [{ kind, target: 'claimButton', child: source }] }), [
 			'duplicate_alias',
 		]);
@@ -300,10 +331,9 @@ test('pending root creation checks exports in its destination package without in
 	const plan = compileIntent(project, { ...request, patch: [{ kind: 'delete', target: 'gone' }, scale9] });
 	t.deepEqual(plan.blockers.map((b) => b.code).sort(), ['not_exported', 'shared_scope']);
 	t.deepEqual(plan.operations, []);
-	t.deepEqual(
-		compileIntent(project, { ...request, component: 'Shared/New' }).blockers.map((b) => b.code),
-		['unsupported_edit'],
-	);
+	const local = compileIntent(project, { ...request, component: 'Shared/New' });
+	t.deepEqual(local.blockers, []);
+	t.like(local.operations[0], { kind: 'addComponent', selector: { packageId: 'shared01' } });
 });
 
 function loaderComponent() {
@@ -357,7 +387,11 @@ test('Loader component URLs participate in cycle detection without guessing ambi
 	loader.url = 'ui://mainreward01';
 	t.deepEqual(check(), ['cycle']);
 	loader.url = 'ui://shared01icons';
-	t.deepEqual(check(), ['unsupported_edit']);
+	t.deepEqual(check(), []);
+	t.like(compileIntent(project, request).operations[0], {
+		kind: 'attachDisplayNode',
+		node: { name: 'inner', resource: { resourceId: 'other' } },
+	});
 	loader.url = 'ui://Main/RewardPanel';
 	main.resources.push({ ...main.resources[1]!, id: 'alsoReward', path: '/other/' });
 	t.deepEqual(check(), ['ambiguous']);
@@ -373,10 +407,8 @@ test('Loader component URLs participate in cycle detection without guessing ambi
 		component,
 		children: [{ kind: 'component', name: 'inner', resource: 'Main/other/RewardPanel' }],
 	});
-	t.deepEqual(
-		unrelated.blockers.map((b) => b.code),
-		['unsupported_edit'],
-	);
+	t.deepEqual(unrelated.blockers, []);
+	t.like(unrelated.operations[0], { kind: 'attachDisplayNode', node: { resource: { resourceId: 'alsoReward' } } });
 });
 
 test('set rejects incompatible graph properties by scoped name, explicit ID and batch alias', (t) => {
@@ -397,23 +429,21 @@ test('set rejects incompatible graph properties by scoped name, explicit ID and 
 		}
 	}
 	for (const kind of ['text', 'richText', 'textInput'] as const) {
-		t.deepEqual(
-			codes({
-				component,
-				children: [{ name: 'label', kind }],
-				patch: [{ kind: 'set', target: '@label', props: { text: 'x', color: '#ff0000' } }],
-			}),
-			['unsupported_edit'],
-		);
-	}
-	t.deepEqual(
-		codes({
+		const plan = compileIntent(fixture(), {
 			component,
-			children: [{ kind: 'component', name: 'button', resource: 'Main/Other' }],
-			states: { rewardState: { Locked: { '@button.title': 'Locked', '@button.touchable': false } } },
-		}),
-		['unsupported_edit'],
-	);
+			children: [{ name: 'label', kind }],
+			patch: [{ kind: 'set', target: '@label', props: { text: 'x', color: '#ff0000' } }],
+		});
+		t.deepEqual(plan.blockers, []);
+		t.like(plan.operations[0], { kind: 'attachDisplayNode', node: { kind, text: 'x', color: '#ff0000' } });
+	}
+	const plain = compileIntent(fixture(), {
+		component,
+		children: [{ kind: 'component', name: 'button', resource: 'Main/Other' }],
+		states: { rewardState: { Locked: { '@button.title': 'Locked', '@button.touchable': false } } },
+	});
+	t.like(plain.blockers[0], { code: 'invalid_property', target: '@button.title' });
+	t.deepEqual(plain.operations, []);
 	t.deepEqual(codes({ component, patch: [{ kind: 'set', target: 'unknown', props: { text: 'x' } }] }), [
 		'node_missing',
 	]);

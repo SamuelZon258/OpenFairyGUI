@@ -14,6 +14,7 @@ export interface EditPlan {
 	warnings: string[];
 }
 
+/** Initial placement along one axis; responsive adds a native parent relation. Replay preserves manual positions. */
 export type Layout = {
 	axis: 'row' | 'column';
 	anchor: 'start' | 'center' | 'end';
@@ -26,8 +27,9 @@ export interface Child {
 	kind: UamDisplayNode['kind'];
 	/** Package/path, ui:// URL, or @name of a unique child using a compatible resource. */
 	resource?: string;
-	/** Positive integer, at most 1000 expanded children across the request. */
+	/** Positive integer; repeat > 1 declares @name1…@nameN, never an aggregate @name. At most 1000 total. */
 	repeat?: number;
+	/** Uses the referenced resource dimensions, not a guessed size. */
 	layout?: Layout;
 }
 
@@ -51,6 +53,7 @@ export type Patch =
 			kind: 'scale9';
 			target: string;
 			scope?: 'instance' | 'resource';
+			/** Left, top, right, bottom in pixels. */
 			insets: [number, number, number, number];
 			tiles: string[];
 	  };

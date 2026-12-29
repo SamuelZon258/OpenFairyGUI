@@ -1,15 +1,23 @@
 import {
 	UAM_SUPPORTED_TRANSACTION_SCOPE,
+	validateTransactionSupport,
+	type AddComponentOperation,
+	type UamTransactionSupportIssue,
 	type UamComponentResource,
 	type UamComponentSelector,
 	type UamProject,
 	type UamDisplayNode,
 } from '@openfairygui/core/uam';
 import { blocker, resolveLocalNode, resolveResource, finishBehaviors, type ResourceMatch } from './resolve.js';
+import { newPanel, childNames, editChildren } from './children.js';
+import { appendImages } from './images.js';
+import { pixel } from './layout.js';
 import { appendStates } from './states.js';
 import { appendTransitions } from './transitions.js';
 import {
 	record,
+	projectDecimal,
+	stableBehaviorName,
 	name,
 	tuple,
 	array,
@@ -24,6 +32,7 @@ function validChild(child: Child): boolean {
 	if (
 		!record(child, ['name', 'kind', 'resource', 'repeat', 'layout']) ||
 		!name(child.name) ||
+		!stableBehaviorName(child.name) ||
 		/^[#@]/.test(child.name) ||
 		!UAM_SUPPORTED_TRANSACTION_SCOPE.nodeKinds.includes(child.kind)
 	)
@@ -47,15 +56,23 @@ function validProperty(key: string, value: unknown): boolean {
 		case 'grayed':
 			return typeof value === 'boolean';
 		case 'text':
+			return typeof value === 'string' && !/\r|^[^\S\t\n]|[^\S\t\n]$/u.test(value);
 		case 'color':
-			return typeof value === 'string';
+			return typeof value === 'string' && /^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(value);
 		case 'alpha':
+			return projectDecimal(value) && value >= 0 && value <= 1;
 		case 'rotation':
 			return Number.isFinite(value);
 		case 'position':
-			return record(value, ['x', 'y']) && Number.isFinite(value.x) && Number.isFinite(value.y);
+			return record(value, ['x', 'y']) && pixel(value.x) && pixel(value.y);
 		case 'size':
-			return record(value, ['width', 'height']) && Number.isFinite(value.width) && Number.isFinite(value.height);
+			return (
+				record(value, ['width', 'height']) &&
+				pixel(value.width) &&
+				value.width >= 0 &&
+				pixel(value.height) &&
+				value.height >= 0
+			);
 		default:
 			return false;
 	}
@@ -74,7 +91,7 @@ function validPatch(patch: Patch): boolean {
 			);
 		case 'insert':
 		case 'replace':
-			return keys('child');
+			return keys('child') && Object.hasOwn(patch, 'child') && validChild(patch.child);
 		case 'delete':
 			return keys();
 		case 'reorder':
@@ -168,7 +185,6 @@ function resolveAssets(
 	children: Iterable<Child>,
 	sources: Map<Child, Child>,
 	scope: UamComponentSelector | undefined,
-	destinationPackageId: string | undefined,
 	blockers: Blocker[],
 ) {
 	const resolved = new Map<Child, ResourceMatch>();
@@ -198,7 +214,7 @@ function resolveAssets(
 			const issue = checkDependency(asset, ref);
 			if (issue) blockers.push(issue);
 		}
-		if (destinationPackageId !== undefined && destinationPackageId !== asset.pkg.id && !asset.resource.exported)
+		if (scope && scope.packageId !== asset.pkg.id && !asset.resource.exported)
 			blockers.push(blocker('not_exported', ref, 'Choose an exported cross-package resource.'));
 		if (blockers.length === previousBlockerCount) resolved.set(child, asset);
 	}
@@ -256,14 +272,14 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 	}
 
 	const { component, create } = request;
-	const creating = record(create, ['size']) && tuple(create.size, 2) && create.size.every((n) => n > 0);
+	const creating = record(create, ['size']) && tuple(create.size, 2) && create.size.every((n) => pixel(n) && n > 0);
 	if ('create' in request && !creating) invalid('create.size');
 	const root = name(component)
 		? resolveResource(project, component, creating)
 		: blocker('invalid_property', 'component', 'Provide a component path or URL.');
 	let scope: UamComponentSelector | undefined;
 	let panel: UamComponentResource | undefined;
-	let pendingPackageId: string | undefined;
+	let addition: AddComponentOperation | undefined;
 	if ('code' in root) {
 		if (root.code === 'asset_missing') {
 			blockers.push(
@@ -275,7 +291,16 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 			);
 		} else blockers.push(root);
 	} else if (!root.resource) {
-		pendingPackageId = root.pkg.id;
+		if (
+			!component.split('/').every((part) => stableBehaviorName(part) && !/[<>:"|?*]/.test(part)) ||
+			/\.xml$/i.test(component)
+		)
+			invalid('component');
+		else {
+			addition = newPanel(root.pkg, component, create!.size);
+			panel = addition.component;
+			scope = { packageId: root.pkg.id, componentResourceId: panel.id };
+		}
 	} else if (root.resource.kind !== 'component') {
 		blockers.push(blocker('kind_mismatch', component, 'Choose a component resource.'));
 	} else {
@@ -288,9 +313,20 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 			);
 	}
 
+	const generated = new Map<string, Child>();
+	for (const child of children.values()) {
+		if (blockedAliases.has(child.name) || (child.repeat ?? 1) === 1) continue;
+		for (const key of childNames(child)) {
+			if (children.has(key) || generated.has(key)) {
+				blockers.push(blocker('duplicate_alias', key, 'Use unique names after repeat expansion.'));
+				blockedAliases.add(key);
+			} else generated.set(key, child);
+		}
+	}
 	function alias(ref: string) {
 		const key = ref.slice(1);
 		if (blockedAliases.has(key)) return;
+		if (generated.has(key)) return generated.get(key);
 		const child = children.get(key);
 		if (!child) blockers.push(blocker('alias_missing', ref, 'Declare the alias in this batch.'));
 		else if ((child.repeat ?? 1) > 1)
@@ -302,7 +338,7 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 		if (targets.has(ref)) return targets.get(ref);
 		let node: Child | UamDisplayNode | undefined;
 		if (ref.startsWith('@')) node = alias(ref);
-		else if (scope && panel) {
+		else if (scope && panel && !(addition && blockers.length)) {
 			const result = resolveLocalNode(panel.component, scope, ref);
 			if ('code' in result) blockers.push(result);
 			else node = result;
@@ -324,86 +360,120 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 		const anchor = alias(patch.target);
 		if (anchor) anchors.set(patch.child, anchor);
 	}
-	const resolved = resolveAssets(
-		project,
-		orderChildren(children.values(), sources, anchors, blockers),
-		sources,
-		scope,
-		scope?.packageId ?? pendingPackageId,
-		blockers,
-	);
-	if (scope && panel) {
-		for (const child of declarations) {
-			if (blockedAliases.has(child.name)) continue;
-			const matches = panel.component.displayList.filter((node) => node.name === child.name);
-			const existing = matches[0];
-			if (!existing) continue;
-			if (matches.length > 1) {
-				target(child.name);
-				continue;
+	const ordered = orderChildren(children.values(), sources, anchors, blockers);
+	const resolutionProject = addition
+		? {
+				...project,
+				packages: project.packages.map((pkg) =>
+					pkg.id === addition.selector.packageId
+						? { ...pkg, resources: [...pkg.resources, addition.component] }
+						: pkg,
+				),
 			}
-			const asset = resolved.get(child);
-			if (
-				existing.kind !== child.kind ||
-				(asset &&
-					'resource' in existing &&
-					(asset.resource.id !== existing.resource.resourceId ||
-						asset.pkg.id !== (existing.resource.packageId || scope.packageId)))
-			) {
-				blockers.push(
-					blocker('intent_conflict', child.name, 'Use a distinct child name or explicitly replace the node.'),
-				);
-			}
-		}
-	}
+		: project;
+	const resolved = resolveAssets(resolutionProject, ordered, sources, scope, blockers);
+	appendImages(project, patches, plan);
 	for (const patch of patches) {
-		if (patch.kind !== 'scale9') {
-			if (patch.kind === 'insert' && patch.target.startsWith('@')) continue;
-			if (patch.kind === 'replace' && patch.target.startsWith('@')) {
-				invalid(patch.target);
-				continue;
-			}
-			const kind = target(patch.target)?.kind;
-			if (patch.kind === 'set' && kind && !['text', 'richText', 'textInput'].includes(kind)) {
-				for (const field of ['text', 'color']) {
-					if (Object.hasOwn(patch.props, field))
-						blockers.push(
-							blocker(
-								'invalid_property',
-								`${patch.target}.${field}`,
-								'Choose a text, richText or textInput target.',
-							),
-						);
-				}
-			}
+		if (patch.kind === 'scale9' || (patch.kind === 'insert' && patch.target.startsWith('@'))) continue;
+		if (patch.kind === 'replace' && patch.target.startsWith('@')) {
+			invalid(patch.target);
 			continue;
 		}
-		const result = resolveResource(project, patch.target);
-		if ('code' in result) blockers.push(result);
-		else if (result.resource.kind !== 'image')
-			blockers.push(blocker('kind_mismatch', patch.target, 'Choose an image resource.'));
-		else if (!patch.scope)
-			blockers.push(blocker('shared_scope', patch.target, 'Confirm resource scope or choose an isolated image.'));
-		else if (patch.scope === 'instance')
-			blockers.push(
-				blocker(
-					'instance_scope',
-					patch.target,
-					'Nine-slice requires an isolated image or explicit resource scope.',
-				),
-			);
+		const kind = target(patch.target)?.kind;
+		if (patch.kind === 'set' && kind && !['text', 'richText', 'textInput'].includes(kind)) {
+			if ('text' in patch.props) invalid(patch.target + '.text');
+			if ('color' in patch.props && kind !== 'image') invalid(patch.target + '.color');
+		}
 	}
+	function saved(ref: string) {
+		const result = target(ref);
+		return result && 'id' in result ? result : undefined;
+	}
+	const edits =
+		scope && panel && (children.size || patches.some((p) => p.kind !== 'scale9'))
+			? editChildren({ project, scope, panel, plan, declarations, ordered, assets: resolved, patches, saved })
+			: undefined;
 	const context = {
 		plan,
 		owner: scope && panel ? { component: panel.component, scope } : undefined,
 		target(ref: string) {
-			const node = target(ref);
-			return node && 'id' in node ? node : undefined;
+			if (ref.startsWith('@') && !target(ref)) return;
+			return edits ? edits.target(ref) : saved(ref);
 		},
 	};
 	if ('states' in request) appendStates(context, request.states!);
 	if ('transitions' in request) appendTransitions(context, request.transitions!);
-	if (!blockers.length && (pendingPackageId !== undefined || children.size || patches.length))
-		blockers.push(blocker('unsupported_edit', component, 'Use supported UAM operations for creation and patches.'));
-	return finishBehaviors(context);
+	edits?.checkBindings();
+	if (addition) plan.operations.unshift(addition);
+	finishBehaviors(context);
+	if (!plan.operations.length) return plan;
+	if (addition || edits?.created.size) assembleSnapshots(plan, addition, edits);
+	for (const issue of validateTransactionSupport(project, plan.operations)) {
+		const node = newTransitionTarget(issue, plan, edits?.created);
+		if (node)
+			blockers.push(
+				blocker(
+					'unsupported_operation_batch',
+					'@' + node.name,
+					'Core transition targets on existing panels must already be saved. Choose self or a saved child.',
+				),
+			);
+		else if (issue.code === 'unsupported_operation_batch' && addition)
+			blockers.push(
+				blocker(
+					issue.code,
+					component,
+					'Use a preconfigured nine-slice image; Core cannot change shared image properties while adding a component.',
+				),
+			);
+		else blockers.push(blocker(issue.code, issue.path, issue.message));
+	}
+	if (blockers.length) {
+		plan.operations = [];
+		plan.affected = [];
+	}
+	return plan;
+}
+
+// Core resolves Gear selectors against saved nodes only. Put bindings on the new nodes,
+// with their controllers already available when the Document applies each attachment.
+function assembleSnapshots(
+	plan: EditPlan,
+	addition: AddComponentOperation | undefined,
+	edits: ReturnType<typeof editChildren> | undefined,
+) {
+	const root = addition?.component.component;
+	if (root) root.displayList = edits?.list ?? [];
+	const controllers: EditPlan['operations'] = [];
+	const remaining: EditPlan['operations'] = [];
+	for (const op of plan.operations) {
+		if (op.kind === 'addGear') {
+			const node = edits?.created.get(op.selector.displayNodeId);
+			if (node) {
+				node.gears.push(op.gear);
+				continue;
+			}
+		}
+		if (root && op.kind === 'addController') root.controllers.push(op.controller);
+		else if (root && op.kind === 'addTransition') root.transitions.push(op.transition);
+		else if (root && (op.kind === 'attachDisplayNode' || op.kind === 'detachDisplayNode')) continue;
+		else if (op.kind === 'addController' || op.kind === 'updateController') controllers.push(op);
+		else remaining.push(op);
+	}
+	// Core reads new Gear tags in XML protocol order. Never sort bindings on existing children.
+	const order = ['display', 'look', 'text'];
+	for (const node of edits?.created.values() ?? [])
+		node.gears.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+	plan.operations = [...controllers, ...remaining];
+}
+
+// Translate only the actual Core refusal; keep diagnostics for other selectors intact.
+function newTransitionTarget(issue: UamTransactionSupportIssue, plan: EditPlan, created?: Map<string, UamDisplayNode>) {
+	if (issue.code !== 'invalid_display_node_selector' || !created?.size) return;
+	const track = /^operations\[(\d+)\]\.transition\.items\[(\d+)\]/.exec(issue.path);
+	if (!track) return;
+	const op = plan.operations[Number(track[1])];
+	if (op?.kind !== 'addTransition' && op?.kind !== 'updateTransition') return;
+	const item = op.transition.items[Number(track[2])];
+	return item && created.get(item.targetNodeId);
 }

@@ -119,8 +119,11 @@ function checkAlphaOwnership(component: UamComponentModel, plan: EditPlan) {
 export function finishBehaviors({ plan, owner }: BehaviorContext): EditPlan {
 	if (owner) checkAlphaOwnership(owner.component, plan);
 	if (plan.blockers.length) plan.operations = [];
-	if (plan.operations.length && owner)
+	if (owner && plan.operations.some((op) => op.kind !== 'setImageResourceProps'))
 		plan.affected.push(`${owner.scope.packageId}/${owner.scope.componentResourceId}`);
+	for (const op of plan.operations)
+		if (op.kind === 'setImageResourceProps')
+			plan.affected.push(`${op.selector.packageId}/${op.selector.resourceId}`);
 	return plan;
 }
 

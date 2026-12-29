@@ -1,0 +1,628 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import {
+	Document,
+	liftDocumentToUamProject,
+	RelationType,
+	readProjectAsUam,
+	writeProjectFromUam,
+} from '@openfairygui/core';
+import { NodeIO } from '@openfairygui/core/node';
+import { applyUamTransaction, validateTransactionSupport, type UamProject } from '@openfairygui/core/uam';
+import test, { type ExecutionContext } from 'ava';
+import { compileIntent, scale9, type AuthorRequest, type Child, type Patch } from '../src/index.js';
+
+const component = 'Main/Panel';
+const create: AuthorRequest['create'] = { size: [300, 240] };
+const cell: Child = {
+	name: 'cell',
+	kind: 'component',
+	resource: 'Main/Cell',
+	repeat: 3,
+	layout: { axis: 'row', anchor: 'center', gap: 16, mode: 'responsive' },
+};
+const row: AuthorRequest = { component, create, children: [cell] };
+const grid: Extract<Patch, { kind: 'scale9' }> = {
+	kind: 'scale9',
+	target: 'Art/frame.png',
+	scope: 'resource',
+	insets: [4, 4, 4, 4],
+	tiles: ['top', 'bottom', 'left', 'right'],
+};
+const fade = { target: 'self', alpha: [0, 1] as [number, number], duration: '0.4s', ease: 'QuadOut' };
+const popup: AuthorRequest = {
+	component,
+	create,
+	children: [
+		cell,
+		{ kind: 'component', name: 'claim', resource: 'Main/ClaimButton' },
+		{ kind: 'text', name: 'mark' },
+	],
+	states: {
+		reward: {
+			Locked: { '@claim.title': 'Wait', '@claim.touchable': false, '@mark.visible': false },
+			Ready: { '@claim.title': 'Claim', '@mark.visible': true },
+		},
+	},
+	transitions: { intro: fade },
+};
+function fixture(existing = false) {
+	const doc = new Document();
+	const main = doc.createPackage('Main').setId('main0001');
+	main.addResource(doc.createComponent('Cell').setId('cell').setPath('/').setSize(64, 64));
+	const button = doc
+		.createComponent('ClaimButton')
+		.setId('claim')
+		.setPath('/')
+		.setExtensionType('Button')
+		.setSize(160, 48);
+	button.addChild(doc.createGTextField('title').setId('title'));
+	main.addResource(button);
+	if (existing) {
+		const panel = doc.createComponent('Panel').setId('panel').setPath('/').setSize(300, 240);
+		panel.addChild(doc.createGGraph('base').setId('n0').setSize(20, 20));
+		panel.addChild(doc.createGTextField('title').setId('n1').setText('Gift').setXY(4, 10));
+		main.addResource(panel);
+	}
+	doc.createPackage('Art')
+		.setId('art00001')
+		.addResource(
+			doc
+				.createImageResource('frame')
+				.setId('frame')
+				.setFileName('frame.png')
+				.setPath('/')
+				.setWidth(15)
+				.setHeight(15)
+				.setQualityOption('custom')
+				.setQuality(91)
+				.setSmoothing(false)
+				.setDuplicatePadding(true)
+				.setExported(true),
+		);
+	return liftDocumentToUamProject(doc);
+}
+
+function panel(project: UamProject) {
+	const result = project.packages.find((p) => p.name === 'Main')!.resources.find((r) => r.name === 'Panel');
+	if (result?.kind !== 'component') throw new Error('Missing Panel');
+	return result.component;
+}
+
+function image(project: UamProject) {
+	const asset = project.packages.find((p) => p.name === 'Art')!.resources[0];
+	if (asset?.kind !== 'image') throw new Error('Missing frame');
+	return asset;
+}
+
+function apply(t: ExecutionContext, project: UamProject, request: AuthorRequest) {
+	const original = structuredClone({ project, request });
+	const plan = compileIntent(project, request);
+	t.deepEqual(plan.blockers, []);
+	t.deepEqual(validateTransactionSupport(project, plan.operations), []);
+	t.deepEqual({ project, request }, original);
+	return applyUamTransaction(project, plan.operations);
+}
+
+function replay(t: ExecutionContext, project: UamProject, request: AuthorRequest) {
+	const plan = compileIntent(project, request);
+	t.deepEqual(plan.blockers, []);
+	t.deepEqual(plan.operations, []);
+	t.deepEqual(plan.affected, []);
+	return plan;
+}
+
+function refuse(t: ExecutionContext, project: UamProject, request: AuthorRequest, code?: string) {
+	const plan = compileIntent(project, request);
+	t.deepEqual(plan.operations, []);
+	t.deepEqual(plan.affected, []);
+	t.true(
+		plan.blockers.some((b) => !!b.target && !!b.next && (!code || b.code === code)),
+		JSON.stringify(plan.blockers),
+	);
+	return plan;
+}
+async function reopen(t: ExecutionContext, project: UamProject) {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-layout-'));
+	t.teardown(() => fs.rm(dir, { recursive: true, force: true }));
+	const io = new NodeIO();
+	const file = path.join(dir, 'ui.fairy');
+	await writeProjectFromUam(io, project, file);
+	const xml = await fs.readFile(path.join(dir, 'assets', 'Art', 'package.xml'), 'utf8');
+	return { saved: await readProjectAsUam(io, file), xml };
+}
+
+test('insets not scale: Unity Image.cs row-major gridTileIndice bits', (t) => {
+	t.deepEqual(scale9([80, 60], [8, 6, 12, 4], ['center']), {
+		scaleOption: 1,
+		scale9Grid: [8, 6, 60, 50],
+		tileGridIndice: 16,
+	});
+	for (const [i, tile] of ['top', 'bottom', 'left', 'right', 'center'].entries())
+		t.is(scale9([80, 60], [8, 6, 12, 4], [tile]).tileGridIndice, 1 << i);
+	t.throws(() => scale9([20, 60], [8, 6, 12, 4], []));
+	t.throws(() => scale9([80, 10], [8, 6, 12, 4], []));
+	t.throws(() => scale9([80, 60], [8, -1, 12, 4], []));
+	t.throws(() => scale9([80, 60], [8, 0.5, 12, 4], []));
+	t.throws(() => scale9([80, 60], [8, 6, 12, 4], ['corner']));
+});
+
+test('missing root needs create; no implicit destructive edits or malformed child patches', (t) => {
+	const project = fixture();
+	refuse(t, project, { component }, 'component_missing');
+	const request = { component, create };
+	t.is(compileIntent(project, request).operations[0]?.kind, 'addComponent');
+	replay(t, apply(t, project, request), request);
+	for (const kind of ['insert', 'replace'])
+		for (const patch of [
+			{ kind, target: 'base' },
+			{ kind, target: 'base', child: undefined },
+			Object.create(
+				{ child: cell },
+				{ kind: { value: kind, enumerable: true }, target: { value: 'base', enumerable: true } },
+			),
+		])
+			refuse(t, fixture(true), { ...popup, patch: [patch] }, 'invalid_property');
+});
+
+test('three centered children: real parent relations, repeated aliases and manual offsets survive XML and replay', async (t) => {
+	const result = apply(t, fixture(), row);
+	const { saved } = await reopen(t, result);
+	const nodes = panel(saved).displayList;
+	t.deepEqual(
+		nodes.map((n) => n.name),
+		['cell1', 'cell2', 'cell3'],
+	);
+	t.deepEqual(
+		nodes.map((n) => n.position.x),
+		[38, 118, 198],
+	);
+	for (const node of nodes) {
+		t.deepEqual(node.relations, [{ targetNodeId: '', type: RelationType.Center_Center, usePercent: false }]);
+		t.is(node.size.width, 64);
+		t.like(node, { resource: { resourceId: 'cell' } });
+	}
+	// Unity RelationItem.ApplyOnSizeChanged: non-percent Center_Center against parent adds delta * .5.
+	const resized = apply(t, fixture(), { ...row, create: { size: [340, 240] } });
+	t.deepEqual(
+		panel(resized).displayList.map((n) => n.position.x),
+		nodes.map((n) => n.position.x + (340 - 300) * 0.5),
+	);
+	nodes[1]!.position.x += 9;
+	const original = structuredClone(nodes);
+	t.true(replay(t, saved, row).warnings.some((w) => w.includes('cell')));
+	t.deepEqual(nodes, original);
+	nodes[1]!.relations = [];
+	refuse(t, saved, row, 'intent_conflict');
+});
+
+test('fixed and column layouts distinguish placement and native constraints; unrepresentable layouts block', (t) => {
+	for (const mode of ['fixed', 'responsive'] as const) {
+		const output = apply(t, fixture(), {
+			...row,
+			children: [{ ...cell, layout: { axis: 'column', anchor: 'end', mode, gap: 8 } }],
+		});
+		const nodes = panel(output).displayList;
+		t.deepEqual(
+			nodes.map((n) => n.position.y),
+			[32, 104, 176],
+		);
+		t.deepEqual(
+			nodes[0]!.relations,
+			mode === 'fixed' ? [] : [{ type: RelationType.Bottom_Bottom, targetNodeId: '', usePercent: false }],
+		);
+	}
+	refuse(t, fixture(), { ...row, create: { size: [301, 240] } }, 'unsupported_layout');
+	refuse(
+		t,
+		fixture(),
+		{ ...row, children: [{ name: 'x', kind: 'text', layout: cell.layout }] },
+		'unsupported_layout',
+	);
+	const project = fixture();
+	image(project).dimensions = null;
+	refuse(
+		t,
+		project,
+		{ ...row, children: [{ name: 'bg', kind: 'image', resource: 'Art/frame.png', layout: cell.layout }] },
+		'unsupported_layout',
+	);
+});
+
+test('repeat aliases refuse collisions, partial replay and aggregate target; individual aliases are stable', (t) => {
+	refuse(t, fixture(), { ...row, children: [cell, { name: 'cell1', kind: 'graph' }] }, 'duplicate_alias');
+	refuse(t, fixture(), { ...row, patch: [{ kind: 'set', target: '@cell', props: { visible: false } }] }, 'ambiguous');
+	const input: AuthorRequest = { ...row, patch: [{ kind: 'set', target: '@cell2', props: { visible: false } }] };
+	const output = apply(t, fixture(), input);
+	t.deepEqual(
+		panel(output).displayList.map((n) => n.visible),
+		[true, false, true],
+	);
+	replay(t, output, input);
+	panel(output).displayList.pop();
+	refuse(t, output, input, 'intent_conflict');
+});
+for (const existing of [false, true])
+	test(`T2 aliases on ${existing ? 'existing' : 'new'} panel: support, apply, reopen and no-op`, async (t) => {
+		const request = existing
+			? popup
+			: { ...popup, transitions: { intro: fade, blink: { ...fade, target: '@mark' } } };
+		const project = fixture(existing);
+		const result = apply(t, project, request);
+		const { saved } = await reopen(t, result);
+		const body = panel(saved);
+		const claim = body.displayList.find((n) => n.name === 'claim')!;
+		const mark = body.displayList.find((n) => n.name === 'mark')!;
+		t.deepEqual(
+			claim.gears.map((g) => g.kind),
+			['look', 'text'],
+		);
+		t.deepEqual(claim.gears, panel(result).displayList.find((n) => n.id === claim.id)!.gears);
+		t.like(claim, { resource: { resourceId: 'claim' }, instanceProperties: { extensionType: 'Button' } });
+		t.like(mark.gears[0], { kind: 'display', visibleOnPageIds: ['1'] });
+		t.is(body.controllers[0]!.name, 'reward');
+		t.is(body.transitions[0]!.items[0]!.targetNodeId, '');
+		if (!existing) t.is(body.transitions[1]!.items[0]!.targetNodeId, mark.id);
+		t.is(new Set(body.displayList.map((n) => n.id)).size, body.displayList.length);
+		replay(t, saved, request);
+		refuse(t, project, { ...request, states: { s: { p: { '@mark.title': 'oops' } } } }, 'invalid_property');
+	});
+
+test('existing-root new alias transition checked against actual Core preflight; blockers are scoped and atomic', (t) => {
+	const project = fixture(true);
+	const child: Child = { kind: 'text', name: 'mark' };
+	const added = compileIntent(project, { component, children: [child] });
+	const next = apply(t, project, { component, children: [child] });
+	const transition = compileIntent(next, { component, transitions: { blink: { ...fade, target: 'mark' } } });
+	const issues = validateTransactionSupport(project, [...added.operations, ...transition.operations]);
+	t.true(issues.some((i) => i.code === 'invalid_display_node_selector'));
+	const plan = refuse(
+		t,
+		project,
+		{ ...popup, transitions: { blink: { ...fade, target: '@mark' } } },
+		'unsupported_operation_batch',
+	);
+	t.true(plan.blockers.some((b) => b.target.includes('@mark')));
+	const ok = { ...popup, transitions: { blink: { ...fade, target: 'title' } } };
+	replay(t, apply(t, project, ok), ok);
+});
+
+test('shared scale9 snapshot and instance tint are distinct, XML matches pinned Builder highlight_border and replays', async (t) => {
+	const project = fixture(true);
+	const original = structuredClone(image(project).image);
+	const request: AuthorRequest = {
+		component,
+		children: [{ name: 'bg', kind: 'image', resource: 'Art/frame.png' }],
+		patch: [grid, { kind: 'set', target: '@bg', props: { color: '#aa7722' } }],
+	};
+	const result = apply(t, project, request);
+	t.deepEqual(compileIntent(project, request).affected.sort(), ['art00001/frame', 'main0001/panel']);
+	const { saved, xml } = await reopen(t, result);
+	t.regex(xml, /scale="9grid" scale9grid="4,4,7,7" gridTile="15"/);
+	t.deepEqual(image(saved).image, { ...original, scaleOption: 1, scale9Grid: [4, 4, 7, 7], tileGridIndice: 15 });
+	const bg = panel(saved).displayList[2]!;
+	t.like(bg, { color: '#aa7722', resource: { resourceId: 'frame', packageId: 'art00001' } });
+	replay(t, saved, request);
+	if (bg.kind !== 'image') return t.fail();
+	bg.flip = 2;
+	const tint = apply(t, saved, { component, patch: [{ kind: 'set', target: 'bg', props: { color: '#112233' } }] });
+	t.deepEqual(panel(tint).displayList[2], { ...bg, color: '#112233' });
+	t.deepEqual(image(tint), image(saved));
+});
+
+test('invalid or missing image data and unbatchable root edits fail atomically; preconfigured image succeeds', (t) => {
+	const project = fixture(true);
+	for (const patch of [
+		{ ...grid, tiles: ['corner'] },
+		{ ...grid, insets: [4, 4, 11, 4] },
+		{ ...grid, scope: 'instance' },
+	])
+		refuse(t, project, { ...popup, patch: [patch as Patch] });
+	image(project).dimensions = null;
+	refuse(t, project, { component, patch: [grid] });
+	const fresh = fixture();
+	const request = { ...popup, patch: [grid] };
+	refuse(t, fresh, request, 'unsupported_operation_batch');
+	Object.assign(image(fresh).image, { scaleOption: 1, scale9Grid: [4, 4, 7, 7], tileGridIndice: 15 });
+	replay(t, apply(t, fresh, request), request);
+});
+
+test('explicit insert before forward alias, reorder, set, replace and delete preserve untouched siblings', (t) => {
+	const project = fixture(true);
+	const original = panel(project).displayList;
+	const request: AuthorRequest = {
+		component,
+		patch: [
+			{ kind: 'insert', target: '@a', child: { name: 'b', kind: 'text' } },
+			{ kind: 'insert', target: 'title', child: { name: 'a', kind: 'graph' } },
+			{ kind: 'set', target: '@b', props: { text: 'OK', color: '#ff0000' } },
+		],
+	};
+	const result = apply(t, project, request);
+	const nodes = panel(result).displayList;
+	t.deepEqual(
+		nodes.map((n) => n.name),
+		['base', 'b', 'a', 'title'],
+	);
+	t.like(nodes[1], { text: 'OK', color: '#ff0000' });
+	t.deepEqual(nodes[3], original[1]);
+	replay(t, result, request);
+	const reorder: AuthorRequest = { component, patch: [{ kind: 'reorder', target: 'title', toIndex: 1 }] };
+	const moved = apply(t, result, reorder);
+	t.deepEqual(panel(moved).displayList, [nodes[0]!, nodes[3]!, nodes[1]!, nodes[2]!]);
+	replay(t, moved, reorder);
+	const changes: AuthorRequest = {
+		component,
+		patch: [
+			{ kind: 'replace', target: 'a', child: { kind: 'text', name: 'other' } },
+			{ kind: 'delete', target: 'base' },
+		],
+	};
+	const edited = apply(t, moved, changes);
+	t.deepEqual(
+		panel(edited).displayList.map((n) => n.name),
+		['title', 'b', 'other'],
+	);
+	t.deepEqual(panel(edited).displayList[0], original[1]);
+	refuse(t, edited, changes, 'node_missing');
+});
+
+test('structural and ownership conflicts refuse mixed operations, never detach referenced targets', (t) => {
+	const project = fixture(true);
+	panel(project).displayList[1]!.relations = [
+		{ type: RelationType.Left_Left, targetNodeId: 'n0', usePercent: false },
+	];
+	for (const patch of [
+		{ kind: 'delete', target: 'base' },
+		{ kind: 'replace', target: 'base', child: { name: 'new', kind: 'text' } },
+		{ kind: 'reorder', target: 'base', toIndex: 1 },
+		{ kind: 'reorder', target: 'title', toIndex: 99 },
+		{ kind: 'set', target: '@claim', props: { touchable: false } },
+		{ kind: 'set', target: 'title', props: { position: { x: 0.5, y: 2 } } },
+	] as Patch[])
+		refuse(t, project, { ...popup, patch: [patch] });
+	const result = apply(t, project, popup);
+	refuse(
+		t,
+		result,
+		{ component, patch: [{ kind: 'set', target: 'claim', props: { grayed: true } }] },
+		'gear_conflict',
+	);
+});
+
+test('set is sparse and replay compares semantic XML colors, not casing or omitted opaque defaults', async (t) => {
+	const project = fixture(true);
+	const previous = structuredClone(panel(project).displayList);
+	const request: AuthorRequest = {
+		component,
+		patch: [
+			{ kind: 'set', target: '#n1', props: { color: '#AaBbCc', text: 'Next', alpha: 0.75 } },
+			{ kind: 'set', target: 'title', props: { position: { x: 13, y: 20 } } },
+		],
+	};
+	const plan = compileIntent(project, request);
+	t.is(plan.operations.length, 1);
+	t.like(plan.operations[0], { kind: 'setDisplayNodeProps', selector: { displayNodeId: 'n1' } });
+	const next = apply(t, project, request);
+	t.deepEqual(panel(next).displayList, [
+		previous[0]!,
+		{ ...previous[1]!, color: '#aabbcc', text: 'Next', alpha: 0.75, position: { x: 13, y: 20 } },
+	]);
+	const { saved } = await reopen(t, next);
+	replay(t, saved, request);
+	const black: AuthorRequest = {
+		component,
+		patch: [{ kind: 'set', target: 'title', props: { color: '#FF000000' } }],
+	};
+	replay(t, project, black);
+	for (const props of [
+		{ color: 'blue' },
+		{ text: ' padded ' },
+		{ alpha: 0.123 },
+		{ position: { x: 2147483648, y: 4 } },
+	])
+		refuse(t, project, { ...popup, patch: [{ kind: 'set', target: 'title', props }] }, 'invalid_property');
+});
+
+test('repeat aliases never adopt an existing aggregate name, unrelated resource, or partial expansion', (t) => {
+	const project = fixture(true);
+	panel(project).displayList[0]!.name = 'cell';
+	refuse(t, project, row, 'intent_conflict');
+	const next = apply(t, fixture(), row);
+	const first = panel(next).displayList[0]!;
+	if (first.kind !== 'component') return t.fail();
+	first.resource.resourceId = 'claim';
+	refuse(t, next, row, 'intent_conflict');
+	const alias: AuthorRequest = { ...row, children: [{ name: 'copy', kind: 'component', resource: '@cell2' }, cell] };
+	const result = apply(t, fixture(), alias);
+	t.like(panel(result).displayList[0], { name: 'copy', resource: { resourceId: 'cell' } });
+	replay(t, result, alias);
+});
+
+test('block orphaning named, ID, page, timeline and consumer references before structural changes', (t) => {
+	const project = fixture(true);
+	const input: AuthorRequest = { component, patch: [{ kind: 'delete', target: 'title' }, grid] };
+	const body = panel(project);
+	body.properties.mask = 'n1';
+	refuse(t, project, input, 'node_referenced');
+	body.properties.mask = '';
+	body.properties.hitTest = 'n1';
+	refuse(t, project, input, 'node_referenced');
+	body.properties.hitTest = '';
+	body.properties.customProperties = [{ target: 'title', propertyId: 0, label: 'Caption' }];
+	refuse(t, project, input, 'node_referenced');
+	body.properties.customProperties = [];
+	const animated = apply(t, project, { component, transitions: { intro: { ...fade, target: 'title' } } });
+	refuse(t, animated, input, 'node_referenced');
+	const controlled = apply(t, project, { component, states: { s: { a: { 'title.text': 'Controlled' } } } });
+	refuse(t, controlled, input, 'node_referenced');
+	const used = apply(t, project, {
+		component: 'Main/Cell',
+		children: [{ kind: 'component', name: 'instance', resource: component }],
+	});
+	const host = used.packages[0]!.resources[0]!;
+	if (host.kind !== 'component') return t.fail();
+	const instance = host.component.displayList[0]!;
+	if (instance.kind !== 'component') return t.fail();
+	instance.propertyOverrides = [{ target: 'title', propertyId: 0, value: 'Caption' }];
+	refuse(t, used, input, 'node_referenced');
+});
+
+test('same-name explicit replacement retains slot; insert aliases and controller pages use the new identity', async (t) => {
+	const project = fixture(true);
+	const request: AuthorRequest = {
+		component,
+		patch: [
+			{ kind: 'replace', target: 'base', child: { name: 'base', kind: 'text' } },
+			{ kind: 'insert', target: '@base', child: { name: 'before', kind: 'text' } },
+		],
+		states: { s: { p: { '@base.text': 'Hello' } } },
+	};
+	const result = apply(t, project, request);
+	const nodes = panel(result).displayList;
+	t.deepEqual(
+		nodes.map((n) => n.name),
+		['before', 'base', 'title'],
+	);
+	t.not(nodes[1]!.id, 'n0');
+	t.like(nodes[1]!.gears[0], { kind: 'text', controllerName: 's' });
+	replay(t, (await reopen(t, result)).saved, request);
+});
+
+test('image-only changes report just the asset, and mixed behavior + image edits survive the Document transaction', async (t) => {
+	const project = fixture(true);
+	t.deepEqual(compileIntent(project, { component, patch: [grid] }).affected, ['art00001/frame']);
+	const request: AuthorRequest = { ...popup, patch: [grid] };
+	const result = apply(t, project, request);
+	const { saved } = await reopen(t, result);
+	replay(t, saved, request);
+	t.is(image(saved).image.tileGridIndice, 15);
+	t.is(panel(saved).controllers[0]!.pages.length, 2);
+});
+
+test('creation does not target descriptor paths, case aliases or a pending self dependency', (t) => {
+	for (const path of ['Main/package', 'Main/Panel.xml', 'Main/panel', 'Main/../Bad'])
+		refuse(t, fixture(true), { ...popup, component: path });
+	refuse(
+		t,
+		fixture(),
+		{ ...row, children: [{ kind: 'component', name: 'recursive', resource: component }] },
+		'cycle',
+	);
+	const nested = { component: 'Main/Dialogs/Panel', create };
+	const result = apply(t, fixture(), nested);
+	replay(t, result, nested);
+});
+
+test('native group and list nodes persist; unsupported derived controls never silently become graphs', async (t) => {
+	const project = fixture(true);
+	const children: Child[] = [
+		{ name: 'hint', kind: 'richText' },
+		{ name: 'input', kind: 'textInput' },
+		{ name: 'group', kind: 'group' },
+		{ name: 'items', kind: 'list' },
+		{ name: 'resources', kind: 'tree' },
+		{ name: 'thumb', kind: 'loader' },
+		{ name: 'model', kind: 'loader3D' },
+	];
+	const request = { component, children };
+	const { saved } = await reopen(t, apply(t, project, request));
+	t.deepEqual(
+		panel(saved)
+			.displayList.slice(2)
+			.map((n) => n.kind),
+		children.map((n) => n.kind),
+	);
+	replay(t, saved, request);
+	const unsupported = refuse(
+		t,
+		project,
+		{ ...popup, children: [...popup.children!, { name: 'derived', kind: 'button' }] },
+		'unsupported_edit',
+	);
+	t.is(unsupported.blockers[0]?.target, 'derived');
+});
+
+test('multiple explicit insertions before the same sibling apply and replay as a unit', (t) => {
+	const request: AuthorRequest = {
+		component,
+		patch: [
+			{ kind: 'insert', target: 'title', child: { name: 'a', kind: 'text' } },
+			{ kind: 'insert', target: 'title', child: { name: 'b', kind: 'text' } },
+		],
+	};
+	const result = apply(t, fixture(true), request);
+	t.deepEqual(
+		panel(result).displayList.map((n) => n.name),
+		['base', 'a', 'b', 'title'],
+	);
+	replay(t, result, request);
+});
+
+test('contradictory reorder endpoints or removing an insertion anchor block instead of changing the final order', (t) => {
+	const project = fixture(true);
+	refuse(
+		t,
+		project,
+		{
+			component,
+			patch: [
+				{ kind: 'reorder', target: 'base', toIndex: 0 },
+				{ kind: 'reorder', target: 'title', toIndex: 0 },
+			],
+		},
+		'intent_conflict',
+	);
+	refuse(
+		t,
+		project,
+		{
+			component,
+			patch: [
+				{ kind: 'insert', target: 'title', child: { name: 'label', kind: 'text' } },
+				{ kind: 'delete', target: 'title' },
+			],
+		},
+		'intent_conflict',
+	);
+});
+
+test('nested property override paths guard the referenced definition, not every same-named child', (t) => {
+	const project = fixture(true);
+	const inner = apply(t, project, {
+		component: 'Main/Cell',
+		children: [
+			{ kind: 'component', name: 'panel', resource: component },
+			{ kind: 'text', name: 'title' },
+		],
+	});
+	const outer = apply(t, inner, {
+		component: 'Main/Wrapper',
+		create,
+		children: [{ kind: 'component', name: 'instance', resource: 'Main/Cell' }],
+	});
+	const root = outer.packages[0]!.resources.find((r) => r.name === 'Wrapper');
+	if (root?.kind !== 'component') return t.fail();
+	const instance = root.component.displayList[0];
+	if (instance?.kind !== 'component') return t.fail();
+	instance.propertyOverrides = [{ target: 'panel.title', propertyId: 0, value: 'Caption' }];
+	const patch: Patch[] = [{ kind: 'delete', target: 'title' }];
+	refuse(t, outer, { component, patch }, 'node_referenced');
+	const updated = apply(t, outer, { component: 'Main/Cell', patch });
+	t.deepEqual(panel(updated), panel(outer));
+});
+
+test('independent asset blockers do not mask scoped declaration conflicts or invalid T2 alias bindings', (t) => {
+	const project = fixture(true);
+	const plan = refuse(t, project, {
+		component,
+		children: [
+			{ name: 'base', kind: 'text' },
+			{ name: 'lost', kind: 'image', resource: 'Art/missing' },
+			{ name: 'box', kind: 'graph' },
+		],
+		states: { s: { p: { '@box.title': 'not a button' } } },
+	});
+	t.deepEqual(plan.blockers.map((b) => b.code).sort(), ['asset_missing', 'intent_conflict', 'invalid_property']);
+});
