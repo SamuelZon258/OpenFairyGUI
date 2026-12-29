@@ -2138,7 +2138,7 @@ test('browser-safe empty branches survive save, reload, cleanup, and inverse ope
 test('browser-safe sessions materialize package and component lifecycle operations through inverse reloads', async (t) => {
 	const storage = new MemoryBrowserStorage();
 	const fileSystem = createBackendStorageFileSystem(storage);
-	const runtime = new BackendRuntime();
+	const runtime = new BackendRuntime({ isolatedScratchFileSystem: fileSystem });
 	const opened = runtime.openProjectSession({
 		project: createBackendFixtureProject(),
 		storage: { fileSystem, fairyPath: 'Lifecycle/Project.fairy' },
@@ -2446,7 +2446,7 @@ test('real LayaBox UAM sessions persist atomic resource dependency moves in brow
 		group: '',
 		resource: { packageId: '', resourceId: movable.id },
 	};
-	const runtime = new BackendRuntime();
+	const runtime = new BackendRuntime({ isolatedScratchFileSystem: fileSystem });
 	const outputFairyPath = 'LayaBoxOutput/Project.fairy';
 	const opened = runtime.openProjectSession({
 		project: input,
@@ -2822,7 +2822,7 @@ test('real LayaBox Bag dependency closure moves and inverts atomically in browse
 	}
 	const originalIndex = sourcePackage.resources.indexOf(movable);
 	const outputFairyPath = 'BagClosureOutput/Project.fairy';
-	const runtime = new BackendRuntime();
+	const runtime = new BackendRuntime({ isolatedScratchFileSystem: fileSystem });
 	const opened = runtime.openProjectSession({
 		project: input,
 		storage: { fileSystem, fairyPath: outputFairyPath },
@@ -3013,7 +3013,7 @@ test('browser-safe save failure keeps the prior resource source file intact', as
 
 	const storage = new FailingMemoryBrowserStorage();
 	const fileSystem = createBackendStorageFileSystem(storage);
-	const runtime = new BackendRuntime({ fileSystem });
+	const runtime = new BackendRuntime({ fileSystem, isolatedScratchFileSystem: fileSystem });
 	const opened = runtime.openProjectSession({
 		project,
 		storage: { fileSystem, fairyPath: 'FailureProject/Project.fairy' },
@@ -3068,7 +3068,7 @@ test('bound browser storage is not replaced by a saveSession filesystem override
 	const overrideStorage = new MemoryBrowserStorage();
 	const sourceFileSystem = createBackendStorageFileSystem(sourceStorage);
 	const overrideFileSystem = createBackendStorageFileSystem(overrideStorage);
-	const runtime = new BackendRuntime();
+	const runtime = new BackendRuntime({ isolatedScratchFileSystem: sourceFileSystem });
 	const opened = runtime.openProjectSession({
 		project,
 		storage: { fileSystem: sourceFileSystem, fairyPath: 'Project.fairy' },
@@ -3140,7 +3140,7 @@ test('browser-safe LayaBox storage sessions preserve resource and gear edits thr
 		return;
 	}
 
-	const runtime = new BackendRuntime({ fileSystem });
+	const runtime = new BackendRuntime({ fileSystem, isolatedScratchFileSystem: fileSystem });
 	let sessionId: string | null = null;
 	try {
 		const opened = await runtime.openSession({ projectPath: projectRoot });

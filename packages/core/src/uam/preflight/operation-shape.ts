@@ -155,6 +155,7 @@ const OPERATION_FIELDS: OperationFields = {
 	updatePackageSettings: { selector: packageSelector, settings: packageSettings },
 	renameResource: { selector: resourceSelector, newName: text },
 	moveResource: { selector: resourceSelector, toPath: text },
+	relocateResource: { selector: resourceSelector, destination: payload({ code: 'invalid_resource_path' }) },
 	setResourceFavorite: { selector: resourceSelector, favorite: flag },
 	setResourceFolderFavorite: { selector: folderSelector, favorite: flag },
 	setResourceFolderAtlas: { selector: folderSelector, atlas: text },

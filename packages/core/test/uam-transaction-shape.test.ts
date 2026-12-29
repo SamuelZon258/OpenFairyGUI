@@ -82,6 +82,7 @@ const VALID_OPERATIONS = {
 	},
 	renameResource: { kind: 'renameResource', selector: image, newName: 'bg2' },
 	moveResource: { kind: 'moveResource', selector: image, toPath: '/' },
+	relocateResource: { kind: 'relocateResource', selector: image, destination: { packageId: 'pkg002', path: '/' } },
 	setResourceFavorite: { kind: 'setResourceFavorite', selector: image, favorite: true },
 	setResourceFolderFavorite: {
 		kind: 'setResourceFolderFavorite',

@@ -139,6 +139,15 @@ export const BACKEND_DIAGNOSTIC_GUIDES = [
 				'The session and lock ownership remain registered. Inspect the reported lock release failure, correct the storage problem, then retry closeSession with the same session ID. Do not remove the lock file or open a replacement session to bypass the owner.',
 		},
 	},
+	{
+		code: 'resource_move_blocked',
+		owners: ['backend'],
+		remediation: {
+			kind: 'host-action',
+			message:
+				'Stop the move. Have the host verify external references for the complete batch, current revision and actual destination. Require full fidelity, complete validation and transactional storage; never supply clearance in an operation.',
+		},
+	},
 	{ code: 'path_policy_violation', owners: ['backend'], remediation: path },
 	{ code: 'project_root_not_allowed', owners: ['backend'], remediation: path },
 	{ code: 'invalid_package_selector', owners: ['core.transaction'], remediation: selector },

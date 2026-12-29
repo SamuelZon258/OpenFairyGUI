@@ -1,3 +1,4 @@
+export { planResourceMove, type MoveRequest, type MovePlan } from './resource-move.js';
 export { inspect, type InspectReport, type InspectCategoryReport } from './inspect.js';
 export {
 	validateProject,

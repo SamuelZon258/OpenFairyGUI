@@ -2,6 +2,7 @@ import { applyDisplayNodePropsUpdate } from './property-updates.js';
 import type { UamAssetResource, UamComponentResource, UamPackage, UamProject } from './model.js';
 import { normalizeResourceFolderPath, resourceFolderName, resourceFolderParentPath } from '../utils/resource-folder.js';
 import { deriveMovieClipModelFromJta } from '../utils/jta-parser.js';
+import { projectResourceMoves } from './resource-move.js';
 import { normalizeUamProject } from './normalize.js';
 import { UamTransactionError, type UamTransactionOperation } from './transaction-contracts.js';
 import {
@@ -14,8 +15,9 @@ import {
 	isDisplayListRewriteOperation,
 	isLifecycleOperation,
 	isResourceLifecycleOperation,
+	isRelocationBatch,
 	isUamNativeOperation,
-	refreshImageFileHints,
+	refreshResourceFileHints,
 	renamedResourceFileName,
 	resourceNameFromFileName,
 	selectorDetails,
@@ -479,6 +481,7 @@ function applyUamNativeOperation(project: UamProject, operation: UamTransactionO
 }
 
 export function applyUamNativeOperations(project: UamProject, operations: UamTransactionOperation[]): UamProject {
+	if (isRelocationBatch(operations)) return projectResourceMoves(project, operations).project;
 	const result = normalizeUamProject(project);
 	for (const [opIndex, operation] of operations.entries()) {
 		try {
@@ -496,6 +499,6 @@ export function applyUamNativeOperations(project: UamProject, operations: UamTra
 			});
 		}
 	}
-	refreshImageFileHints(project, result, operations);
+	refreshResourceFileHints(project, result, operations);
 	return normalizeUamProject(result);
 }

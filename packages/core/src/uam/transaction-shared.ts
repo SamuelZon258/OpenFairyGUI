@@ -78,8 +78,24 @@ export function isResourceFolderLifecycleOperation(
 	);
 }
 
+export type UamResourceMoveOperation = Extract<
+	UamTransactionOperation,
+	{ kind: 'moveResource' | 'moveComponent' | 'relocateResource' }
+>;
+
+export function isResourceMove(operation: UamTransactionOperation): operation is UamResourceMoveOperation {
+	return (
+		operation.kind === 'moveResource' || operation.kind === 'moveComponent' || operation.kind === 'relocateResource'
+	);
+}
+
+export function isRelocationBatch(operations: UamTransactionOperation[]): operations is UamResourceMoveOperation[] {
+	return operations.some((op) => op.kind === 'relocateResource') && operations.every(isResourceMove);
+}
+
 export function isUamNativeOperation(operation: UamTransactionOperation): boolean {
 	return (
+		operation.kind === 'relocateResource' ||
 		operation.kind === 'updateProjectSettings' ||
 		operation.kind === 'updatePackageSettings' ||
 		operation.kind === 'setComponentProps' ||
@@ -339,7 +355,7 @@ export function imageNodeHistory(
 }
 
 /** Repair existing display hints only after all targets, including forward references, are available. */
-export function refreshImageFileHints(
+export function refreshResourceFileHints(
 	baseline: UamProject,
 	project: UamProject,
 	operations: UamTransactionOperation[],
@@ -350,6 +366,24 @@ export function refreshImageFileHints(
 		for (const resource of pkg.resources) {
 			if (resource.kind !== 'component') continue;
 			for (const node of resource.component.displayList) {
+				if (node.kind === 'component' && node.fileName) {
+					const packageId = node.resource.packageId || pkg.id;
+					const { resourceId } = node.resource;
+					if (
+						pathChanges.some(
+							(op) =>
+								op.kind === 'moveResource' &&
+								op.selector.packageId === packageId &&
+								op.selector.resourceId === resourceId,
+						)
+					) {
+						const component = findResourceSpec(project, { packageId, resourceId });
+						if (component?.kind === 'component')
+							node.fileName = [component.path.replace(/^\/+|\/+$/g, ''), `${component.name}.xml`]
+								.filter(Boolean)
+								.join('/');
+					}
+				}
 				if (node.kind !== 'image' || !node.fileName) continue;
 				const target = { packageId: node.resource.packageId || pkg.id, resourceId: node.resource.resourceId };
 				const history = imageNodeHistory(baseline, operations, {

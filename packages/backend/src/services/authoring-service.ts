@@ -3,6 +3,7 @@ import {
 	staleBranchDirectories,
 	staleResourceFolders,
 	staleSourceFiles,
+	isResourceMove,
 	type UamProject,
 } from '@openfairygui/core/uam';
 import { type ApplyUamTransactionAppError, applyUamTransactionAppAsync } from '@openfairygui/functions/uam';
@@ -14,8 +15,10 @@ import type {
 	BackendTransactionPreview,
 	SessionNotFoundError,
 	SessionStaleWriteError,
+	ResourceMoveBlockedError,
 	TransactionPreviewError,
 } from '../runtime/contracts.js';
+import { checkResourceMoves, projectMembershipChanges } from './resource-move-policy.js';
 import type { CacheService } from './cache-service.js';
 import { type BackendContext, type BackendSessionState, failure, success } from './context.js';
 import type { EventService } from './event-service.js';
@@ -93,7 +96,10 @@ function detachSharedByteViews(value: unknown, seen = new WeakSet<object>()): vo
 
 export class AuthoringService {
 	public constructor(
-		private readonly context: Pick<BackendContext, 'capabilities'> & {
+		private readonly context: Pick<
+			BackendContext,
+			'capabilities' | 'verifyResourceMove' | 'isolatedScratchFileSystem'
+		> & {
 			sessions: Pick<BackendContext['sessions'], 'get'>;
 		},
 		private readonly cacheService: CacheService,
@@ -106,7 +112,11 @@ export class AuthoringService {
 	): Promise<
 		BackendResult<
 			BackendTransactionPreview,
-			SessionNotFoundError | SessionStaleWriteError | ApplyUamTransactionAppError | TransactionPreviewError
+			| SessionNotFoundError
+			| SessionStaleWriteError
+			| ResourceMoveBlockedError
+			| ApplyUamTransactionAppError
+			| TransactionPreviewError
 		>
 	> {
 		const queuedInput = structuredClone(input);
@@ -142,6 +152,19 @@ export class AuthoringService {
 					{ ...meta, diagnostics: toBackendDiagnostics(result.error) },
 				);
 			}
+			const blocked = await checkResourceMoves(this.context, session, {
+				phase: 'preflight',
+				operations: queuedInput.operations,
+				project: result.project,
+			});
+			if (blocked)
+				return failure(
+					'authoring',
+					startedAt,
+					blocked,
+					toSessionSnapshot(session, this.context.capabilities),
+					meta,
+				);
 			try {
 				const preview = await previewTransactionImpact(
 					{ ...session, project },
@@ -177,7 +200,7 @@ export class AuthoringService {
 	): Promise<
 		BackendResult<
 			BackendSessionSnapshot,
-			SessionNotFoundError | SessionStaleWriteError | ApplyUamTransactionAppError
+			SessionNotFoundError | SessionStaleWriteError | ResourceMoveBlockedError | ApplyUamTransactionAppError
 		>
 	> {
 		const queuedInput = structuredClone(input);
@@ -190,7 +213,7 @@ export class AuthoringService {
 	): Promise<
 		BackendResult<
 			BackendSessionSnapshot,
-			SessionNotFoundError | SessionStaleWriteError | ApplyUamTransactionAppError
+			SessionNotFoundError | SessionStaleWriteError | ResourceMoveBlockedError | ApplyUamTransactionAppError
 		>
 	> {
 		const startedAt = Date.now();
@@ -246,6 +269,26 @@ export class AuthoringService {
 			);
 		}
 
+		const blocked = await checkResourceMoves(this.context, session, {
+			phase: 'apply',
+			operations: input.operations,
+			project: result.project,
+		});
+		if (blocked) {
+			this.eventService.emit({
+				kind: 'transaction.rejected',
+				sessionId: session.sessionId,
+				canonicalPathKey: session.canonicalPathKey,
+				revision: session.revision,
+			});
+			return failure('authoring', startedAt, blocked, toSessionSnapshot(session, this.context.capabilities), {
+				sessionId: session.sessionId,
+				revision: session.revision,
+			});
+		}
+		session.resourceMembershipChanges = projectMembershipChanges(session, input.operations, result.project);
+		const moves = input.operations.filter(isResourceMove);
+		if (moves.length) (session.resourceMoves ??= []).push(...moves);
 		recordStaleProjectFiles(session, session.project, result.project);
 		session.project = result.project;
 		session.revision += 1;

@@ -620,6 +620,7 @@ export type BackendError =
 	| SessionStaleWriteError
 	| InProcessLockConflictError
 	| AdvisoryLockConflictError
+	| ResourceMoveBlockedError
 	| SavePartialFailureError
 	| UamFidelityUnsupportedError
 	| MaterializeValidationFailedError
@@ -743,7 +744,25 @@ export interface MaterializeSessionInput {
 	reason?: string;
 }
 
+export interface ResourceMoveBlockedError {
+	code: 'resource_move_blocked';
+	message: string;
+	sessionId: string;
+}
+
 export interface BackendRuntimeOptions {
+	/** Host-only. Recheck external usage for the complete transaction and actual write destination. */
+	verifyResourceMove?: (input: {
+		sessionId: string;
+		revision: number;
+		phase: 'preflight' | 'apply' | 'save' | 'materialize';
+		fairyPath: string;
+		fileSystem?: BackendFileSystem;
+		operations: UamTransactionOperation[];
+		project: UamProject;
+	}) => 'clear' | 'unknown' | 'referenced' | Promise<'clear' | 'unknown' | 'referenced'>;
+	/** Only for a disposable, isolated sandbox. Does not authorize relocation or export. */
+	isolatedScratchFileSystem?: BackendFileSystem;
 	fileSystem?: BackendFileSystem;
 	host?: BackendHostAdapter;
 	/** Canonical filesystem roots available to file-backed sessions. Omit for unrestricted library use; an empty list allows no roots. */

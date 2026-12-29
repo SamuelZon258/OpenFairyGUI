@@ -31,6 +31,8 @@ import {
 	requiresSequentialDisplayProjection,
 } from './preflight/lifecycle.js';
 import { validateProjectedState, validateProjectedGroupState } from './preflight/projected-state.js';
+import { describeResourceMoves } from './resource-move.js';
+import { isResourceMove } from './transaction-shared.js';
 import { validateOperationShapes } from './preflight/operation-shape.js';
 
 function validateOperationPayloads(
@@ -255,6 +257,29 @@ export function validateTransactionSupport(
 	}
 	if (!validateOperationShapes(operations, issues)) return issues;
 	const lifecycleOnly = validateLifecycleBatchCompatibility(operations, issues);
+	if (operations.some((op) => op.kind === 'relocateResource')) {
+		if (lifecycleOnly && operations.every(isResourceMove)) {
+			try {
+				describeResourceMoves(project, operations);
+			} catch (error) {
+				const index = error instanceof UamTransactionError ? error.opIndex : undefined;
+				pushSupportIssue(
+					issues,
+					'invalid_resource_reference',
+					index === undefined ? 'operations' : `operations[${index}]`,
+					error instanceof Error ? error.message : String(error),
+					index === undefined
+						? { operationKind: 'relocateResource' }
+						: {
+								operationKind: operations[index]!.kind,
+								operationIndex: index,
+								operationId: operations[index]!.opId,
+							},
+				);
+			}
+		}
+		return issues;
+	}
 	validateOperationPayloads(project, operations, issues);
 	if (lifecycleOnly && requiresSequentialDisplayProjection(operations)) {
 		validateLifecycleOperationPayloads(project, operations, issues);

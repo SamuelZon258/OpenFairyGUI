@@ -99,6 +99,9 @@ export {
 	normalizeUamProject,
 } from './normalize.js';
 export { assertValidUamProject, validateUamProject } from './validate.js';
+export { projectSourceFiles } from './project-source-files.js';
+export { isResourceMove, type UamResourceMoveOperation } from './transaction-shared.js';
+export { describeResourceMoves } from './resource-move.js';
 export { validateUamReferences } from './reference-validation.js';
 export { validateUamSourceBytes, type UamSourceValidationResult } from './source-validation.js';
 export {
@@ -122,6 +125,8 @@ export {
 	type UpdatePackageSettingsOperation,
 	type AddResourceFolderOperation,
 	type MoveComponentOperation,
+	type MoveResourceOperation,
+	type RelocateResourceOperation,
 	type MoveResourceFolderOperation,
 	type RemoveComponentOperation,
 	type RemoveBranchOperation,

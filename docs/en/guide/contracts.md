@@ -102,6 +102,18 @@ Use `attachDisplayNode.node.resource` to insert an image. On an existing image, 
 
 An incoming image snapshot can omit `fileName`; if supplied, a new hint must match the package-relative path. Appearance edits preserve existing hints, including stale ones. Retargeting or renaming refreshes existing hints only for the matching package and image ID. The transaction rejects an image rename that would break a checked name-based URL. It does not perform a general reference migration.
 
+## Moving resources and migrating to Backend 4.0.0
+
+Read a copy with `readProjectAsUam(io, path, { hydrateResourceBytes: true })`, then call Functions’ `planResourceMove(project, { source: { packageId, resourceId }, destination: { packageId, path }, external })`. `external` is a host finding. Only `clear` can produce operations. `unknown`, `referenced` or any other blocker yields empty `operations`. Review the package-qualified identity changes and consumers in `references` and inspect `blockers`. The plan neither writes nor authorizes changes.
+
+Use `moveResource` within a package. An independent component with no reference changes and an unchanged path can use `moveComponent`. Cross-package `relocateResource` takes only `selector` and `destination` (plus the common optional `opId`). It preserves the ID, not the package. Use safe paths such as `/` or `/icons/`. Migration covers images and components; cross-package targets must be exported and included. Resolvable direct references, existing file hints, URLs, icon gears, lists, instances and Icon transitions change together. Stop on destination conflicts, missing bytes, cycles, affected branch variants, ambiguous URLs or unsupported references. Submit multiple moves in **one batch** using their original identities, without unrelated edits. `moveResourceFolder` still handles empty folders only. Preview the whole batch rather than applying individual plans separately.
+
+**Breaking change:** The new Backend contract (unchanged capability schema) denies all three moves by default, including raw legacy operations, memory sessions, default CLI and MCP. Hosts use `BackendRuntimeOptions.verifyResourceMove` to review `phase`, `sessionId`, `revision`, the actual `fileSystem` / `fairyPath`, operations and a detached projected project. Independently check external usage in code, other projects and other consumers. Return `unknown` if uncertain or `referenced` if in use. Only explicit `clear` permits the operation. Missing or throwing verifiers block it. Never copy this finding from model input. Core transformations do not authorize writes; do not expose direct Writer access as an alternate commit path.
+
+Preflight, apply, save and materialization check the current revision. For sessions with moves supply `expectedRevision` explicitly, require full fidelity, `valid` and `complete: true`, and use `runProjectWriteTransaction` for persistence. Move records survive later edits and saves for the session, including rechecks on export. Removing and adding the same ID across packages in either order in one session is refused, including package snapshots. On `resource_move_blocked`, keep originals and ask the host to investigate; never delete references to proceed. Staging checks new targets for existing files and rolls back failed writes or source removals. Close and reopen to verify after saving. Cross-session history, external usage inventory and concurrent changes remain host responsibilities.
+
+Only for disposable isolated storage, the host may explicitly set `isolatedScratchFileSystem`. The exemption covers legacy moves bound to that **exact adapter instance** only, never unbound sessions, `relocateResource` or export to another adapter. Never use a real workspace adapter for scratch.
+
 ## Preview a transaction
 
 `preflightTransaction` / `openfairygui_backend_preflight_transaction` accepts the same `{ sessionId, expectedRevision, operations }` as `applyTransaction`. This is not merely a support check: Backend's `AuthoringService` checks the revision in its existing per-session exclusive queue, deeply copies the project and source bytes, calls the authoritative `applyUamTransactionAppAsync`, then discards the resulting project.
@@ -141,7 +153,7 @@ A preview reserves no revision and does not guarantee later apply/save or public
 The tables summarize top-level parameters only; read schemas for nested fields and concrete results. SHA-256 identifies generated contract content, not a package version.
 
 <!-- contracts:start -->
-SHA-256: `703819797c5a360cb9626b2333b93fce9439cdfabda450469d8829a009218197`
+SHA-256: `fa3346318f3a7c2017622545cffce5884b288e178ea73a2b7bb6b63ddeeb27e6`
 
 | Operation | Parameters (`?` = optional) |
 |---|---|
@@ -149,6 +161,7 @@ SHA-256: `703819797c5a360cb9626b2333b93fce9439cdfabda450469d8829a009218197`
 | `updatePackageSettings` | `selector`, `settings`, `opId?` |
 | `renameResource` | `selector`, `newName`, `opId?` |
 | `moveResource` | `selector`, `toPath`, `opId?` |
+| `relocateResource` | `selector`, `destination`, `opId?` |
 | `setResourceFavorite` | `selector`, `favorite`, `opId?` |
 | `setResourceFolderFavorite` | `selector`, `favorite`, `opId?` |
 | `setResourceFolderAtlas` | `selector`, `atlas`, `opId?` |

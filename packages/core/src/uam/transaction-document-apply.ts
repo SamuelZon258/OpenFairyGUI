@@ -15,7 +15,13 @@ import {
 	type DerivedMovieClipModel,
 } from '../utils/jta-parser.js';
 import { normalizeResourceFolderPath, resourceFolderName, resourceFolderParentPath } from '../utils/resource-folder.js';
-import { materializeAssetResource, materializeDisplayNode, materializeUamGear } from './bridge.js';
+import { projectResourceMoves } from './resource-move.js';
+import {
+	materializeUamProject,
+	materializeAssetResource,
+	materializeDisplayNode,
+	materializeUamGear,
+} from './bridge.js';
 import {
 	materializeDisplayNodeProperties,
 	materializeUamController,
@@ -23,7 +29,7 @@ import {
 	materializeUamComponentProperties,
 	materializeUamImageResourceProperties,
 } from './bridge-materialize.js';
-import type { UamComponentModel, UamControllerModel, UamGearBinding } from './model.js';
+import type { UamProject, UamComponentModel, UamControllerModel, UamGearBinding } from './model.js';
 import type {
 	UamComponentSelector,
 	UamControllerSelector,
@@ -38,6 +44,7 @@ import {
 	selectorDetails,
 	renamedResourceFileName,
 	resourceNameFromFileName,
+	type UamResourceMoveOperation,
 	type UamAttachableDisplayNode,
 	withDefaultOwnPackageRef,
 } from './transaction-shared.js';
@@ -361,6 +368,11 @@ function replaceGearOnDisplayNode(
 		controllerName: selector.controllerName,
 	});
 	materializeUamGear(doc, component, node, gear);
+}
+
+/** A mixed directory move must see all original bindings, not partially rewritten Document children. */
+export function applyDocumentResourceMoves(project: UamProject, operations: UamResourceMoveOperation[]): Document {
+	return materializeUamProject(projectResourceMoves(project, operations).project);
 }
 
 // Payload invariants belong to the ordered preflight; this internal executor resolves live references.

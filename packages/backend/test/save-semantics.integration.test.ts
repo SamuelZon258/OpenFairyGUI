@@ -1,8 +1,10 @@
+import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import test from 'ava';
 import { NodeIO } from '@openfairygui/core/node';
-import { createNodeBackendFileSystem } from '../src/node.js';
+import { readProjectAsUam, type UamTransactionOperation } from '@openfairygui/core/uam';
+import { createNodeBackendFileSystem, createNodeBackendRuntime } from '../src/node.js';
 import { createBackendRuntime, createFailingFileSystem, createTempBackendProject } from './helpers.js';
 
 test.serial('Node saves leave unrelated trees and links untouched and never copy or rename the root', async (t) => {
@@ -672,4 +674,482 @@ test('closeSession waits for an in-flight save before releasing its lock', async
 	} finally {
 		await fixture.cleanup();
 	}
+});
+
+const moveImage = {
+	kind: 'relocateResource',
+	selector: { packageId: 'source01', resourceId: 'icon' },
+	destination: { packageId: 'target01', path: '/moved/' },
+} as const;
+const moveLocal = { kind: 'moveResource', selector: moveImage.selector, toPath: '/moved/' } as const;
+const png = Buffer.from(
+	'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVR4nGP4z8DwHx9mGBkKAMLXf4EvceABAAAAAElFTkSuQmCC',
+	'base64',
+);
+async function moveFixture() {
+	const fixture = await createTempBackendProject();
+	const assets = path.join(fixture.rootDir, 'assets');
+	await fs.rm(assets, { recursive: true });
+	await fs.writeFile(fixture.fairyPath, '<projectDescription id="move" type="Unity" version="3.0"/>');
+	for (const name of ['source', 'target']) {
+		const dir = path.join(assets, name);
+		await fs.mkdir(dir, { recursive: true });
+		const entries =
+			name === 'source'
+				? '<image id="icon" name="icon.png" path="/" exported="true"/><component id="panel" name="Panel.xml" path="/" exported="true"/><component id="host" name="Host.xml" path="/" exported="true"/>'
+				: '';
+		await fs.writeFile(
+			path.join(dir, 'package.xml'),
+			`<packageDescription id="${name}01"><resources>${entries}</resources></packageDescription>`,
+		);
+	}
+	const dir = path.join(assets, 'source');
+	await fs.writeFile(path.join(dir, 'icon.png'), png);
+	await fs.writeFile(
+		path.join(dir, 'Panel.xml'),
+		'<component size="8,8" extention="Button"><displayList/><Button/></component>',
+	);
+	await fs.writeFile(
+		path.join(dir, 'Host.xml'),
+		`<component size="8,8"><controller name="state" pages="0,up,1,down" selected="0"/><displayList>
+		<image id="n0" name="image" xy="0,0" src="icon" fileName="icon.png"/>
+		<loader id="n1" name="icon" xy="0,0" size="8,8" url="ui://source01icon"><gearIcon controller="state" pages="1" values="ui://source01icon" default="ui://source01icon"/></loader>
+		<list id="n2" name="list" xy="0,0" size="8,8" defaultItem="ui://source01panel"><item title="A" icon="ui://source01icon" selectedIcon="ui://source01icon"/></list>
+		<component id="n3" name="button" xy="0,0" src="panel" fileName="Panel.xml"><Button title="A" icon="ui://source01icon" selectedIcon="ui://source01icon"/></component>
+	</displayList><transition name="Icons"><item time="0" type="Icon" target="n1" value="ui://source01icon"/></transition></component>`,
+	);
+	return fixture;
+}
+
+async function snapshot(root: string) {
+	const files: Record<string, string> = {};
+	for (const entry of await fs.readdir(root, { recursive: true })) {
+		const file = path.join(root, entry);
+		files[entry] = (await fs.stat(file)).isDirectory() ? 'directory' : (await fs.readFile(file)).toString('base64');
+	}
+	return files;
+}
+
+test('move saves and reopens image, Gear, list and instance references', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const runtime = createNodeBackendRuntime({ verifyResourceMove: () => 'clear' });
+	const opened = await runtime.openSession({ projectPath: fixture.fairyPath });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	t.is(opened.data.uamFidelity, 'full');
+	const transaction = { sessionId, expectedRevision: 0, operations: [moveImage] };
+	const preview = await runtime.preflightTransaction(transaction);
+	t.true(preview.ok, JSON.stringify(preview));
+	const applied = await runtime.applyTransaction(transaction);
+	assert(applied.ok, JSON.stringify(applied));
+	t.false((await runtime.applyTransaction(transaction)).ok);
+	const validation = runtime.validateSession({ sessionId });
+	assert(validation.ok);
+	t.like(validation.data, { status: 'valid', complete: true });
+	t.true((await runtime.saveSession({ sessionId, expectedRevision: 1 })).ok);
+	await runtime.closeSession({ sessionId });
+	const reopened = await runtime.openSession({ projectPath: fixture.fairyPath });
+	assert(reopened.ok);
+	t.is(reopened.data.uamFidelity, 'full');
+	const check = runtime.validateSession({ sessionId: reopened.data.sessionId });
+	assert(check.ok);
+	t.like(check.data, { status: 'valid', complete: true });
+	await runtime.closeSession({ sessionId: reopened.data.sessionId });
+	const project = await readProjectAsUam(new NodeIO(), fixture.fairyPath, { hydrateResourceBytes: true });
+	const host = project.packages.find((p) => p.id === 'source01')!.resources.find((r) => r.id === 'host');
+	assert(host?.kind === 'component');
+	const [image, loader, list, instance] = host.component.displayList;
+	const icon = 'ui://target01icon';
+	t.deepEqual(host.component.transitions[0]?.items[0]?.startValue, [icon]);
+	t.like(image, { resource: { packageId: 'target01', resourceId: 'icon' }, fileName: 'moved/icon.png' });
+	t.like(loader, { url: icon, gears: [{ kind: 'icon', states: [{ value: { icon } }], defaultValue: { icon } }] });
+	t.like(list, { defaultItem: 'ui://source01panel', listItems: [{ icon, selectedIcon: icon }] });
+	t.like(instance, { resource: { resourceId: 'panel' }, instanceProperties: { icon, selectedIcon: icon } });
+	t.deepEqual(await fs.readFile(path.join(fixture.rootDir, 'assets/target/moved/icon.png')), png);
+	await t.throwsAsync(fs.stat(path.join(fixture.rootDir, 'assets/source/icon.png')), { code: 'ENOENT' });
+});
+
+test('failed move leaves source intact', async (t) => {
+	for (const failure of ['write', 'delete']) {
+		const fixture = await moveFixture();
+		t.teardown(() => fixture.cleanup());
+		const root = fixture.rootDir;
+		const before = await snapshot(root);
+		let injected = false;
+		const base = createNodeBackendFileSystem();
+		const runtime = createNodeBackendRuntime({
+			verifyResourceMove: () => 'clear',
+			fileSystem: {
+				...base,
+				runProjectWriteTransaction: (projectRoot, write) =>
+					base.runProjectWriteTransaction!(projectRoot, (staged) =>
+						write({
+							...staged,
+							async writeFileRaw(file, data) {
+								if (failure === 'write' && file === path.join(root, 'assets/target/moved/icon.png')) {
+									injected = true;
+									throw new Error('destination write failed');
+								}
+								await staged.writeFileRaw(file, data);
+							},
+							async unlink(file) {
+								if (failure === 'delete' && file === path.join(root, 'assets/source/icon.png')) {
+									injected = true;
+									throw new Error('source removal failed');
+								}
+								await staged.unlink(file);
+							},
+						}),
+					),
+			},
+		});
+		const opened = await runtime.openSession({ projectPath: root });
+		assert(opened.ok);
+		const sessionId = opened.data.sessionId;
+		const result = await runtime.applyTransaction({ sessionId, expectedRevision: 0, operations: [moveImage] });
+		assert(result.ok, JSON.stringify(result));
+		const saved = await runtime.saveSession({ sessionId, expectedRevision: 1 });
+		t.true(injected);
+		t.like(saved, {
+			ok: false,
+			error: { code: 'save_partial_failure', diskMayBePartiallyUpdated: false },
+			session: { dirty: true, lastSavedRevision: 0 },
+		});
+		t.deepEqual(await snapshot(root), before);
+		await runtime.closeSession({ sessionId });
+	}
+});
+
+test('raw moves require independent host clearance on preflight, apply and every persistent write', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const before = await snapshot(fixture.rootDir);
+	for (const verifyResourceMove of [
+		undefined,
+		() => 'unknown' as const,
+		() => 'referenced' as const,
+		() => {
+			throw new Error('unavailable');
+		},
+	]) {
+		const runtime = createNodeBackendRuntime({ verifyResourceMove });
+		const opened = await runtime.openSession({ projectPath: fixture.rootDir });
+		assert(opened.ok);
+		const sessionId = opened.data.sessionId;
+		for (const op of [
+			moveImage,
+			moveLocal,
+			{
+				kind: 'moveComponent',
+				selector: { packageId: 'source01', componentResourceId: 'host' },
+				toPackageId: 'target01',
+				toIndex: 0,
+			} as const,
+			{ ...moveImage, external: 'clear' },
+		]) {
+			const transaction = { sessionId, expectedRevision: 0, external: 'clear', operations: [op] };
+			t.false((await runtime.preflightTransaction(transaction)).ok);
+			t.like(await runtime.applyTransaction(transaction), { ok: false, session: { dirty: false, revision: 0 } });
+		}
+		await runtime.closeSession({ sessionId });
+	}
+	let clear = true;
+	const phases: string[] = [];
+	const runtime = createNodeBackendRuntime({
+		verifyResourceMove: (input) => {
+			phases.push(`${input.phase}:${input.revision}`);
+			return clear ? 'clear' : 'unknown';
+		},
+	});
+	const opened = await runtime.openSession({ projectPath: fixture.rootDir });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	const transaction = { sessionId, expectedRevision: 0, operations: [moveLocal] };
+	t.true((await runtime.preflightTransaction(transaction)).ok);
+	t.true((await runtime.applyTransaction(transaction)).ok);
+	t.true(
+		(
+			await runtime.applyTransaction({
+				sessionId,
+				expectedRevision: 1,
+				operations: [{ kind: 'setResourceFavorite', selector: moveLocal.selector, favorite: true }],
+			})
+		).ok,
+	);
+	clear = false;
+	for (const method of ['saveSession', 'materializeSession'] as const)
+		t.false((await runtime[method]({ sessionId, expectedRevision: 2 })).ok);
+	t.true(phases.includes('save:2') && phases.includes('materialize:2'));
+	t.deepEqual(await snapshot(fixture.rootDir), before);
+	await runtime.closeSession({ sessionId });
+});
+
+test('scratch opt-in is host-only, bound to one adapter and cannot authorize export', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const project = await readProjectAsUam(new NodeIO(), fixture.fairyPath, { hydrateResourceBytes: true });
+	const before = await snapshot(fixture.rootDir);
+	const fileSystem = createNodeBackendFileSystem();
+	const scratch = { ...fileSystem, runProjectWriteTransaction: undefined };
+	const storage = { fileSystem, fairyPath: fixture.fairyPath };
+	const runtime = createNodeBackendRuntime({ isolatedScratchFileSystem: scratch });
+	for (const binding of [undefined, storage, { ...storage, fileSystem: scratch }]) {
+		const opened = runtime.openProjectSession({ project, storage: binding });
+		assert(opened.ok);
+		const sessionId = opened.data.sessionId;
+		const input = { sessionId, expectedRevision: 0, operations: [moveLocal], isolatedScratchFileSystem: true };
+		t.false((await runtime.applyTransaction({ ...input, operations: [moveImage] })).ok);
+		const result = await runtime.applyTransaction(input);
+		t.is(result.ok, binding?.fileSystem === scratch);
+		if (result.ok) t.false((await runtime.materializeSession({ sessionId, expectedRevision: 1, storage })).ok);
+		await runtime.closeSession({ sessionId });
+	}
+	t.deepEqual(await snapshot(fixture.rootDir), before);
+});
+
+test('untracked move destination blocks the staged commit without overwriting either file', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const runtime = createNodeBackendRuntime({ verifyResourceMove: () => 'clear' });
+	const opened = await runtime.openSession({ projectPath: fixture.fairyPath });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 0, operations: [moveImage] })).ok);
+	const target = path.join(fixture.rootDir, 'assets/target/moved/icon.png');
+	await fs.mkdir(path.dirname(target));
+	await fs.writeFile(target, 'untracked');
+	const before = await snapshot(fixture.rootDir);
+	for (const method of ['saveSession', 'materializeSession'] as const) {
+		t.false((await runtime[method]({ sessionId, expectedRevision: 1 })).ok);
+		t.deepEqual(await snapshot(fixture.rootDir), before);
+	}
+	await fs.unlink(target);
+	t.true((await runtime.saveSession({ sessionId, expectedRevision: 1 })).ok);
+	t.true((await runtime.materializeSession({ sessionId, expectedRevision: 1 })).ok);
+	await runtime.closeSession({ sessionId });
+});
+
+test('same-ID delete and add cannot disguise a cross-package move in either order or across saves', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const project = await readProjectAsUam(new NodeIO(), fixture.fairyPath, { hydrateResourceBytes: true });
+	const source = project.packages.find((p) => p.id === 'source01')!;
+	const target = project.packages.find((p) => p.id === 'target01')!;
+	const panel = source.resources.find((r) => r.id === 'panel')!;
+	assert(panel.kind === 'component');
+	source.resources = [panel];
+	const remove = {
+		kind: 'removeComponent',
+		selector: { packageId: source.id, componentResourceId: panel.id },
+	} as const;
+	const add = { kind: 'addComponent', selector: { packageId: target.id }, component: panel, atIndex: 0 } as const;
+	const addPackage = {
+		kind: 'addPackage',
+		package: { ...target, id: 'third', name: 'Third', resources: [panel] },
+		atIndex: 0,
+	} satisfies UamTransactionOperation;
+	const removePackage = { kind: 'removePackage', selector: { packageId: source.id } } as const;
+	const runtime = createNodeBackendRuntime({ verifyResourceMove: () => 'clear' });
+	for (const pair of [
+		[remove, add],
+		[add, remove],
+		[removePackage, addPackage],
+		[addPackage, removePackage],
+	] satisfies UamTransactionOperation[][]) {
+		const opened = runtime.openProjectSession({ project });
+		assert(opened.ok);
+		const sessionId = opened.data.sessionId;
+		const input = { sessionId, expectedRevision: 0, operations: pair };
+		t.like(await runtime.preflightTransaction(input), { ok: false, error: { code: 'resource_move_blocked' } });
+		t.like(await runtime.applyTransaction(input), {
+			ok: false,
+			error: { code: 'resource_move_blocked' },
+			session: { revision: 0 },
+		});
+		t.true((await runtime.applyTransaction({ ...input, operations: [pair[0]!] })).ok);
+		const folder = await createTempBackendProject();
+		t.teardown(() => folder.cleanup());
+		t.true(
+			(
+				await runtime.materializeSession({
+					sessionId,
+					expectedRevision: 1,
+					storage: { fileSystem: createNodeBackendFileSystem(), fairyPath: folder.fairyPath },
+				})
+			).ok,
+		);
+		t.like(await runtime.applyTransaction({ ...input, expectedRevision: 1, operations: [pair[1]!] }), {
+			ok: false,
+			error: { code: 'resource_move_blocked' },
+			session: { revision: 1 },
+		});
+		await runtime.closeSession({ sessionId });
+	}
+	target.resources = [structuredClone(panel)];
+	const opened = runtime.openProjectSession({ project });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 0, operations: [remove] })).ok);
+	t.true(
+		(
+			await runtime.applyTransaction({
+				sessionId,
+				expectedRevision: 1,
+				operations: [{ ...add, selector: { packageId: source.id } }],
+			})
+		).ok,
+	);
+	await runtime.closeSession({ sessionId });
+});
+
+test('move requires transactional storage even with a verifier and repeated clearance before materialization', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const project = await readProjectAsUam(new NodeIO(), fixture.fairyPath, { hydrateResourceBytes: true });
+	const before = await snapshot(fixture.rootDir);
+	const fileSystem = createNodeBackendFileSystem();
+	const runtime = createNodeBackendRuntime({
+		verifyResourceMove: (input) => (input.fileSystem ? 'referenced' : 'clear'),
+	});
+	const opened = runtime.openProjectSession({ project });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 0, operations: [moveImage] })).ok);
+	t.false(
+		(
+			await runtime.materializeSession({
+				sessionId,
+				expectedRevision: 1,
+				storage: { fileSystem, fairyPath: fixture.fairyPath },
+			})
+		).ok,
+	);
+	await runtime.closeSession({ sessionId });
+	const nonTransactional = createNodeBackendRuntime({
+		fileSystem: { ...fileSystem, runProjectWriteTransaction: undefined },
+		verifyResourceMove: () => 'clear',
+	});
+	const bound = await nonTransactional.openSession({ projectPath: fixture.rootDir });
+	assert(bound.ok);
+	t.false(
+		(
+			await nonTransactional.applyTransaction({
+				sessionId: bound.data.sessionId,
+				expectedRevision: 0,
+				operations: [moveImage],
+			})
+		).ok,
+	);
+	await nonTransactional.closeSession({ sessionId: bound.data.sessionId });
+	t.deepEqual(await snapshot(fixture.rootDir), before);
+});
+
+test('directory batch moves the component and image together and reopens qualified consumers', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const operations = [moveImage, { ...moveImage, selector: { ...moveImage.selector, resourceId: 'panel' } }];
+	const seen: string[] = [];
+	const runtime = createNodeBackendRuntime({
+		verifyResourceMove: (input) => {
+			seen.push(`${input.phase}:${input.revision}:${input.operations.length}`);
+			input.project.packages.length = 0;
+			input.operations.length = 0;
+			return 'clear';
+		},
+	});
+	const opened = await runtime.openSession({ projectPath: fixture.rootDir });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	const tx = { sessionId, expectedRevision: 0, operations };
+	t.true((await runtime.preflightTransaction(tx)).ok);
+	t.true((await runtime.applyTransaction(tx)).ok);
+	t.false((await runtime.saveSession({ sessionId })).ok);
+	t.true((await runtime.saveSession({ sessionId, expectedRevision: 1 })).ok);
+	t.deepEqual(seen, ['preflight:0:2', 'apply:0:2', 'save:1:2']);
+	await runtime.closeSession({ sessionId });
+	const reopened = await runtime.openSession({ projectPath: fixture.rootDir });
+	assert(reopened.ok);
+	t.is(reopened.data.uamFidelity, 'full');
+	t.like(runtime.validateSession({ sessionId: reopened.data.sessionId }), {
+		ok: true,
+		data: { complete: true, status: 'valid' },
+	});
+	await runtime.closeSession({ sessionId: reopened.data.sessionId });
+	const project = await readProjectAsUam(new NodeIO(), fixture.fairyPath, { hydrateResourceBytes: true });
+	const host = project.packages.find((p) => p.id === 'source01')!.resources.find((r) => r.id === 'host');
+	assert(host?.kind === 'component');
+	t.like(host.component.displayList[2], {
+		defaultItem: 'ui://target01panel',
+		listItems: [{ icon: 'ui://target01icon' }],
+	});
+	t.like(host.component.displayList[3], {
+		resource: { packageId: 'target01', resourceId: 'panel' },
+		fileName: 'moved/Panel.xml',
+		instanceProperties: { icon: 'ui://target01icon' },
+	});
+	for (const name of ['icon.png', 'Panel.xml']) {
+		await t.throwsAsync(fs.stat(path.join(fixture.rootDir, 'assets/source', name)), { code: 'ENOENT' });
+		t.true((await fs.stat(path.join(fixture.rootDir, 'assets/target/moved', name))).isFile());
+	}
+});
+
+test('scratch saves do not clear move obligations for another adapter', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const output = await moveFixture();
+	t.teardown(() => output.cleanup());
+	const before = await snapshot(output.rootDir);
+	const project = await readProjectAsUam(new NodeIO(), fixture.fairyPath, { hydrateResourceBytes: true });
+	const scratch = createNodeBackendFileSystem();
+	const runtime = createNodeBackendRuntime({ isolatedScratchFileSystem: scratch });
+	const opened = runtime.openProjectSession({
+		project,
+		storage: { fileSystem: scratch, fairyPath: fixture.fairyPath },
+	});
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	t.true((await runtime.applyTransaction({ sessionId, expectedRevision: 0, operations: [moveLocal] })).ok);
+	t.true((await runtime.saveSession({ sessionId, expectedRevision: 1 })).ok);
+	const reloaded = await readProjectAsUam(new NodeIO(), fixture.fairyPath, { hydrateResourceBytes: true });
+	const host = reloaded.packages.find((p) => p.id === 'source01')!.resources.find((r) => r.id === 'host');
+	assert(host?.kind === 'component');
+	t.like(host.component.displayList[0], { fileName: 'moved/icon.png', resource: { resourceId: 'icon' } });
+	t.deepEqual(await fs.readFile(path.join(fixture.rootDir, 'assets/source/moved/icon.png')), png);
+	await t.throwsAsync(fs.stat(path.join(fixture.rootDir, 'assets/source/icon.png')), { code: 'ENOENT' });
+	t.like(
+		await runtime.materializeSession({
+			sessionId,
+			expectedRevision: 1,
+			storage: { fileSystem: createNodeBackendFileSystem(), fairyPath: output.fairyPath },
+		}),
+		{ ok: false, error: { code: 'resource_move_blocked' } },
+	);
+	t.deepEqual(await snapshot(output.rootDir), before);
+	await runtime.closeSession({ sessionId });
+});
+
+test('a resource loss marker denies moves before revision or disk changes even with a verifier', async (t) => {
+	const fixture = await moveFixture();
+	t.teardown(() => fixture.cleanup());
+	const descriptor = path.join(fixture.rootDir, 'assets/source/package.xml');
+	const xml = await fs.readFile(descriptor, 'utf8');
+	await fs.writeFile(descriptor, xml.replace('<image ', '<image disableTrim="true" '));
+	const before = await snapshot(fixture.rootDir);
+	const runtime = createNodeBackendRuntime({ verifyResourceMove: () => 'clear' });
+	const opened = await runtime.openSession({ projectPath: fixture.rootDir });
+	assert(opened.ok);
+	t.is(opened.data.uamFidelity, 'unsupported');
+	const sessionId = opened.data.sessionId;
+	for (const operation of [moveImage, moveLocal]) {
+		const input = { sessionId, expectedRevision: 0, operations: [operation] };
+		t.false((await runtime.preflightTransaction(input)).ok);
+		t.like(await runtime.applyTransaction(input), { ok: false, session: { revision: 0, dirty: false } });
+	}
+	t.like(await runtime.saveSession({ sessionId, expectedRevision: 0 }), {
+		ok: false,
+		error: { code: 'uam_fidelity_unsupported' },
+	});
+	t.deepEqual(await snapshot(fixture.rootDir), before);
+	await runtime.closeSession({ sessionId });
 });

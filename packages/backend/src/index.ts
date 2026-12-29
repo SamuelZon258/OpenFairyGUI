@@ -84,6 +84,7 @@ export {
 	type ProjectRootNotAllowedError,
 	type ProjectWriteTransactionResult,
 	type RefreshCacheInput,
+	type ResourceMoveBlockedError,
 	type SavePartialFailureError,
 	type SaveSessionInput,
 	type SessionIdConflictError,

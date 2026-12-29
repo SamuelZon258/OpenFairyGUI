@@ -77,6 +77,14 @@ URI: `openfairygui://docs/diagnostics/session_close_failed`
 
 The session and lock ownership remain registered. Inspect the reported lock release failure, correct the storage problem, then retry closeSession with the same session ID. Do not remove the lock file or open a replacement session to bypass the owner.
 
+### resource_move_blocked
+
+Owners: `backend` · Recovery: `host-action`
+
+URI: `openfairygui://docs/diagnostics/resource_move_blocked`
+
+Stop the move. Have the host verify external references for the complete batch, current revision and actual destination. Require full fidelity, complete validation and transactional storage; never supply clearance in an operation.
+
 ### path_policy_violation
 
 Owners: `backend` · Recovery: `host-action`
@@ -863,7 +871,7 @@ Inspect the execution/cache failure and current session/revision. Preserve sourc
 <!-- diagnostics:end -->
 
 <!-- product-facts:start -->
-Package: `0.7.0` · Backend contract: `3.0.0` · Capability schema: `15`
+Package: `0.7.0` · Backend contract: `4.0.0` · Capability schema: `15`
 
-Operations: 41 · Backend methods: 17 · CLI commands: 16 · Diagnostic codes: 105
+Operations: 42 · Backend methods: 17 · CLI commands: 16 · Diagnostic codes: 106
 <!-- product-facts:end -->

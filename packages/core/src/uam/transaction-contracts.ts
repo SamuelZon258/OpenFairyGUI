@@ -138,6 +138,12 @@ export interface MoveResourceOperation extends UamTransactionOperationBase {
 	toPath: string;
 }
 
+export interface RelocateResourceOperation extends UamTransactionOperationBase {
+	kind: 'relocateResource';
+	selector: UamResourceSelector;
+	destination: { packageId: string; path: string };
+}
+
 export interface SetResourceFavoriteOperation extends UamTransactionOperationBase {
 	kind: 'setResourceFavorite';
 	selector: UamResourceSelector;
@@ -369,6 +375,7 @@ export type UamTransactionOperation =
 	| UpdatePackageSettingsOperation
 	| RenameResourceOperation
 	| MoveResourceOperation
+	| RelocateResourceOperation
 	| SetResourceFavoriteOperation
 	| SetResourceFolderFavoriteOperation
 	| SetResourceFolderAtlasOperation

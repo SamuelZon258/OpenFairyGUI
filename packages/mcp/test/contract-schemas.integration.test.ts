@@ -23,7 +23,7 @@ import { createMcpFixtureProject, createTempMcpProject } from './helpers.js';
 
 test('operation discovery returns precise, isolated schemas including nested properties and byte arrays', (t) => {
 	const catalog = getOpenFairyGuiOperationCatalog();
-	t.is(catalog.operations.length, 41);
+	t.is(catalog.operations.length, 42);
 	for (const { kind, schemaUri } of catalog.operations) {
 		t.is(schemaUri, `${OPENFAIRYGUI_OPERATION_CATALOG_URI}/${kind}`);
 		const schema = getOpenFairyGuiOperationSchema(kind);
@@ -47,6 +47,19 @@ test('operation discovery returns precise, isolated schemas including nested pro
 			},
 		],
 	};
+	const move = {
+		kind: 'relocateResource',
+		selector: { packageId: 'A', resourceId: 'icon' },
+		destination: { packageId: 'B', path: '/' },
+	};
+	t.true(apply.safeParse({ ...input, operations: [move] }).success);
+	t.false(apply.safeParse({ ...input, operations: [{ ...move, external: 'clear' }] }).success);
+	t.false(
+		apply.safeParse({
+			...input,
+			operations: [{ ...move, destination: { ...move.destination, external: 'clear' } }],
+		}).success,
+	);
 	t.false(apply.safeParse(input).success);
 	t.false(apply.safeParse({ ...input, operations: [] }).success);
 	t.false(apply.safeParse({ ...input, expectedRevision: -1 }).success);

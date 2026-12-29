@@ -3,7 +3,7 @@ import type { ContractSnapshot } from '../docs.js';
 export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 	"schemaVersion": 2,
 	"versions": {
-		"BACKEND_CONTRACT_VERSION": "3.0.0",
+		"BACKEND_CONTRACT_VERSION": "4.0.0",
 		"BACKEND_CAPABILITY_SCHEMA_VERSION": 15
 	},
 	"operations": {
@@ -18,6 +18,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		},
 		"moveResource": {
 			"$ref": "#/$defs/MoveResourceOperation_34bbcd25cb"
+		},
+		"relocateResource": {
+			"$ref": "#/$defs/RelocateResourceOperation_52053afecb"
 		},
 		"setResourceFavorite": {
 			"$ref": "#/$defs/SetResourceFavoriteOperation_776adaabe0"
@@ -632,7 +635,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"backendResult": {
 						"anyOf": [
 							{
-								"$ref": "#/$defs/BackendResult_44c1d577cb_wire"
+								"$ref": "#/$defs/BackendResult_3f1df66a50_wire"
 							},
 							{
 								"$ref": "#/$defs/McpUnhandledFailure_fcecd3763a"
@@ -712,7 +715,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"backendResult": {
 						"anyOf": [
 							{
-								"$ref": "#/$defs/BackendResult_13b88469d0_wire"
+								"$ref": "#/$defs/BackendResult_d5cab69e2d_wire"
 							},
 							{
 								"$ref": "#/$defs/McpUnhandledFailure_fcecd3763a"
@@ -793,7 +796,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"backendResult": {
 						"anyOf": [
 							{
-								"$ref": "#/$defs/BackendResult_9adc02b4ed_wire"
+								"$ref": "#/$defs/BackendResult_1fc797b121_wire"
 							},
 							{
 								"$ref": "#/$defs/McpUnhandledFailure_fcecd3763a"
@@ -851,7 +854,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"backendResult": {
 						"anyOf": [
 							{
-								"$ref": "#/$defs/BackendResult_1b96e451f0_wire"
+								"$ref": "#/$defs/BackendResult_419ee4cd1c_wire"
 							},
 							{
 								"$ref": "#/$defs/McpUnhandledFailure_fcecd3763a"
@@ -1764,6 +1767,65 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"kind",
 				"selector",
 				"toPath"
+			],
+			"additionalProperties": false
+		},
+		"RelocateResourceOperation_52053afecb": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "relocateResource"
+				},
+				"selector": {
+					"type": "object",
+					"properties": {
+						"packageId": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 256
+						},
+						"resourceId": {
+							"type": "string",
+							"minLength": 1,
+							"maxLength": 256
+						}
+					},
+					"required": [
+						"packageId",
+						"resourceId"
+					],
+					"additionalProperties": false
+				},
+				"destination": {
+					"$ref": "#/$defs/__type_d543efb5e5"
+				},
+				"opId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 256
+				}
+			},
+			"required": [
+				"kind",
+				"selector",
+				"destination"
+			],
+			"additionalProperties": false
+		},
+		"__type_d543efb5e5": {
+			"type": "object",
+			"properties": {
+				"packageId": {
+					"type": "string"
+				},
+				"path": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"packageId",
+				"path"
 			],
 			"additionalProperties": false
 		},
@@ -10494,7 +10556,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"contractVersion": {
 					"type": "string",
-					"const": "3.0.0"
+					"const": "4.0.0"
 				},
 				"capabilitySchemaVersion": {
 					"type": "number",
@@ -10642,6 +10704,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"session_limit_exceeded",
 						"stale_write",
 						"lock_conflict",
+						"resource_move_blocked",
 						"save_partial_failure",
 						"uam_fidelity_unsupported",
 						"materialize_validation_failed",
@@ -11173,6 +11236,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/MoveResourceOperation_34bbcd25cb"
 				},
 				{
+					"$ref": "#/$defs/RelocateResourceOperation_52053afecb"
+				},
+				{
 					"$ref": "#/$defs/SetResourceFavoriteOperation_776adaabe0"
 				},
 				{
@@ -11336,7 +11402,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"contractVersion": {
 					"type": "string",
-					"const": "3.0.0"
+					"const": "4.0.0"
 				},
 				"capabilitySchemaVersion": {
 					"type": "number",
@@ -11484,6 +11550,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"session_limit_exceeded",
 						"stale_write",
 						"lock_conflict",
+						"resource_move_blocked",
 						"save_partial_failure",
 						"uam_fidelity_unsupported",
 						"materialize_validation_failed",
@@ -11607,7 +11674,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			"properties": {
 				"contractVersion": {
 					"type": "string",
-					"const": "3.0.0"
+					"const": "4.0.0"
 				},
 				"capabilitySchemaVersion": {
 					"type": "number",
@@ -20587,13 +20654,13 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"BackendResult_44c1d577cb_wire": {
+		"BackendResult_3f1df66a50_wire": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/BackendSuccess_e2ed9133ae_wire"
 				},
 				{
-					"$ref": "#/$defs/BackendFailure_3615b62782_wire"
+					"$ref": "#/$defs/BackendFailure_10ce4d9235_wire"
 				}
 			]
 		},
@@ -20767,7 +20834,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"BackendFailure_3615b62782_wire": {
+		"BackendFailure_10ce4d9235_wire": {
 			"type": "object",
 			"properties": {
 				"ok": {
@@ -20778,7 +20845,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendResponseMeta_bbbdb18c02_wire"
 				},
 				"error": {
-					"$ref": "#/$defs/Shape_b02fe318db_wire"
+					"$ref": "#/$defs/Shape_21847daca5_wire"
 				},
 				"session": {
 					"$ref": "#/$defs/BackendSessionSnapshot_e59c685fc8_wire"
@@ -20791,7 +20858,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_b02fe318db_wire": {
+		"Shape_21847daca5_wire": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/ApplyUamTransactionAppError_af2a5ddf50_wire"
@@ -20804,6 +20871,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"$ref": "#/$defs/SessionStaleWriteError_4120bade9d_wire"
+				},
+				{
+					"$ref": "#/$defs/ResourceMoveBlockedError_020d8ab79a_wire"
 				}
 			]
 		},
@@ -20840,6 +20910,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"updatePackageSettings",
 						"renameResource",
 						"moveResource",
+						"relocateResource",
 						"setResourceFavorite",
 						"setResourceFolderFavorite",
 						"setResourceFolderAtlas",
@@ -20885,6 +20956,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"updatePackageSettings",
 						"renameResource",
 						"moveResource",
+						"relocateResource",
 						"setResourceFavorite",
 						"setResourceFolderFavorite",
 						"setResourceFolderAtlas",
@@ -21117,6 +21189,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"updatePackageSettings",
 						"renameResource",
 						"moveResource",
+						"relocateResource",
 						"setResourceFavorite",
 						"setResourceFolderFavorite",
 						"setResourceFolderAtlas",
@@ -21328,6 +21401,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"updatePackageSettings",
 						"renameResource",
 						"moveResource",
+						"relocateResource",
 						"setResourceFavorite",
 						"setResourceFolderFavorite",
 						"setResourceFolderAtlas",
@@ -21442,17 +21516,38 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"BackendResult_13b88469d0_wire": {
+		"ResourceMoveBlockedError_020d8ab79a_wire": {
+			"type": "object",
+			"properties": {
+				"code": {
+					"type": "string",
+					"const": "resource_move_blocked"
+				},
+				"message": {
+					"type": "string"
+				},
+				"sessionId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"code",
+				"message",
+				"sessionId"
+			],
+			"additionalProperties": false
+		},
+		"BackendResult_d5cab69e2d_wire": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/BackendSuccess_ecbb234b1b_wire"
 				},
 				{
-					"$ref": "#/$defs/BackendFailure_e3b44ea65d_wire"
+					"$ref": "#/$defs/BackendFailure_ae1a5cfb3b_wire"
 				}
 			]
 		},
-		"BackendFailure_e3b44ea65d_wire": {
+		"BackendFailure_ae1a5cfb3b_wire": {
 			"type": "object",
 			"properties": {
 				"ok": {
@@ -21463,7 +21558,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendResponseMeta_bbbdb18c02_wire"
 				},
 				"error": {
-					"$ref": "#/$defs/Shape_840acf0b32_wire"
+					"$ref": "#/$defs/Shape_77c0309006_wire"
 				},
 				"session": {
 					"$ref": "#/$defs/BackendSessionSnapshot_e59c685fc8_wire"
@@ -21476,7 +21571,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_840acf0b32_wire": {
+		"Shape_77c0309006_wire": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/ApplyUamTransactionAppError_af2a5ddf50_wire"
@@ -21486,16 +21581,19 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"$ref": "#/$defs/SessionStaleWriteError_4120bade9d_wire"
+				},
+				{
+					"$ref": "#/$defs/ResourceMoveBlockedError_020d8ab79a_wire"
 				}
 			]
 		},
-		"BackendResult_9adc02b4ed_wire": {
+		"BackendResult_1fc797b121_wire": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/BackendSuccess_4af402d323_wire"
 				},
 				{
-					"$ref": "#/$defs/BackendFailure_8582838b4e_wire"
+					"$ref": "#/$defs/BackendFailure_68492101d1_wire"
 				}
 			]
 		},
@@ -21601,7 +21699,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"BackendFailure_8582838b4e_wire": {
+		"BackendFailure_68492101d1_wire": {
 			"type": "object",
 			"properties": {
 				"ok": {
@@ -21612,7 +21710,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendResponseMeta_bbbdb18c02_wire"
 				},
 				"error": {
-					"$ref": "#/$defs/Shape_2b8d001d3d_wire"
+					"$ref": "#/$defs/Shape_cd836b8667_wire"
 				},
 				"session": {
 					"$ref": "#/$defs/BackendSessionSnapshot_e59c685fc8_wire"
@@ -21625,7 +21723,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_2b8d001d3d_wire": {
+		"Shape_cd836b8667_wire": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/PathPolicyViolationError_18840ac3f7_wire"
@@ -21638,6 +21736,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"$ref": "#/$defs/InProcessLockConflictError_8019d8ab87_wire"
+				},
+				{
+					"$ref": "#/$defs/ResourceMoveBlockedError_020d8ab79a_wire"
 				},
 				{
 					"$ref": "#/$defs/SavePartialFailureError_ed894aecf1_wire"
@@ -21848,13 +21949,13 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"BackendResult_1b96e451f0_wire": {
+		"BackendResult_419ee4cd1c_wire": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/BackendSuccess_4422d98623_wire"
 				},
 				{
-					"$ref": "#/$defs/BackendFailure_a3ac774313_wire"
+					"$ref": "#/$defs/BackendFailure_61c13d591e_wire"
 				}
 			]
 		},
@@ -21879,7 +21980,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"BackendFailure_a3ac774313_wire": {
+		"BackendFailure_61c13d591e_wire": {
 			"type": "object",
 			"properties": {
 				"ok": {
@@ -21890,7 +21991,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendResponseMeta_bbbdb18c02_wire"
 				},
 				"error": {
-					"$ref": "#/$defs/Shape_9dd9976149_wire"
+					"$ref": "#/$defs/Shape_8b5792a209_wire"
 				},
 				"session": {
 					"$ref": "#/$defs/BackendSessionSnapshot_e59c685fc8_wire"
@@ -21903,7 +22004,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_9dd9976149_wire": {
+		"Shape_8b5792a209_wire": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/PathPolicyViolationError_18840ac3f7_wire"
@@ -21916,6 +22017,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"$ref": "#/$defs/InProcessLockConflictError_8019d8ab87_wire"
+				},
+				{
+					"$ref": "#/$defs/ResourceMoveBlockedError_020d8ab79a_wire"
 				},
 				{
 					"$ref": "#/$defs/UamFidelityUnsupportedError_5d35d9b9da_wire"
@@ -29087,16 +29191,16 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendResult_d7c94ff4ed"
 				},
 				"preflight": {
-					"$ref": "#/$defs/Shape_a63ec6306e"
+					"$ref": "#/$defs/Shape_63c3a4f82b"
 				},
 				"apply": {
-					"$ref": "#/$defs/Shape_74c6e9999f"
+					"$ref": "#/$defs/Shape_075700f564"
 				},
 				"validation": {
 					"$ref": "#/$defs/Shape_eacf254c2e"
 				},
 				"save": {
-					"$ref": "#/$defs/Shape_27b4899c58"
+					"$ref": "#/$defs/Shape_bd172fc751"
 				},
 				"close": {
 					"$ref": "#/$defs/Shape_390f4d77ea"
@@ -29191,7 +29295,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			"properties": {
 				"contractVersion": {
 					"type": "string",
-					"const": "3.0.0"
+					"const": "4.0.0"
 				},
 				"capabilitySchemaVersion": {
 					"type": "number",
@@ -30296,7 +30400,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_a63ec6306e": {
+		"Shape_63c3a4f82b": {
 			"anyOf": [
 				{
 					"type": "null"
@@ -30305,7 +30409,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendSuccess_e2ed9133ae"
 				},
 				{
-					"$ref": "#/$defs/BackendFailure_3615b62782"
+					"$ref": "#/$defs/BackendFailure_10ce4d9235"
 				}
 			]
 		},
@@ -30479,7 +30583,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"BackendFailure_3615b62782": {
+		"BackendFailure_10ce4d9235": {
 			"type": "object",
 			"properties": {
 				"ok": {
@@ -30490,7 +30594,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendResponseMeta_bbbdb18c02"
 				},
 				"error": {
-					"$ref": "#/$defs/Shape_b02fe318db"
+					"$ref": "#/$defs/Shape_21847daca5"
 				},
 				"session": {
 					"$ref": "#/$defs/BackendSessionSnapshot_e59c685fc8"
@@ -30503,7 +30607,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_b02fe318db": {
+		"Shape_21847daca5": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/ApplyUamTransactionAppError_af2a5ddf50"
@@ -30516,6 +30620,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"$ref": "#/$defs/SessionStaleWriteError_4120bade9d"
+				},
+				{
+					"$ref": "#/$defs/ResourceMoveBlockedError_020d8ab79a"
 				}
 			]
 		},
@@ -30552,6 +30659,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"updatePackageSettings",
 						"renameResource",
 						"moveResource",
+						"relocateResource",
 						"setResourceFavorite",
 						"setResourceFolderFavorite",
 						"setResourceFolderAtlas",
@@ -30597,6 +30705,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"updatePackageSettings",
 						"renameResource",
 						"moveResource",
+						"relocateResource",
 						"setResourceFavorite",
 						"setResourceFolderFavorite",
 						"setResourceFolderAtlas",
@@ -30829,6 +30938,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"updatePackageSettings",
 						"renameResource",
 						"moveResource",
+						"relocateResource",
 						"setResourceFavorite",
 						"setResourceFolderFavorite",
 						"setResourceFolderAtlas",
@@ -31040,6 +31150,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"updatePackageSettings",
 						"renameResource",
 						"moveResource",
+						"relocateResource",
 						"setResourceFavorite",
 						"setResourceFolderFavorite",
 						"setResourceFolderAtlas",
@@ -31175,7 +31286,28 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_74c6e9999f": {
+		"ResourceMoveBlockedError_020d8ab79a": {
+			"type": "object",
+			"properties": {
+				"code": {
+					"type": "string",
+					"const": "resource_move_blocked"
+				},
+				"message": {
+					"type": "string"
+				},
+				"sessionId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"code",
+				"message",
+				"sessionId"
+			],
+			"additionalProperties": false
+		},
+		"Shape_075700f564": {
 			"anyOf": [
 				{
 					"type": "null"
@@ -31184,11 +31316,11 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendSuccess_ecbb234b1b"
 				},
 				{
-					"$ref": "#/$defs/BackendFailure_e3b44ea65d"
+					"$ref": "#/$defs/BackendFailure_ae1a5cfb3b"
 				}
 			]
 		},
-		"BackendFailure_e3b44ea65d": {
+		"BackendFailure_ae1a5cfb3b": {
 			"type": "object",
 			"properties": {
 				"ok": {
@@ -31199,7 +31331,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendResponseMeta_bbbdb18c02"
 				},
 				"error": {
-					"$ref": "#/$defs/Shape_840acf0b32"
+					"$ref": "#/$defs/Shape_77c0309006"
 				},
 				"session": {
 					"$ref": "#/$defs/BackendSessionSnapshot_e59c685fc8"
@@ -31212,7 +31344,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_840acf0b32": {
+		"Shape_77c0309006": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/ApplyUamTransactionAppError_af2a5ddf50"
@@ -31222,6 +31354,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"$ref": "#/$defs/SessionStaleWriteError_4120bade9d"
+				},
+				{
+					"$ref": "#/$defs/ResourceMoveBlockedError_020d8ab79a"
 				}
 			]
 		},
@@ -31283,7 +31418,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_27b4899c58": {
+		"Shape_bd172fc751": {
 			"anyOf": [
 				{
 					"type": "null"
@@ -31292,7 +31427,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendSuccess_4af402d323"
 				},
 				{
-					"$ref": "#/$defs/BackendFailure_8582838b4e"
+					"$ref": "#/$defs/BackendFailure_68492101d1"
 				}
 			]
 		},
@@ -31398,7 +31533,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"BackendFailure_8582838b4e": {
+		"BackendFailure_68492101d1": {
 			"type": "object",
 			"properties": {
 				"ok": {
@@ -31409,7 +31544,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/BackendResponseMeta_bbbdb18c02"
 				},
 				"error": {
-					"$ref": "#/$defs/Shape_2b8d001d3d"
+					"$ref": "#/$defs/Shape_cd836b8667"
 				},
 				"session": {
 					"$ref": "#/$defs/BackendSessionSnapshot_e59c685fc8"
@@ -31422,7 +31557,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_2b8d001d3d": {
+		"Shape_cd836b8667": {
 			"anyOf": [
 				{
 					"$ref": "#/$defs/PathPolicyViolationError_18840ac3f7"
@@ -31435,6 +31570,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"$ref": "#/$defs/InProcessLockConflictError_8019d8ab87"
+				},
+				{
+					"$ref": "#/$defs/ResourceMoveBlockedError_020d8ab79a"
 				},
 				{
 					"$ref": "#/$defs/SavePartialFailureError_ed894aecf1"
@@ -33152,6 +33290,16 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		},
 		{
+			"code": "resource_move_blocked",
+			"owners": [
+				"backend"
+			],
+			"remediation": {
+				"kind": "host-action",
+				"message": "Stop the move. Have the host verify external references for the complete batch, current revision and actual destination. Require full fidelity, complete validation and transactional storage; never supply clearance in an operation."
+			}
+		},
+		{
 			"code": "path_policy_violation",
 			"owners": [
 				"backend"
@@ -34137,5 +34285,5 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		}
 	],
-	"digest": "703819797c5a360cb9626b2333b93fce9439cdfabda450469d8829a009218197"
+	"digest": "fa3346318f3a7c2017622545cffce5884b288e178ea73a2b7bb6b63ddeeb27e6"
 };

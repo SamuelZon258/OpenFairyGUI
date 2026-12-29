@@ -3,6 +3,7 @@ import { unsupportedResourceAttributeDiagnostic } from '@openfairygui/core';
 import { type FileSystem, ProjectReader, ProjectWriter } from '@openfairygui/core/project-io';
 import {
 	liftDocumentToUamProject,
+	projectSourceFiles,
 	materializeUamProject,
 	normalizeUamProject,
 	type UamProject,
@@ -230,6 +231,7 @@ export class RuntimeService {
 				sessionLock,
 				fileSystem,
 				project,
+				savedResourceFiles: projectSourceFiles(project),
 				readDiagnostics: read.diagnostics,
 				readComplete: read.complete,
 				uamFidelity: read.complete && (await hasFullUamFidelity(document, project)) ? 'full' : 'unsupported',

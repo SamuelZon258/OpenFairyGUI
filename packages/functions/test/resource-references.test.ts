@@ -1,5 +1,9 @@
+import assert from 'node:assert/strict';
 import test from 'ava';
 import { Document } from '@openfairygui/core';
+import { applyUamTransaction, type UamProject, type UamTransactionOperation } from '@openfairygui/core/uam';
+import { createMinimalUamProject, createUamDisplayNodeBase } from '@openfairygui/test-utils';
+import { planResourceMove } from '../src/index.js';
 import { collectPackageResourceReferences } from '../src/publish/resource-references.js';
 
 test('resource reference scanner separates local resources from external packages', (t) => {
@@ -79,4 +83,255 @@ test('resource reference scanner separates local resources from external package
 		'textIcon',
 	]);
 	t.deepEqual([...references.packageIds], ['shared01']);
+});
+
+const source = { packageId: 'pkg001', resourceId: 'img001' };
+const destination = { packageId: 'pkg002', path: '/moved/' };
+const request = { source, destination, external: 'clear' as const };
+const move = { kind: 'relocateResource' as const, selector: source, destination };
+
+function moveProject(): UamProject {
+	const project = createMinimalUamProject('move');
+	const pkg = project.packages[0]!;
+	const image = pkg.resources[0]!;
+	assert(image.kind === 'image');
+	image.sourceBytes = new Uint8Array(
+		Buffer.from(
+			'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVR4nGP4z8DwHx9mGBkKAMLXf4EvceABAAAAAElFTkSuQmCC',
+			'base64',
+		),
+	);
+	project.packages.push({ ...pkg, id: destination.packageId, name: 'Shared', resources: [], folders: [] });
+	return project;
+}
+
+test('move preserves identity or blocks', (t) => {
+	const project = moveProject();
+	const before = structuredClone(project);
+	const plan = planResourceMove(project, request);
+	t.deepEqual(plan.blockers, []);
+	t.deepEqual(plan.operations, [move]);
+	t.true(plan.references.some((entry) => entry.includes('pkg001/img001') && entry.includes('pkg002/img001')));
+	const moved = applyUamTransaction(project, plan.operations);
+	t.like(moved.packages[1]!.resources[0], { id: source.resourceId, path: destination.path, exported: true });
+	t.deepEqual(project, before);
+	project.packages[1]!.resources.push(structuredClone(project.packages[0]!.resources[0]!));
+	const conflict = planResourceMove(project, request);
+	t.deepEqual(conflict.operations, []);
+	t.true(conflict.blockers.length > 0);
+});
+
+test('same-package directory plans reuse moveResource and require external clearance', (t) => {
+	const project = moveProject();
+	const local = { ...request, destination: { ...destination, packageId: source.packageId } };
+	t.deepEqual(planResourceMove(project, local).operations, [
+		{ kind: 'moveResource', selector: source, toPath: destination.path },
+	]);
+	for (const external of ['unknown', 'referenced'] as const) {
+		const unknown = planResourceMove(project, { ...local, external });
+		t.true(unknown.blockers.length > 0);
+		t.deepEqual(unknown.operations, []);
+	}
+});
+
+test('relocation projects the whole directory atomically and preserves local id collisions', (t) => {
+	const project = moveProject();
+	const pkg = project.packages[0]!;
+	const image = pkg.resources[0]!;
+	const host = pkg.resources[1]!;
+	assert(image.kind === 'image' && host.kind === 'component');
+	pkg.resources.push({ ...image, id: 'second', name: 'second', fileName: 'second.png' });
+	const other = structuredClone(pkg);
+	other.id = 'local';
+	other.name = 'Local';
+	project.packages.push(other);
+	const second = { ...move, selector: { ...source, resourceId: 'second' } };
+	const before = structuredClone(project);
+	const result = applyUamTransaction(project, [move, second]);
+	t.deepEqual(
+		result.packages[1]!.resources.map((r) => r.id),
+		['img001', 'second'],
+	);
+	t.deepEqual(result.packages[2]!.resources, applyUamTransaction(project, []).packages[2]!.resources);
+	t.throws(() => applyUamTransaction(project, [move, move]));
+	t.throws(() => applyUamTransaction(project, [{ ...move, external: 'clear' } as UamTransactionOperation]));
+	t.deepEqual(project, before);
+});
+
+test('component relocation updates direct and list-style URL consumers, blocks circular package dependencies', (t) => {
+	const project = moveProject();
+	const pkg = project.packages[0]!;
+	const host = pkg.resources[1]!;
+	assert(host.kind === 'component');
+	const panel = structuredClone(host);
+	panel.id = 'panel';
+	panel.name = 'Panel';
+	panel.component.displayList = [];
+	pkg.resources.push(panel);
+	host.component.displayList.push({
+		...createUamDisplayNodeBase('n2', 'panel'),
+		kind: 'component',
+		group: '',
+		resource: { resourceId: 'panel' },
+		fileName: 'Panel.xml',
+	});
+	host.component.properties.dropdown = 'ui://Main/Panel';
+	const componentMove = { ...move, selector: { ...source, resourceId: 'panel' } };
+	const moved = applyUamTransaction(project, [componentMove]);
+	const owner = moved.packages[0]!.resources[1]!;
+	assert(owner.kind === 'component');
+	t.like(owner.component.displayList[2], {
+		resource: { packageId: 'pkg002', resourceId: 'panel' },
+		fileName: 'moved/Panel.xml',
+	});
+	t.is(owner.component.properties.dropdown, 'ui://Shared/Panel');
+	panel.component.displayList.push(structuredClone(host.component.displayList[0]!));
+	t.throws(() => applyUamTransaction(project, [componentMove]));
+});
+
+test('unprovable relocation is refused without modifying the source', (t) => {
+	for (const setup of ['opaque', 'bytes', 'branch', 'private', 'collision', 'ambiguous', 'path', 'loss'] as const) {
+		const project = moveProject();
+		const pkg = project.packages[0]!;
+		const image = pkg.resources[0]!;
+		const host = pkg.resources[1]!;
+		assert(image.kind === 'image' && host.kind === 'component');
+		let operation = move;
+		switch (setup) {
+			case 'opaque':
+				host.component.customData = 'ui://pkg001img001';
+				break;
+			case 'bytes':
+				image.sourceBytes = null;
+				break;
+			case 'private':
+				image.exported = false;
+				break;
+			case 'branch':
+				image.branchItemIds = ['variant'];
+				break;
+			case 'collision':
+				project.packages[1]!.resources.push({ ...image, id: 'other', path: '/moved' });
+				break;
+			case 'ambiguous':
+				pkg.resources.push({ ...image, id: 'other', path: '/other/' });
+				host.component.properties.designImage = 'ui://Main/background';
+				break;
+			case 'path':
+				operation = { ...move, destination: { ...destination, path: '/../escape' } };
+				break;
+			case 'loss':
+				Object.assign(project, {
+					unsupportedResourceAttributes: [{ packageId: 'pkg001', resourceId: 'img001', path: 'unsupported' }],
+				});
+				break;
+		}
+		const before = structuredClone(project);
+		t.throws(() => applyUamTransaction(project, [operation]), undefined, setup);
+		t.deepEqual(project, before);
+	}
+});
+
+test('mixed Document moves and inverse preserve the original image identity and matching hints', (t) => {
+	const project = moveProject();
+	const pkg = project.packages[0]!;
+	const image = pkg.resources[0]!;
+	const host = pkg.resources[1]!;
+	assert(image.kind === 'image' && host.kind === 'component');
+	const node = host.component.displayList[0]!;
+	assert(node.kind === 'image');
+	node.fileName = 'images/background.png';
+	pkg.resources.push({ ...image, id: 'second', name: 'second', fileName: 'second.png' });
+	const local = { kind: 'moveResource' as const, selector: { ...source, resourceId: 'second' }, toPath: '/other/' };
+	const moved = applyUamTransaction(project, [move, local]);
+	const result = moved.packages[0]!.resources.find((r) => r.id === host.id)!;
+	assert(result.kind === 'component');
+	t.like(result.component.displayList[0], {
+		resource: { packageId: 'pkg002', resourceId: image.id },
+		fileName: 'moved/background.png',
+	});
+	const restored = applyUamTransaction(moved, [
+		{
+			...move,
+			selector: { packageId: 'pkg002', resourceId: image.id },
+			destination: { packageId: pkg.id, path: image.path },
+		},
+		{ ...local, toPath: image.path },
+	]);
+	const reloaded = restored.packages[0]!.resources.find((r) => r.id === host.id)!;
+	assert(reloaded.kind === 'component');
+	t.like(reloaded.component.displayList[0], {
+		resource: { packageId: undefined, resourceId: image.id },
+		fileName: 'images/background.png',
+	});
+	t.like(
+		restored.packages[0]!.resources.find((r) => r.id === image.id),
+		{ path: image.path, sourceBytes: image.sourceBytes },
+	);
+	t.throws(() =>
+		applyUamTransaction(project, [
+			move,
+			{
+				kind: 'moveComponent',
+				selector: { packageId: pkg.id, componentResourceId: 'second' },
+				toPackageId: 'pkg002',
+				toIndex: 0,
+			},
+		]),
+	);
+});
+
+test('component plans reuse an independent moveComponent and refresh same-package instance hints', (t) => {
+	const project = moveProject();
+	const pkg = project.packages[0]!;
+	const host = pkg.resources[1]!;
+	assert(host.kind === 'component');
+	const panel = structuredClone(host);
+	panel.component.displayList = panel.component.displayList.slice(1);
+	panel.id = 'panel';
+	panel.name = 'Panel';
+	pkg.resources.push(panel);
+	const selector = { packageId: pkg.id, resourceId: panel.id };
+	const plan = planResourceMove(project, {
+		...request,
+		source: selector,
+		destination: { ...destination, path: panel.path },
+	});
+	t.is(plan.operations[0]?.kind, 'moveComponent');
+	host.component.displayList.push({
+		...createUamDisplayNodeBase('card', 'card'),
+		kind: 'component',
+		group: '',
+		resource: { resourceId: 'panel' },
+		fileName: 'Panel.xml',
+	});
+	const local = planResourceMove(project, {
+		...request,
+		source: selector,
+		destination: { ...destination, packageId: pkg.id },
+	});
+	t.is(local.operations[0]?.kind, 'moveResource');
+	const moved = applyUamTransaction(project, local.operations);
+	const owner = moved.packages[0]!.resources.find((r) => r.id === host.id)!;
+	assert(owner.kind === 'component');
+	t.like(owner.component.displayList[2], { fileName: 'moved/Panel.xml' });
+});
+
+test('moving a component cannot bind implicit children to an equal destination id', (t) => {
+	const project = moveProject();
+	const pkg = project.packages[0]!;
+	const image = pkg.resources[0]!;
+	const host = pkg.resources[1]!;
+	assert(image.kind === 'image' && host.kind === 'component');
+	project.packages[1]!.resources.push({ ...image, name: 'unrelated', fileName: 'unrelated.png', exported: false });
+	const selector = { packageId: pkg.id, resourceId: host.id };
+	const plan = planResourceMove(project, { ...request, source: selector });
+	t.deepEqual(plan.blockers, []);
+	const result = applyUamTransaction(project, plan.operations);
+	const moved = result.packages[1]!.resources.find((r) => r.id === host.id);
+	assert(moved?.kind === 'component');
+	t.like(moved.component.displayList[0], { resource: source });
+	t.true(plan.references.some((line) => line.includes('displayList.n0')));
+	image.exported = false;
+	t.deepEqual(planResourceMove(project, { ...request, source: selector }).operations, []);
 });

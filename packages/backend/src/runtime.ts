@@ -55,6 +55,7 @@ import type {
 	SessionNotFoundError,
 	SessionCloseFailedError,
 	SessionStaleWriteError,
+	ResourceMoveBlockedError,
 	TransactionPreviewError,
 	UamFidelityUnsupportedError,
 } from './runtime/contracts.js';
@@ -95,6 +96,8 @@ export class BackendRuntime {
 		this.context = {
 			fileSystem: this.fileSystem,
 			host: options.host,
+			verifyResourceMove: options.verifyResourceMove,
+			isolatedScratchFileSystem: options.isolatedScratchFileSystem,
 			allowedProjectRoots: options.allowedProjectRoots,
 			capabilities: this.capabilities,
 			sessions: this.sessions,
@@ -198,7 +201,11 @@ export class BackendRuntime {
 	): Promise<
 		BackendResult<
 			BackendTransactionPreview,
-			SessionNotFoundError | SessionStaleWriteError | ApplyUamTransactionAppError | TransactionPreviewError
+			| SessionNotFoundError
+			| SessionStaleWriteError
+			| ResourceMoveBlockedError
+			| ApplyUamTransactionAppError
+			| TransactionPreviewError
 		>
 	> {
 		return this.authoringService.preflightTransaction(input);
@@ -209,7 +216,7 @@ export class BackendRuntime {
 	): Promise<
 		BackendResult<
 			BackendSessionSnapshot,
-			SessionNotFoundError | SessionStaleWriteError | ApplyUamTransactionAppError
+			SessionNotFoundError | SessionStaleWriteError | ResourceMoveBlockedError | ApplyUamTransactionAppError
 		>
 	> {
 		return this.authoringService.applyTransaction(input);
@@ -223,6 +230,7 @@ export class BackendRuntime {
 			| SessionNotFoundError
 			| SessionStaleWriteError
 			| SavePartialFailureError
+			| ResourceMoveBlockedError
 			| UamFidelityUnsupportedError
 			| MaterializeValidationFailedError
 			| MaterializeWriteFailedError
@@ -241,6 +249,7 @@ export class BackendRuntime {
 			MaterializeSessionSnapshot,
 			| SessionNotFoundError
 			| SessionStaleWriteError
+			| ResourceMoveBlockedError
 			| UamFidelityUnsupportedError
 			| MaterializeValidationFailedError
 			| MaterializeWriteFailedError

@@ -1299,7 +1299,7 @@
     "id": "resource.move.crossPackage", "domain": "project", "verb": "跨包移动", "subject": "资源", "sourceVersion": "6.1.4",
     "preconditions": ["来源包、目标包和引用方"],
     "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
-    "operations": [], "defaultEvidence": "未验证", "counterexample": "移动后引用仍指向旧包"
+    "operations": ["moveComponent", "relocateResource"], "defaultEvidence": "未验证", "counterexample": "移动后引用仍指向旧包"
   },
   {
     "id": "resource.move.withinPackage", "domain": "project", "verb": "包内移动", "subject": "资源", "sourceVersion": "6.1.4",

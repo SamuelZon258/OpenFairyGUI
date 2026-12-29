@@ -22,7 +22,7 @@ function sourceFileKey(source: ProjectSourceFile): string {
 	return [source.branch, source.packageName, source.path, source.fileName].join('\0');
 }
 
-function projectSourceFiles(project: UamProject): Map<string, ProjectSourceFile> {
+export function projectSourceFiles(project: UamProject): Map<string, ProjectSourceFile> {
 	const sources = new Map<string, ProjectSourceFile>();
 	for (const pkg of project.packages) {
 		sources.set(`${pkg.id}/package.xml`, {

@@ -30,6 +30,8 @@ flowchart TD
 
 事务在私有工作副本上执行，失败不提交；预演执行后丢弃，不预留 revision。Backend 对会话操作排他调度，apply/save 各自核对 revision。只读完整模型不包含主资源字节，字节通过独立 revision 绑定接口读取。
 
+[资源移动](./guide/contracts.md)由 Functions 生成只读计划，Core 根据原始包和资源身份重新投影批次引用，原生与 Document 事务共享迁移逻辑。Backend 在会话排他队列中保留移动记录，预演、应用和实际落盘分别调用宿主的外部引用核查，暂存时拒绝占用的新目标。模型和工具输入不能提供授权。
+
 工程读取、UAM 检查和宿主源数据解码分层；invalid 是确定错误，incomplete 是能力或数据不足。保存仅处理工程拥有的文件，使用暂存、身份复核和回滚，保留不相关根目录内容；清理失败报告备份位置。路径授权、真实文件身份和锁归 Backend/宿主，MCP 注解不是授权。
 
 工程读取器在投影前标记[无法写回的资源属性](./project-validation.md)。Document 与 UAM 在转换和事务中保留原始位置；Functions 将其计入不完整验证，Backend 对文件会话与导入的 UAM 会话执行同一保真保护，Core Writer 也在写入前拒绝。

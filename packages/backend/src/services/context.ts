@@ -15,6 +15,7 @@ import type {
 	BackendFileSystem,
 	BackendHostAdapter,
 	BackendSessionLock,
+	BackendRuntimeOptions,
 	BackendSessionSnapshot,
 	BackendSuccess,
 } from '../runtime.js';
@@ -28,6 +29,10 @@ export interface BackendSessionState {
 	sessionLock: BackendSessionLock | null;
 	fileSystem?: BackendFileSystem;
 	project: import('@openfairygui/core/uam').UamProject;
+	/** Keep move obligations across later edits, scratch saves and storage rebinding. */
+	resourceMoves?: import('@openfairygui/core/uam').UamResourceMoveOperation[];
+	resourceMembershipChanges?: Map<string, Map<string, 'added' | 'removed'>>;
+	savedResourceFiles?: Map<string, import('@openfairygui/core/project-io').ProjectSourceFile>;
 	readDiagnostics: import('@openfairygui/core').ProjectDiagnostic[];
 	readComplete: boolean;
 	uamFidelity: 'full' | 'unsupported';
@@ -44,7 +49,8 @@ export interface BackendSessionState {
 	closed: boolean;
 }
 
-export interface BackendContext {
+export interface BackendContext
+	extends Pick<BackendRuntimeOptions, 'verifyResourceMove' | 'isolatedScratchFileSystem'> {
 	fileSystem?: BackendFileSystem;
 	host?: BackendHostAdapter;
 	allowedProjectRoots?: readonly string[];

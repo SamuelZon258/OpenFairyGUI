@@ -102,6 +102,18 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 
 图片快照可省略 `fileName`；新提供的提示必须与包内相对路径一致。只改外观时保留原提示，即使已过时。重新指定引用或重命名图片时只更新包和资源 ID 均匹配的已有提示。若图片重命名会使受检查的名称型 URL 断链，则拒绝事务，不执行通用引用迁移。
 
+## 资源移动与 Backend 4.0.0 迁移
+
+先用 `readProjectAsUam(io, path, { hydrateResourceBytes: true })` 读取副本，再调 Functions 的 `planResourceMove(project, { source: { packageId, resourceId }, destination: { packageId, path }, external })`。`external` 是宿主调查结果，只有 `clear` 可产生操作；`unknown`、`referenced` 或其他阻塞返回空 `operations`。检查 `references` 的包限定身份变化和使用方，以及 `blockers`。计划不写入、不授权。
+
+同包用 `moveResource`，不需改引用且路径不变的独立组件可用 `moveComponent`。跨包 `relocateResource` 只接收 `selector` 和 `destination`（另有通用 `opId`），保留 ID，改变所属包。使用 `/` 或 `/icons/` 等安全路径。迁移限图片和组件，跨包要求已导出且未排除；可定位的直接引用、已有文件提示、URL、Gear 图标、列表、实例和 Icon 动效一起更新。目标冲突、缺字节、循环、涉及分支变体、歧义 URL 或无法识别的引用均需停止。多项移动放在**同一批次**，按原始身份选择，不混入其他编辑；`moveResourceFolder` 仍只适用于空目录。检查整个批次的预演结果，不按单项计划逐个提交。
+
+**兼容性变化**：新版 Backend 契约（能力 schema 不变）默认拒绝以上三种移动，包括直接传入的旧操作、内存会话、默认 CLI 和 MCP。宿主通过 `BackendRuntimeOptions.verifyResourceMove` 核查 `phase`、`sessionId`、`revision`、实际 `fileSystem` / `fairyPath`、操作和投影工程副本，独立调查代码、其他工程等外部引用；无法排除则返回 `unknown`，已引用返回 `referenced`。仅明确返回 `clear` 放行，缺少核查或抛错会阻止操作。不能从模型输入复制此结果。Core 是纯变换，不负责授权，不能把直接 Writer 暴露为替代提交路径。
+
+预演、应用、保存或物化均核查当前 revision；有移动的会话须显式提供 `expectedRevision`，保持完整保真、验证 `valid` 且 `complete: true`，持久化要求 `runProjectWriteTransaction`。移动记录随会话保留，后续编辑和另存目标重新核查；同一会话内跨包先删后加或先加后删相同 ID（含包快照）会被拒绝。`resource_move_blocked` 时保留源文件并交宿主核查，不删除引用来绕过。暂存时检查新目标是否已占用，写入或移除旧文件失败执行回滚。保存后关闭并重新打开验证。跨会话历史、外部引用清单和并发修改仍由宿主负责。
+
+仅隔离、可丢弃的临时环境可由宿主显式设置 `isolatedScratchFileSystem`。豁免只适用于绑定到该**同一适配器实例**的旧移动，不适用于未绑定会话、`relocateResource` 或向其他存储导出；不要指定真实工作区适配器。
+
 ## 预演一次事务
 
 `preflightTransaction` / `openfairygui_backend_preflight_transaction` 接受与 `applyTransaction` 相同的 `{ sessionId, expectedRevision, operations }`。它不是仅查询支持范围：Backend 的 `AuthoringService` 在现有会话排他队列中检查 revision，深度复制工程和源字节，再调用正式的 `applyUamTransactionAppAsync`，执行后丢弃新工程。
@@ -141,7 +153,7 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 下表只摘要顶层参数；嵌套字段和具体结果请读取对应 schema。SHA-256 变化表示生成契约发生变化，不等同于包版本号。
 
 <!-- contracts:start -->
-SHA-256: `703819797c5a360cb9626b2333b93fce9439cdfabda450469d8829a009218197`
+SHA-256: `fa3346318f3a7c2017622545cffce5884b288e178ea73a2b7bb6b63ddeeb27e6`
 
 | 操作 | 参数（`?` 表示可选） |
 |---|---|
@@ -149,6 +161,7 @@ SHA-256: `703819797c5a360cb9626b2333b93fce9439cdfabda450469d8829a009218197`
 | `updatePackageSettings` | `selector`, `settings`, `opId?` |
 | `renameResource` | `selector`, `newName`, `opId?` |
 | `moveResource` | `selector`, `toPath`, `opId?` |
+| `relocateResource` | `selector`, `destination`, `opId?` |
 | `setResourceFavorite` | `selector`, `favorite`, `opId?` |
 | `setResourceFolderFavorite` | `selector`, `favorite`, `opId?` |
 | `setResourceFolderAtlas` | `selector`, `atlas`, `opId?` |

@@ -16,6 +16,7 @@ import {
 	findProjectedResource,
 	isDisplayListRewriteOperation,
 	isLifecycleOperation,
+	isResourceMove,
 	isResourceLifecycleOperation,
 	isResourceFolderLifecycleOperation,
 } from '../transaction-shared.js';
@@ -1102,6 +1103,18 @@ export function validateLifecycleBatchCompatibility(
 	operations: UamTransactionOperation[],
 	issues: UamTransactionSupportIssue[],
 ): boolean {
+	if (operations.some((op) => op.kind === 'relocateResource')) {
+		const index = operations.findIndex((op) => !isResourceMove(op));
+		if (index < 0) return true;
+		pushSupportIssue(
+			issues,
+			'unsupported_operation_batch',
+			`operations[${index}].kind`,
+			'Relocations may only be batched with resource moves.',
+			{ operationKind: operations[index]!.kind, operationIndex: index },
+		);
+		return false;
+	}
 	if (!operations.some(isLifecycleOperation)) return true;
 	const nonLifecycleIndex = operations.findIndex(
 		(operation) =>

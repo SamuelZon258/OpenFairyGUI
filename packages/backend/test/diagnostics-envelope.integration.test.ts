@@ -17,7 +17,7 @@ test('backend responses carry unified diagnostics metadata', async (t) => {
 		t.true(opened.meta.durationMs >= 0);
 		t.deepEqual(opened.meta.warnings, []);
 		t.deepEqual(opened.meta.diagnostics, []);
-		t.is(opened.meta.contractVersion, '3.0.0');
+		t.is(opened.meta.contractVersion, '4.0.0');
 		t.is(opened.meta.capabilitySchemaVersion, 15);
 
 		const stale = await runtime.applyTransaction({
@@ -178,10 +178,10 @@ test('path denial recovery never grants wider access; catalog is detached and fa
 		await fixture.cleanup();
 	}
 	const catalog = getBackendDiagnosticCatalog();
-	t.is(new Set(catalog.map((guide) => guide.code)).size, 105);
+	t.is(new Set(catalog.map((guide) => guide.code)).size, 106);
 	for (const guide of catalog) t.deepEqual(getBackendDiagnosticGuide(guide.code), guide);
 	catalog.pop();
-	t.is(getBackendDiagnosticCatalog().length, 105);
+	t.is(getBackendDiagnosticCatalog().length, 106);
 	const attribute = getBackendDiagnosticGuide('unsupported_resource_attribute');
 	t.deepEqual(attribute.owners, ['core.validation']);
 	t.is(attribute.remediation.kind, 'host-action');

@@ -1,4 +1,9 @@
-import { commitUamProjectSourcePaths, materializeUamProject, validateUamProject } from '@openfairygui/core/uam';
+import {
+	projectSourceFiles,
+	commitUamProjectSourcePaths,
+	materializeUamProject,
+	validateUamProject,
+} from '@openfairygui/core/uam';
 import type { BackendDiagnostic } from '../contracts.js';
 import { ProjectWriteTransactionError } from '../runtime/contracts.js';
 import { normalizeComparablePath, type PathPolicyViolationError, validateSaveTarget } from '../path-policy.js';
@@ -16,8 +21,10 @@ import type {
 	SaveSessionInput,
 	SessionNotFoundError,
 	SessionStaleWriteError,
+	ResourceMoveBlockedError,
 	UamFidelityUnsupportedError,
 } from '../runtime/contracts.js';
+import { checkResourceMoves, moveDestinations } from './resource-move-policy.js';
 import type { CacheService } from './cache-service.js';
 import { type BackendContext, type BackendSessionState, failure, success } from './context.js';
 import type { EventService } from './event-service.js';
@@ -95,7 +102,10 @@ function storageCanonicalTarget(input: NonNullable<MaterializeSessionInput['stor
 
 export class PersistenceService {
 	public constructor(
-		private readonly context: Pick<BackendContext, 'capabilities'> & {
+		private readonly context: Pick<
+			BackendContext,
+			'capabilities' | 'verifyResourceMove' | 'isolatedScratchFileSystem'
+		> & {
 			sessions: Pick<BackendContext['sessions'], 'get' | 'reserve'>;
 		},
 		private readonly cacheService: CacheService,
@@ -111,6 +121,7 @@ export class PersistenceService {
 			| SessionNotFoundError
 			| SessionStaleWriteError
 			| SavePartialFailureError
+			| ResourceMoveBlockedError
 			| UamFidelityUnsupportedError
 			| MaterializeValidationFailedError
 			| MaterializeWriteFailedError
@@ -175,6 +186,7 @@ export class PersistenceService {
 			| SessionNotFoundError
 			| SessionStaleWriteError
 			| SavePartialFailureError
+			| ResourceMoveBlockedError
 			| UamFidelityUnsupportedError
 			| MaterializeValidationFailedError
 			| MaterializeWriteFailedError
@@ -248,6 +260,17 @@ export class PersistenceService {
 			);
 		}
 
+		const blocked = await checkResourceMoves(this.context, session, {
+			phase: 'save',
+			fileSystem,
+			fairyPath: session.fairyPath,
+			expectedRevision: input.expectedRevision,
+		});
+		if (blocked)
+			return failure('authoring', startedAt, blocked, toSessionSnapshot(session, this.context.capabilities), {
+				sessionId: session.sessionId,
+				revision: session.revision,
+			});
 		const committedPaths: string[] = [];
 		const failedPaths: string[] = [];
 		this.eventService.emit({
@@ -261,12 +284,14 @@ export class PersistenceService {
 				fileSystem,
 				document: materializeUamProject(session.project),
 				fairyPath: session.fairyPath,
+				moveDestinations: moveDestinations(this.context, session, fileSystem, session.fairyPath),
 				staleSourceFiles: [...session.pendingStaleSourceFiles.values()],
 				staleResourceFolders: [...session.pendingStaleResourceFolders.values()],
 				staleBranchDirectories: [...session.pendingStaleBranchDirectories.values()],
 				writtenPaths: committedPaths,
 				failedPaths,
 			});
+			session.savedResourceFiles = projectSourceFiles(session.project);
 			session.fileSystem ??= fileSystem;
 			session.pendingStaleSourceFiles.clear();
 			session.pendingStaleResourceFolders.clear();
@@ -320,6 +345,7 @@ export class PersistenceService {
 			MaterializeSessionSnapshot,
 			| SessionNotFoundError
 			| SessionStaleWriteError
+			| ResourceMoveBlockedError
 			| UamFidelityUnsupportedError
 			| MaterializeValidationFailedError
 			| MaterializeWriteFailedError
@@ -339,6 +365,7 @@ export class PersistenceService {
 			MaterializeSessionSnapshot,
 			| SessionNotFoundError
 			| SessionStaleWriteError
+			| ResourceMoveBlockedError
 			| UamFidelityUnsupportedError
 			| MaterializeValidationFailedError
 			| MaterializeWriteFailedError
@@ -433,6 +460,17 @@ export class PersistenceService {
 			);
 		}
 
+		const blocked = await checkResourceMoves(this.context, session, {
+			phase: 'materialize',
+			fileSystem,
+			fairyPath,
+			expectedRevision: input.expectedRevision,
+		});
+		if (blocked)
+			return failure('authoring', startedAt, blocked, toSessionSnapshot(session, this.context.capabilities), {
+				sessionId: session.sessionId,
+				revision: session.revision,
+			});
 		const diagnostics = validationDiagnostics(session.project);
 		if (diagnostics.length > 0) {
 			const error: MaterializeValidationFailedError = {
@@ -504,6 +542,7 @@ export class PersistenceService {
 				fileSystem,
 				document,
 				fairyPath,
+				moveDestinations: moveDestinations(this.context, session, fileSystem, fairyPath),
 				staleSourceFiles: isSessionStorageTarget ? [...session.pendingStaleSourceFiles.values()] : [],
 				staleResourceFolders: isSessionStorageTarget ? [...session.pendingStaleResourceFolders.values()] : [],
 				staleBranchDirectories: isSessionStorageTarget
@@ -522,7 +561,10 @@ export class PersistenceService {
 				session.pendingStaleResourceFolders.clear();
 				session.pendingStaleBranchDirectories.clear();
 			}
-			if (isSessionStorageTarget || storageTarget) commitUamProjectSourcePaths(session.project);
+			if (isSessionStorageTarget || storageTarget) {
+				session.savedResourceFiles = projectSourceFiles(session.project);
+				commitUamProjectSourcePaths(session.project);
+			}
 			reservation?.commit(session);
 			this.finishSuccessfulSave(session);
 			return success(

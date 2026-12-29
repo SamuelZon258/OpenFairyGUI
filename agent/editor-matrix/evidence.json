@@ -176,16 +176,34 @@
     "reason": "自动核对选定包的 Unity 文件名、导出项和间接引用。"
   },
   {
+    "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/save-semantics.integration.test.ts#directory batch moves the component and image together and reopens qualified consumers",
+    "reason": "Unity 临时工程同批投影并迁移组件和图片，核对 revision、宿主所见的两项操作、保存后包限定身份及源文件清理。"
+  },
+  {
+    "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/save-semantics.integration.test.ts#move saves and reopens image, Gear, list and instance references",
+    "reason": "Unity 临时工程保存重开，验证完整有效，核对图片、文件提示、Loader、Gear 状态与默认值、列表、实例、Icon 动效和目标字节。"
+  },
+  {
+    "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/save-semantics.integration.test.ts#failed move leaves source intact",
+    "reason": "分别注入写入目标和移除旧文件失败，核对整个临时目录和文件字节不变、会话仍 dirty、保存 revision 未推进。"
+  },
+  {
     "id": "resource.move.withinPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#binary resource transactions require hydrated source bytes and survive write/reload",
     "reason": "UAM 同包移动 img001 到 /moved，保留源路径和图片字节。"
   },
   {
-    "id": "resource.move.withinPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "id": "resource.move.withinPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/core/test/uam-transaction-apply.test.ts#binary resource transactions require hydrated source bytes and survive write/reload",
-    "reason": "新目录写出后回读核对路径与字节；未在原地验证旧文件清理。"
+    "testRef": "packages/backend/test/save-semantics.integration.test.ts#scratch saves do not clear move obligations for another adapter",
+    "reason": "在隔离临时 Unity 工程原地移动，回读核对文件提示、ID、字节、旧文件消失，并拒绝未核查的转存。"
   },
   {
     "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",

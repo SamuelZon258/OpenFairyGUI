@@ -15,6 +15,7 @@ function createWriterFileSystem(
 	projectRoot: string,
 	writtenPaths: string[],
 	failedPaths: string[],
+	strictStat: boolean,
 ): FileSystem {
 	const contained = async <T>(targetPath: string, operation: () => Promise<T>): Promise<T> => {
 		await assertProjectPathContained(fileSystem, projectRoot, targetPath);
@@ -52,7 +53,9 @@ function createWriterFileSystem(
 			try {
 				await fileSystem.stat(path);
 				return true;
-			} catch {
+			} catch (error) {
+				if (strictStat && !(error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT'))
+					throw error;
 				return false;
 			}
 		},
@@ -67,6 +70,7 @@ export async function writeSessionProject(input: {
 	fileSystem: BackendFileSystem;
 	document: Document;
 	fairyPath: string;
+	moveDestinations?: ProjectSourceFile[];
 	staleSourceFiles: ProjectSourceFile[];
 	staleResourceFolders: import('@openfairygui/core/project-io').ProjectResourceFolder[];
 	staleBranchDirectories: ProjectBranchDirectory[];
@@ -75,8 +79,34 @@ export async function writeSessionProject(input: {
 }): Promise<BackendMessage[]> {
 	const projectRoot = input.fileSystem.dirname(input.fairyPath);
 	const write = async (fileSystem: BackendFileSystem): Promise<void> => {
+		// Check the staged tree, including files not listed in package.xml, before the first replacement.
+		for (const source of input.moveDestinations ?? []) {
+			const target = fileSystem.join(
+				projectRoot,
+				source.branch ? `assets_${source.branch}` : 'assets',
+				source.packageName,
+				...source.path.split('/').filter(Boolean),
+				source.fileName,
+			);
+			await assertProjectPathContained(fileSystem, projectRoot, target);
+			try {
+				await fileSystem.stat(target);
+			} catch (error) {
+				if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') continue;
+				input.failedPaths.push(target);
+				throw error;
+			}
+			input.failedPaths.push(target);
+			throw new Error(`Resource move destination is occupied: ${target}`);
+		}
 		const writer = new ProjectWriter(
-			createWriterFileSystem(fileSystem, projectRoot, input.writtenPaths, input.failedPaths),
+			createWriterFileSystem(
+				fileSystem,
+				projectRoot,
+				input.writtenPaths,
+				input.failedPaths,
+				input.moveDestinations !== undefined,
+			),
 		);
 		await writer.write(input.document, input.fairyPath, {
 			staleSourceFiles: input.staleSourceFiles,
@@ -86,6 +116,7 @@ export async function writeSessionProject(input: {
 	};
 
 	if (!input.fileSystem.runProjectWriteTransaction) {
+		if (input.moveDestinations) throw new Error('Resource migration requires a project write transaction.');
 		await write(input.fileSystem);
 		return [];
 	}

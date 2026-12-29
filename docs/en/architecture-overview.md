@@ -30,6 +30,8 @@ flowchart TD
 
 Transactions execute on private copies and commit only on success. Preflight executes and discards without reserving a revision. Backend serializes session operations; apply and save each check revision. Full model reads omit primary resource bytes, which have a separate revision-bound read API.
 
+For [resource moves](./guide/contracts.md), Functions produces a read-only plan. Core projects the batch from original package and resource identities, sharing migration logic between native and Document transactions. Backend retains move records in the serialized session and requests independent host verification of external references at preview, apply and write. Staging rejects occupied new destinations. Model and tool inputs cannot provide authorization.
+
 Reading, UAM validation and host decoding are separate layers. Invalid means definite errors; incomplete means missing data or capabilities. Save stages project-owned files, rechecks identity and rolls back failures, preserving unrelated files; cleanup failures report retained backups. Path authorization, real file identity and locking belong to Backend/host, not MCP annotations.
 
 The project reader flags [unrepresentable resource attributes](./project-validation.md) before projection. Document and UAM retain the source locations across conversions and transactions. Functions reports incomplete validation, Backend enforces fidelity for both file and imported UAM sessions, and Core Writer refuses to write.
