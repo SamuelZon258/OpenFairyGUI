@@ -158,6 +158,14 @@ async function destinationBaseline(
 	return digest({ state, files: [...files] });
 }
 
+function diagnose(workflow: AuthorWorkflow | undefined, error: unknown) {
+	try {
+		workflow?.diagnose?.(error);
+	} catch {
+		/* Private observers must not change a blocker or an installed outcome. */
+	}
+}
+
 async function publish(
 	workflow: AuthorWorkflow,
 	prepared: Preparation,
@@ -237,7 +245,7 @@ async function publish(
 			observed.packages.some((pkg) => pkg.id === packageId && pkg.resources.some((item) => item.id === id)),
 		);
 	if (!verified.ok || verified.digest !== sum || !delivered) {
-		workflow.diagnose?.(verified);
+		diagnose(workflow, verified);
 		result.blockers.push(
 			issue(
 				verified.failures.includes('publisher_events') ? 'publisher_events' : 'verification_failed',
@@ -285,7 +293,12 @@ export async function runNodeAuthoring(
 	const destinationsByFile = new Map<string, { root: string; path: string; role: string }>();
 	let workflow: AuthorWorkflow | undefined;
 	try {
-		const intent = saved ? undefined : (requestData(request) as AuthorRequest);
+		let intent: AuthorRequest | undefined;
+		try {
+			if (!saved) intent = requestData(request) as AuthorRequest;
+		} catch {
+			return blocked(issue('invalid_request', 'request', 'Use a bounded data-only request.'));
+		}
 		if (intent?.mode === 'plan' || intent?.mode === 'draft') {
 			const staged = await stageNodeDraft(projectPath, intent, host, system, createRuntime);
 			return 'status' in staged
@@ -337,6 +350,14 @@ export async function runNodeAuthoring(
 					grant === grants(commit) &&
 					(!publishing || job === workflow.job) &&
 					(!saved || equal(selection, workflow.selection))));
+		async function recoveryBlocker(ctx: Context) {
+			const { pending } = await readJournal(ctx);
+			ensure(authorized());
+			if (!pending) return;
+			ensure(uuid(pending.ref.id));
+			result.commitId = pending.ref.id;
+			return issue('recovery_required', 'authorization', 'Recover the pending transaction first.');
+		}
 		async function beforeEdit(fairyPath: string, before: UamProject, after: UamProject) {
 			ensure(authorized());
 			if (previewOnly) return [];
@@ -411,14 +432,8 @@ export async function runNodeAuthoring(
 						(!original || equal(original.profile, ctx.profile)) &&
 						(!projected || equal(projected.profile, ctx.profile)),
 				);
-				const { pending } = await readJournal(ctx);
-				if (pending) {
-					ensure(uuid(pending.ref.id));
-					result.commitId = pending.ref.id;
-					blockers.push(
-						issue('recovery_required', 'authorization', 'Recover the pending transaction first.'),
-					);
-				}
+				const recovery = await recoveryBlocker(ctx);
+				if (recovery) blockers.push(recovery);
 				if (ctx.profile.preview !== 'none' && typeof preview !== 'function')
 					blockers.push(issue('preview_required', 'preview', 'Provide the required preview adapter.'));
 				prepared = { ctx, changed, original, projected, targets };
@@ -458,7 +473,18 @@ export async function runNodeAuthoring(
 			createRuntime,
 			{ saved, previewOnly, beforeEdit },
 		);
-		if ('status' in staged) return result.commitId ? { ...staged, commitId: result.commitId } : staged;
+		if ('status' in staged) {
+			// Zero operations bypass beforeEdit. A source rename may already have landed
+			// while its outputs or terminal journal head are still pending.
+			if (staged.status === 'unchanged' && !previewOnly) {
+				ensure(commit && authorized());
+				const ctx = await context(commit, system, false);
+				ensure(equal(ctx.scope, await authorize(system, projectPath, host)) && authorized());
+				const recovery = await recoveryBlocker(ctx);
+				if (recovery) return { ...blocked(recovery), commitId: result.commitId };
+			}
+			return result.commitId ? { ...staged, commitId: result.commitId } : staged;
+		}
 		const draft = staged;
 		result.draftId = draft.id;
 		result.evidence = authorEvidence(draft.plan);
@@ -527,7 +553,10 @@ export async function runNodeAuthoring(
 			const ownership = await prepareNodeOwnership(draft, candidate, writer, unedited, system);
 			changes = planCommit(draft, candidate.verified, ownership);
 			result.evidence.push(`verified:${candidate.plan.profile.publisher}:${draft.digest}`);
-		} else changes = await planSourceCommit(draft, writer, system);
+		} else {
+			phase = 'source_planning';
+			changes = await planSourceCommit(draft, writer, system);
+		}
 		if (changes.blockers.length) return { ...result, blockers: changes.blockers };
 		// Only names in the authorized change set may cross the wire, never raw conflict or backup paths.
 		for (const { root, role, path } of changes.changes) {
@@ -553,11 +582,7 @@ export async function runNodeAuthoring(
 			changes: changes.changes.map(({ root, path, kind }) => ({ root, path, kind })),
 		};
 	} catch (error) {
-		try {
-			workflow?.diagnose?.(error);
-		} catch {
-			/* Never mask the installed outcome. */
-		}
+		diagnose(workflow, error);
 		if (phase === 'commit' && error instanceof CommitOutcomeError && uuid(error.id)) {
 			result.commitId = error.id;
 			result.outcome = error.outcome;

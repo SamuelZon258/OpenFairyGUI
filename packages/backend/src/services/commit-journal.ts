@@ -160,7 +160,7 @@ async function actual(ctx: Context, target: string) {
 }
 
 /** Count is the installed prefix. Only the one intent durably recorded before a mutation can be ambiguous. */
-async function reconcile(ctx: Context, tx: Transaction, pending: Pending) {
+async function reconcile(ctx: Context, tx: Transaction, pending: Pending, terminal = false) {
 	const { steps } = tx;
 	let { count } = pending;
 	ensure(Number.isInteger(count) && count >= 0 && count <= steps.length);
@@ -188,8 +188,13 @@ async function reconcile(ctx: Context, tx: Transaction, pending: Pending) {
 				if (!expected.get(child)) conflicts.add(child);
 			}
 		}
-	if (conflicts.size)
-		throw await interrupted(ctx, tx, pending.action, new Error('Conflicting live contents.'), undefined, conflicts);
+	if (conflicts.size) {
+		const cause = new Error('Conflicting live contents.');
+		// With no pending action, count is the installed terminal head. Nothing is being
+		// compensated; only differences from that head are unrecovered.
+		if (terminal) throw new CommitInterruptedError(tx.id, [...conflicts].sort(), cause);
+		throw await interrupted(ctx, tx, pending.action, cause, undefined, conflicts);
+	}
 	pending.count = count;
 	pending.inFlight = false;
 }
@@ -410,7 +415,7 @@ export async function recoverNode(id: string, action: RecoveryAction, host: Comm
 		await validateBlobs(ctx, tx);
 		if (repeated(state, id, action)) {
 			const count = state.done.at(-1)?.id === id ? tx.steps.length : 0;
-			await reconcile(ctx, tx, { ref, action: 'commit', count, inFlight: false, reverting: false });
+			await reconcile(ctx, tx, { ref, action: 'commit', count, inFlight: false, reverting: false }, true);
 			return outcomes[state.last!.action];
 		}
 		ensure(action === 'undo' || action === 'redo');

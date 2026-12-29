@@ -459,6 +459,8 @@ test.serial(
 		t.true(cause instanceof CommitOutcomeError);
 		t.false(JSON.stringify(result).includes('private detail'));
 		commit.acquireExclusive = acquire;
+		const identical = await runAuthoring(root, { ...edit, mode: 'save' }, host);
+		t.like(identical, { status: 'blocked', commitId: result.commitId, blockers: [{ code: 'recovery_required' }] });
 		const pending = await runAuthoring(
 			root,
 			{ component: edit.component, patch: [{ kind: 'set', target: 'title', props: { text: 'Next' } }] },
@@ -1084,3 +1086,79 @@ for (const visibility of ['new', 'unreachable', 'referenced', 'exported'])
 			t.is((panel.listChildren()[0] as ReturnType<Document['createGTextField']>).getText(), 'Reward');
 		}
 	});
+test.serial('final identical publish retry: SDK and CLI require recovery before no-op', async (t) => {
+	const { host, root, base, commit, calls } = await authorFixture(t);
+	const xml = path.join(root, 'assets/Bag/Panel.xml');
+	const acquire = commit.acquireExclusive;
+	commit.acquireExclusive = async () => ({
+		current: () => !readFileSync(xml, 'utf8').includes('Reward'),
+		async release() {},
+	});
+	const result = await runAuthoring(root, edit, host);
+	assert(result.commitId, JSON.stringify(result));
+	t.is(result.status, 'blocked');
+	t.regex(readFileSync(xml, 'utf8'), /Reward/);
+	await t.throwsAsync(fs.stat(path.join(root, 'ui/Bag_fui.bytes')), { code: 'ENOENT' });
+	commit.acquireExclusive = acquire;
+	let checks = 0;
+	host.workflow!.check = async () => {
+		checks++;
+		return [];
+	};
+	const blocked = { status: 'blocked', commitId: result.commitId, blockers: [{ code: 'recovery_required' }] };
+	t.like(await runAuthoring(root, edit, host), blocked);
+	t.like(await profileCli(base, 'author', '--mode', 'publish'), { status: 1, success: false, result: blocked });
+	await recover(result.commitId, 'resume', commit);
+	t.is((await runAuthoring(root, edit, host)).status, 'unchanged');
+	t.like(await profileCli(base, 'author'), { status: 0, result: { status: 'unchanged' } });
+	t.is(checks, 0);
+	t.is(calls.length, 2);
+});
+
+test.serial('final diagnostics: invalid data fails without observing getters', async (t) => {
+	const { host, root } = await authorFixture(t);
+	const invalid = await runAuthoring(
+		root,
+		{
+			...edit,
+			get mode(): never {
+				throw new Error('private getter');
+			},
+		},
+		host,
+	);
+	t.like(invalid, { status: 'blocked', blockers: [{ code: 'invalid_request' }] });
+	t.false(JSON.stringify(invalid).includes('private getter'));
+});
+test.serial('final diagnostics: source planning failure is distinct', async (t) => {
+	const { host, root, commit } = await authorFixture(t);
+	const save = { ...edit, mode: 'save' as const };
+	const prior = await runAuthoring(root, save, host);
+	assert(prior.commitId);
+	await fs.writeFile(path.join(commit.journalRoot, prior.commitId, 'transaction.json'), 'corrupt');
+	const request = { ...save, patch: [{ kind: 'set' as const, target: 'title', props: { text: 'Next' } }] };
+	const before = await liveTree(root);
+	const blocked = await runAuthoring(root, request, host);
+	t.like(blocked, { status: 'blocked', blockers: [{ code: 'source_planning_failed' }] });
+	t.deepEqual(await liveTree(root), before);
+});
+
+test.serial('final diagnostics: throwing private observer cannot mask failed verification', async (t) => {
+	const { host, root } = await authorFixture(t);
+	const job = host.workflow!.job!;
+	host.workflow!.job = async (input) => {
+		const isolated = await job(input);
+		const lease = await isolated.host.acquire();
+		lease.drain = async () => {
+			await fs.unlink(path.join(isolated.sandbox.resourceRoot, 'Bag_fui.bytes'));
+			return true;
+		};
+		return isolated;
+	};
+	host.workflow!.diagnose = () => {
+		throw new Error('private observer');
+	};
+	const result = await runAuthoring(root, edit, host);
+	t.like(result, { status: 'blocked', blockers: [{ code: 'verification_failed' }] });
+	t.false(JSON.stringify(result).includes('private observer'));
+});

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { authorFixture, edit, liveTree } from '../../backend/test/authoring-host.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
@@ -10,6 +11,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { BackendRuntime } from '@openfairygui/backend';
 import {
 	createNodeBackendRuntime,
+	recover,
 	runAuthoring,
 	type AuthorHost,
 	type AuthorRequest,
@@ -506,6 +508,40 @@ test('MCP plan/draft registration cannot acquire workflow authority later', asyn
 		});
 		t.true(result.isError);
 		t.is(calls.length, 0);
+	} finally {
+		await Promise.all([client.close(), server.close()]);
+	}
+});
+
+test('final identical publish retry: MCP reports the interrupted journal, not unchanged', async (t) => {
+	const { root, host, commit, calls } = await authorFixture(t);
+	const acquire = commit.acquireExclusive;
+	commit.acquireExclusive = async () => ({
+		current: () => !readFileSync(path.join(root, 'assets/Bag/Panel.xml'), 'utf8').includes('Reward'),
+		async release() {},
+	});
+	const interrupted = await runAuthoring(root, edit, host);
+	assert(interrupted.commitId);
+	commit.acquireExclusive = acquire;
+	const server = createOpenFairyGuiMcpServer({ runtime: new BackendRuntime(), authorHost: host });
+	const client = createMcpTestClient('retry');
+	const [ct, st] = InMemoryTransport.createLinkedPair();
+	await Promise.all([client.connect(ct), server.connect(st)]);
+	try {
+		const retry = () =>
+			client.callTool({ name: 'openfairygui_host_author', arguments: { projectPath: root, request: edit } });
+		const pending = await retry();
+		t.true(pending.isError);
+		t.like(pending.structuredContent, {
+			status: 'blocked',
+			commitId: interrupted.commitId,
+			blockers: [{ code: 'recovery_required' }],
+		});
+		await recover(interrupted.commitId, 'resume', commit);
+		const clean = await retry();
+		t.falsy(clean.isError);
+		t.like(clean.structuredContent, { status: 'unchanged' });
+		t.is(calls.length, 2);
 	} finally {
 		await Promise.all([client.close(), server.close()]);
 	}

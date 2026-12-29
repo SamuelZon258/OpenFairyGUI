@@ -1,3 +1,4 @@
+import { authorFixture, edit } from './authoring-host.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -25,6 +26,8 @@ import {
 	prepareOwnership,
 	recover,
 	stageAuthoring,
+	runAuthoring,
+	runSavedPublish,
 	type CommitHost,
 } from '../src/node.js';
 
@@ -354,6 +357,8 @@ test.serial('interrupted commit: resume and idempotent undo/redo, never overwrit
 	t.deepEqual(await snapshot(f.live), after);
 	await fs.writeFile(f.file(binary), 'later');
 	const edited = await snapshot(f.live);
+	const conflict = await t.throwsAsync(recover(id, 'resume', host), { instanceOf: CommitInterruptedError });
+	t.deepEqual(conflict.unrecovered, [binary]);
 	await t.throwsAsync(recover(id, 'undo', host));
 	t.deepEqual(await snapshot(f.live), edited);
 });
@@ -914,3 +919,106 @@ test.serial('T4 P1-4: mixed EOL baseline-only obsolete code conflicts before ado
 	t.deepEqual(uniform.blockers, []);
 	t.true(uniform.changes.some((c) => c.path === oldBinder && c.kind === 'delete'));
 });
+
+test.serial(
+	'final ownership: shared output advances with A+B, A-only and B-only; unselected edits survive',
+	async (t) => {
+		const { root, host, commit, calls } = await authorFixture(t, 'native', 'none', (doc, profile) => {
+			doc.getRoot().getPackage('Bag')!.setGenCode(false);
+			const panel = doc.createComponent('Panel').setPath('/').setSize(32, 16).setId('panel').setExported(true);
+			doc.createPackage('Shop').setId('shop0001').addResource(panel);
+			panel.addChild(doc.createGTextField('title').setId('txt').setText('Open').setSize(32, 16));
+			profile.requiredPlugins = ['fixture'];
+			profile.outputs = [
+				{ role: 'resource', owner: 'package', template: '{package}_fui.bytes', required: true },
+				{ role: 'shared', owner: 'project', template: 'Shared.cs', required: true },
+			];
+		});
+		commit.publish.packages.push('Shop');
+		const workflow = host.workflow!;
+		workflow.selection = ['Bag', 'Shop'];
+		const job = workflow.job!;
+		workflow.job = async (input) => {
+			const copy = await job(input);
+			const lease = await copy.host.acquire();
+			lease.plugins = [
+				{
+					...lease.plugins[0],
+					hooks: {
+						async onPublishEnd(doc) {
+							const labels = doc
+								.getRoot()
+								.listPackages()
+								.map((pkg) =>
+									(
+										pkg.listComponents()[0].listChildren()[0] as ReturnType<
+											Document['createGTextField']
+										>
+									).getText(),
+								);
+							await fs.writeFile(
+								path.join(copy.sandbox.codeRoot, 'Shared.cs'),
+								`enum Shared { ${labels.join(', ')} }\n`,
+							);
+						},
+					},
+				},
+			];
+			lease.inspection!.expectedCode = (candidate) => {
+				const entries = candidate.packages.map((pkg) => {
+					const panel = pkg.resources[0];
+					assert(panel.kind === 'component');
+					const label = panel.component.displayList[0];
+					assert(label.kind === 'text');
+					return label.text;
+				});
+				return [
+					{
+						path: 'Shared.cs',
+						role: 'shared',
+						text: `enum Shared { ${entries.join(', ')} }\n`,
+						declaration: 'enum Shared',
+						entries,
+					},
+				];
+			};
+			return copy;
+		};
+		const shared = path.join(root, 'code/Shared.cs');
+		const shop = path.join(root, 'ui/Shop_fui.bytes');
+		const first = await runSavedPublish(root, host);
+		t.is(first.status, 'committed', JSON.stringify(first));
+		const original = await fs.readFile(shop);
+		await fs.writeFile(shop, 'manual');
+		const a = await runAuthoring(root, edit, host);
+		t.is(a.status, 'committed', JSON.stringify(a));
+		t.is(await fs.readFile(shop, 'utf8'), 'manual');
+		const second = await fs.readFile(shared, 'utf8');
+		t.is(second, 'enum Shared { Reward, Open }\n');
+		const request = {
+			component: 'Shop/Panel',
+			patch: [{ kind: 'set' as const, target: 'title', props: { text: 'Closed' } }],
+		};
+		await fs.writeFile(shared, 'human');
+		const manual = await snapshot(root);
+		const rejected = await runAuthoring(root, request, host);
+		t.is(rejected.status, 'blocked');
+		t.deepEqual(rejected.blockers.map((b) => b.target).sort(), ['code/Shared.cs', 'resource/Shop_fui.bytes']);
+		t.deepEqual(await snapshot(root), manual);
+		await fs.writeFile(shared, second);
+		await fs.writeFile(shop, original);
+		const before = await snapshot(root);
+		const b = await runAuthoring(root, request, host);
+		assert(b.commitId, JSON.stringify(b));
+		t.is(b.status, 'committed');
+		t.is(await fs.readFile(shared, 'utf8'), 'enum Shared { Reward, Closed }\n');
+		const after = await snapshot(root);
+		t.is(after[binary], before[binary]);
+		t.not(after['ui/Shop_fui.bytes'], before['ui/Shop_fui.bytes']);
+		t.deepEqual(calls, [['Bag', 'Shop'], ['bag00001/panel'], ['shop0001/panel']]);
+		await recover(b.commitId, 'undo', commit);
+		t.deepEqual(await snapshot(root), before);
+		await recover(b.commitId, 'redo', commit);
+		t.deepEqual(await snapshot(root), after);
+	},
+);
