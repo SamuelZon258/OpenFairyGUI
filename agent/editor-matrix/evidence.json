@@ -32,12 +32,14 @@
   {
     "id": "gear.tween.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f", "FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/read-project-package.test.ts#Basics samples preserve gear tween attrs and text demoText",
     "reason": "读取 Unity Basics/Button9 的 Look Gear，断言缓动开启、类型为 5、时长为 0.5。"
   },
   {
     "id": "image.quality.mode", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f", "FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/read-project-package.test.ts#package.xml resources preserve image qualityOption and TMP font import attrs",
     "reason": "读取编辑器 UI 工程中 Builder 包的 au3n10 图片，核对质量模式为 source。"
   },
@@ -74,12 +76,14 @@
   {
     "id": "project.open", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/read-project-package.test.ts#reads project metadata",
     "reason": "打开固定的 Unity 示例源工程，断言目标类型、版本和工程 ID。"
   },
   {
     "id": "project.open", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/read-project-package.test.ts#reads project metadata",
     "reason": "自动断言 Unity 示例工程类型为 0、工程版本为 3.0 且 ID 非空。"
   },
@@ -110,24 +114,28 @@
   {
     "id": "publish.package.run", "context": {"target": "Layabox", "publisher": "native"}, "axis": "publish", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f"},
     "testRef": "packages/cli/test/publish.test.ts#publish --project-type layabox applies the Layabox output profile",
     "reason": "CLI 指定 Basic 包和 Layabox 目标，生成并回读 Basic.fui；未断言无关包未被覆盖。"
   },
   {
     "id": "publish.package.run", "context": {"target": "Layabox", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f"},
     "testRef": "packages/cli/test/publish.test.ts#publish --project-type layabox applies the Layabox output profile",
     "reason": "自动断言 Basic.fui 而非 Unity 文件名，并检查图集旋转和多倍率引用。"
   },
   {
     "id": "publish.package.run", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/functions/test/publish.test.ts#publish: sample packages retain exported items and indirect resource references",
     "reason": "按指定包列表发布 Unity 示例，解析九个包并检查资源与图块 ID；未断言无关包未被覆盖。"
   },
   {
     "id": "publish.package.run", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/functions/test/publish.test.ts#publish: sample packages retain exported items and indirect resource references",
     "reason": "自动核对选定包的 Unity 文件名、导出项和间接引用。"
   },

@@ -96,6 +96,48 @@ test('missing or stale versions cannot verify or exclude an action', () => {
 	}
 });
 
+test('changing only the Unity sample pin invalidates gear tween read and project open read/test', () => {
+	const cells = ['gear.tween.set/read', 'project.open/read', 'project.open/test'];
+	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json')).filter(
+		({ id, axis, context }) =>
+			context.target === unity.target && context.publisher === unity.publisher && cells.includes(`${id}/${axis}`),
+	);
+	assert.equal(evidence.length, cells.length);
+	const actions = ['gear.tween.set', 'project.open'].map((id) => ({
+		id,
+		contexts: [unity],
+		sourceVersion: evidence.find((record) => record.id === id).sourceVersion,
+	}));
+	const pins = Object.assign({}, ...evidence.map((record) => record.fixturePins));
+	const current = buildMatrix({ actions, pins }, evidence, unity);
+	assert.deepEqual(current.totals.read, { verified: 2, applicable: 2 });
+	assert.deepEqual(current.totals.test, { verified: 1, applicable: 2 });
+	const { 'FairyGUI-unity': unityPin, ...withoutUnity } = pins;
+	assert.ok(unityPin);
+	for (const changed of [{ ...pins, 'FairyGUI-unity': 'changed' }, withoutUnity]) {
+		const report = buildMatrix({ actions, pins: changed }, evidence, unity);
+		for (const { id, axis } of evidence) {
+			const cell = report.cells.find((item) => item.id === id && item.axis === axis);
+			assert.equal(cell.status, 'unverified', `${id}/${axis}`);
+			assert.match(cell.reason, /missing or stale.*FairyGUI-unity/i);
+			assert.ok(report.gaps.includes(cell));
+		}
+		assert.deepEqual(report.totals.read, { verified: 0, applicable: 2 });
+		assert.deepEqual(report.totals.test, { verified: 0, applicable: 2 });
+	}
+});
+
+test('every declared fixture pin must match, unrelated pins do not affect a claim', () => {
+	const record = { ...proof, fixturePins: { first: 'a', second: 'b' } };
+	const pins = { first: 'a', second: 'b', unrelated: 'changed' };
+	assert.equal(editCell({ ...index, pins }, [record]).status, 'verified');
+	assert.equal(editCell(index, [record]).status, 'unverified');
+	assert.equal(editCell({ ...index, pins: { ...pins, second: 'c' } }, [record]).status, 'unverified');
+	for (const fixturePins of [null, [], 'invalid', {}, { first: 1 }]) {
+		assert.throws(() => buildMatrix(index, [{ ...proof, fixturePins }], unity), /fixturePins/);
+	}
+});
+
 test('matching evidence cannot verify a spec-only candidate', () => {
 	const candidate = {
 		...action,
@@ -171,8 +213,9 @@ test('checked-in evidence points to named tests for applicable actions without l
 	}
 	const claims = evidence.filter(({ status }) => status === 'verified' || status === 'partial');
 	const refs = new Set(claims.map(({ testRef }) => testRef));
+	const pins = Object.assign({}, ...claims.map((record) => record.fixturePins));
 	const { matrices } = buildReport(
-		{ actions, pins: {}, unmapped: [] },
+		{ actions, pins, unmapped: [] },
 		claims.map((record) => ({ ...record, status: 'verified' })),
 	);
 	const verified = matrices.flatMap(({ cells }) => cells.filter(({ status }) => status === 'verified'));

@@ -49,7 +49,7 @@ function indexEvidence(actions, evidence) {
 	const byId = new Map(actions.map((action) => [action.id, action]));
 	const records = new Map();
 	for (const record of evidence) {
-		const { id, context, axis, status, reason } = record;
+		const { id, context, axis, status, reason, fixturePins } = record;
 		const action = byId.get(id);
 		if (!action) throw new Error(`Unknown action: ${id}`);
 		if (!action.contexts.some((c) => sameContext(c, context))) throw new Error(`Invalid context for ${id}`);
@@ -60,6 +60,15 @@ function indexEvidence(actions, evidence) {
 			if (record[field] != null && typeof record[field] !== 'string')
 				throw new Error(`Invalid ${field}: ${recordKey}`);
 		}
+		if (
+			fixturePins !== undefined &&
+			(!fixturePins ||
+				typeof fixturePins !== 'object' ||
+				Array.isArray(fixturePins) ||
+				!Object.keys(fixturePins).length ||
+				Object.entries(fixturePins).some(([name, revision]) => !text(name) || !text(revision)))
+		)
+			throw new Error(`Invalid fixturePins: ${recordKey}`);
 		if (status === 'na' && !text(reason)) throw new Error(`Missing reason for na: ${recordKey}`);
 		if (records.has(recordKey)) throw new Error(`Duplicate evidence: ${recordKey}`);
 		records.set(recordKey, record);
@@ -67,14 +76,19 @@ function indexEvidence(actions, evidence) {
 	return records;
 }
 
-function effectiveCell({ id, sourceVersion }, context, axis, record, files) {
+function effectiveCell({ id, sourceVersion }, context, axis, record, files, pins) {
 	const testRef = text(record?.testRef) ? record.testRef : '';
+	// The test may consume different fixtures from those establishing the action's sourceVersion.
+	const staleFixture = Object.keys(record?.fixturePins ?? {}).find(
+		(name) => pins?.[name] !== record.fixturePins[name],
+	);
 	const cell = { id, context, axis, status: 'unverified', sourceVersion, testRef, reason: '' };
 	if (!text(sourceVersion)) cell.reason = 'Missing action source version';
 	else if (sourceVersion.includes(';candidate@')) cell.reason = 'Spec-only candidate without a fixture source';
 	else if (!record) cell.reason = 'No evidence for this action, context and axis';
 	else if (record.sourceVersion !== sourceVersion)
 		cell.reason = `Missing or stale evidence version: ${record.sourceVersion ?? ''}`;
+	else if (staleFixture) cell.reason = `Missing or stale evidence fixture pin: ${staleFixture}`;
 	else if (record.status === 'verified' && !hasTest(testRef, files))
 		cell.reason = 'Missing or unresolved repository test reference';
 	else {
@@ -84,7 +98,7 @@ function effectiveCell({ id, sourceVersion }, context, axis, record, files) {
 	return cell;
 }
 
-export function buildMatrix({ actions }, evidence, context) {
+export function buildMatrix({ actions, pins }, evidence, context) {
 	if (!text(context?.target) || !['native', 'official'].includes(context.publisher))
 		throw new Error('Invalid matrix context');
 	const records = indexEvidence(actions, evidence);
@@ -95,7 +109,8 @@ export function buildMatrix({ actions }, evidence, context) {
 	for (const action of actions) {
 		if (!action.contexts.some((c) => sameContext(c, context))) continue;
 		for (const axis of axes) {
-			const cell = effectiveCell(action, context, axis, records.get(key(action.id, context, axis)), files);
+			const record = records.get(key(action.id, context, axis));
+			const cell = effectiveCell(action, context, axis, record, files, pins);
 			cells.push(cell);
 			if (cell.status === 'na') continue;
 			totals[axis].applicable++;
