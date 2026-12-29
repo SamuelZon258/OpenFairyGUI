@@ -387,16 +387,18 @@ export async function runNodeAuthoring(
 			return issue('recovery_required', 'authorization', 'Recover the pending transaction first.');
 		}
 		async function beforeEdit(
-			fairyPath: string,
+			scope: Context['scope'],
 			before: UamProject,
 			after: UamProject,
 			candidateDigest: () => Promise<string>,
 		) {
+			const { fairyPath } = scope;
 			await retry?.current();
 			ensure(authorized());
 			if (previewOnly) {
 				const policy = await previewPolicy(path.dirname(fairyPath));
 				const blockers = await checkPreview(gate, policy, intent?.component, after, candidateDigest, {
+					scope,
 					authorized,
 				});
 				checked = true;
@@ -480,6 +482,7 @@ export async function runNodeAuthoring(
 				if (required)
 					blockers.push(
 						...(await checkPreview(gate, ctx.profile, intent?.component, after, candidateDigest, {
+							scope,
 							publishing,
 							plan: projected,
 							commit,

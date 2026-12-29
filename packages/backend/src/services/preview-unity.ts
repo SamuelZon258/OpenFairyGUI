@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { isDeepStrictEqual as equal } from 'node:util';
-import { EaseType, TransitionActionType } from '@openfairygui/core';
+import { EaseType, OverflowType, TransitionActionType } from '@openfairygui/core';
 import type { UamComponentModel, UamProject } from '@openfairygui/core/uam';
 import type { PublishPlan, PublishProfile } from '@openfairygui/functions';
 import { recheckVerifiedOutput } from '@openfairygui/functions/node';
@@ -24,6 +24,8 @@ export function deterministicUnity(
 		if (checked.has(model)) return true;
 		if (
 			visiting.has(model) ||
+			// Unity attaches scrollbar components to rootContainer, outside displayList.
+			model.properties.overflow === OverflowType.Scroll ||
 			model.controllers.some((c) => c.actions.length) ||
 			model.transitions.length !== (model === panel && transition ? 1 : 0)
 		)
@@ -78,6 +80,7 @@ export function deterministicUnity(
 }
 
 export interface UnitySelection {
+	scope: Pick<ReturnType<typeof draftOrigin>['scope'], 'root' | 'privateRoot'>;
 	plan: PublishPlan;
 	target?: VerifiedPublication;
 	commit?: CommitHost;
@@ -90,7 +93,7 @@ export async function checkUnity(
 	project: UamProject,
 	component: string,
 	profile: PublishProfile | undefined,
-	{ plan, target, commit }: UnitySelection,
+	{ scope, plan, target, commit }: UnitySelection,
 	candidate: () => Promise<string>,
 	current: () => boolean,
 ) {
@@ -136,6 +139,7 @@ export async function checkUnity(
 		if (!job) continue;
 		ensure(current());
 		const snapshot = await recheckVerifiedOutput(job.verified, job.plan, sum);
+		disjoint(scope.root, scope.privateRoot, path.dirname(snapshot.sandbox.projectPath));
 		if (toolchain === undefined) {
 			toolchain = snapshot.toolchainId;
 			plugins = snapshot.plugins;
@@ -167,7 +171,7 @@ export async function unityAssets(
 			origin.project,
 			component,
 			profile,
-			{ plan: target.plan, target },
+			{ scope: origin.scope, plan: target.plan, target },
 			async () => draft.digest,
 			current,
 		);
@@ -179,7 +183,6 @@ export async function unityAssets(
 		snapshot: { baseline, sandbox },
 	} of jobs) {
 		ensure(baseline === draft.baseline && current());
-		disjoint(origin.scope.root, origin.scope.privateRoot, path.dirname(sandbox.projectPath));
 		const { dev } = await directory(sandbox.resourceRoot);
 		const missing = new Set(plan.publishPackages);
 		for (const file of verified.files) {

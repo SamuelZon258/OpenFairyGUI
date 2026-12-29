@@ -24,7 +24,7 @@ import { hash, inventory } from './authoring-storage.js';
 import { digest, directory, ensure, readEntry, type CommitHost } from './commit-storage.js';
 import type { VerifiedPublication } from './output-ownership.js';
 import { indexFrame, PreviewLimit } from './preview-diagnostics.js';
-import { checkUnity, deterministicUnity, unityAssets } from './preview-unity.js';
+import { checkUnity, deterministicUnity, unityAssets, type UnitySelection } from './preview-unity.js';
 import { readPolicyData } from './publish-preflight.js';
 
 interface ExpectedFrame {
@@ -234,18 +234,20 @@ export async function checkPreview(
 	project: UamProject,
 	candidateDigest: () => Promise<string>,
 	{
+		scope,
 		publishing = false,
 		plan,
 		commit,
 		authorized = () => true,
 		target,
 	}: {
+		scope: UnitySelection['scope'];
 		publishing?: boolean;
 		plan?: PublishPlan;
 		commit?: CommitHost;
 		authorized?: () => boolean;
 		target?: VerifiedPublication;
-	} = {},
+	},
 ): Promise<Blocker[]> {
 	if (!gate) return [unavailable()];
 	const { host, spec } = gate;
@@ -294,7 +296,7 @@ export async function checkPreview(
 							project,
 							spec.component,
 							profile,
-							{ plan: selected, target: job, commit },
+							{ scope, plan: selected, target: job, commit },
 							() => (sum ??= candidateDigest()),
 							current,
 						);
@@ -332,7 +334,7 @@ export async function checkPreview(
 			error instanceof UnsupportedTimeline
 				? blocker(
 						'timeline',
-						'Use only the paired intro tracks and static descendants without actions or Gear tweens.',
+						'Use only the paired intro tracks and static descendants without scroll panes, actions or Gear tweens.',
 					)
 				: unavailable(),
 		);
@@ -430,23 +432,18 @@ function validateFrame(
 		dense(click.receivers) &&
 			click.receivers.every((r) => typeof r === 'string') &&
 			typeof click.trusted === 'boolean' &&
-			typeof click.target === 'string',
-	);
-	if (!target) return;
-	ensure(
-		target.width > 0 &&
-			target.height > 0 &&
+			typeof click.target === 'string' &&
 			click.x >= 0 &&
 			click.y >= 0 &&
 			click.x < frame.viewport[0] &&
 			click.y < frame.viewport[1] &&
 			[click.x, click.y].every(Number.isFinite) &&
-			Math.abs(click.x - target.x - target.width / 2) < 1 &&
-			Math.abs(click.y - target.y - target.height / 2) < 1 &&
 			Number.isSafeInteger(click.count) &&
 			click.count >= 0,
 	);
 	ensure(expected.click.count === 0 || expected.click.count === 1);
+	if (!target) return;
+	ensure(target.width > 0 && target.height > 0);
 	mismatch(target, 'visible', target.visible, true);
 	if (frame.transition) {
 		const i = frame.frame / 6;
@@ -505,6 +502,7 @@ export async function verifyDraft(
 		await candidateCurrent(draft);
 		const profile = await previewPolicy(scope.root);
 		result.blockers = await checkPreview(gate, profile, component, project, async () => draft.digest, {
+			scope,
 			publishing: !!publication,
 			target: publication,
 			authorized,

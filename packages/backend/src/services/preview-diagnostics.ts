@@ -98,6 +98,23 @@ export function indexFrame(index: PreviewIndex, item: FrameEvidence, id: string,
 				expected: 0,
 				receivers: click.receivers.map(selector),
 			});
+		if (position >= 0) {
+			const node = nodes[position];
+			for (const axis of ['x', 'y'] as const) {
+				const center = node[axis] + (axis === 'x' ? node.width : node.height) / 2;
+				if (Math.abs(click[axis] - center) >= 1)
+					add({
+						image,
+						node: position,
+						severity: 'error',
+						code: 'hit_unverified',
+						reason: `click_center_${axis}`,
+						observed: click[axis],
+						expected: center,
+						receivers: click.receivers.map(selector),
+					});
+			}
+		}
 		for (const { code, severity, node, observed, expected } of issues) {
 			const position = nodes.findIndex((n) => n.name === node);
 			ensure(position >= 0);

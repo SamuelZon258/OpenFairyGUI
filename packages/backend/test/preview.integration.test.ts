@@ -1,10 +1,19 @@
 import { createHash } from 'node:crypto';
 import test from 'ava';
-import { ControllerActionType, GearType, TransitionActionType } from '@openfairygui/core';
+import {
+	ControllerActionType,
+	GearType,
+	GraphType,
+	OverflowType,
+	ScrollBarDisplayType,
+	ScrollType,
+	TransitionActionType,
+} from '@openfairygui/core';
+import { NodeIO } from '@openfairygui/core/node';
 import { authorFixture, edit, liveTree } from './authoring-host.js';
 import { previewControl, rewardControl, spec } from './preview-control.js';
 import assert from 'node:assert/strict';
-import { cp, rm, readFile, appendFile, writeFile } from 'node:fs/promises';
+import { cp, rm, rename, readFile, appendFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { runPublisher, inspectOutput, verifyOutput } from '@openfairygui/functions/node';
 import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
@@ -54,6 +63,8 @@ for (const fault of [
 	'empty quad',
 	'invalid clip',
 	'invalid input point',
+	'nonfinite click',
+	'outside viewport',
 	'blank',
 	'revocation',
 ] as const)
@@ -122,6 +133,12 @@ for (const fault of [
 						],
 					];
 					break;
+				case 'nonfinite click':
+					frame.click.y = Number.NaN;
+					break;
+				case 'outside viewport':
+					frame.click.x = frame.viewport[0];
+					break;
 				case 'invalid input point':
 					frame.nodes[1].x = -20;
 					frame.click.x = -4;
@@ -144,6 +161,11 @@ for (const fault of [
 		assert('digest' in draft);
 		const result = await verifyPreview(draft, spec, control.host);
 		t.false(result.ok);
+		if (['nonfinite click', 'outside viewport', 'replayed log', 'stale candidate'].includes(fault)) {
+			t.is(result.blockers[0]?.code, 'preview_failed');
+			t.falsy(result.preview);
+			t.deepEqual(result.evidence, []);
+		}
 		if (fault === 'missing expected node')
 			t.like(result.preview?.issues[0], {
 				node: 0,
@@ -697,6 +719,9 @@ for (const fault of [
 	'stale',
 	'wrong candidate',
 	'wrong toolchain',
+	'private workspace',
+	'scroll RewardPanel',
+	'scroll ClaimButton',
 	'revoked inspection',
 	'changed during check',
 	'stale before capture',
@@ -717,6 +742,42 @@ for (const fault of [
 			];
 		});
 		const project = await createRewardPanelProject(base);
+		if (fault === 'scroll RewardPanel' || fault === 'scroll ClaimButton') {
+			const io = new NodeIO();
+			const doc = await io.readProject(project);
+			const main = doc.getRoot().getPackage('Main')!;
+			const owner = main.getComponent(fault === 'scroll RewardPanel' ? 'RewardPanel' : 'ClaimButton')!;
+			owner
+				.setOverflow(OverflowType.Scroll)
+				.setScrollType(ScrollType.Vertical)
+				.setScrollBarDisplay(ScrollBarDisplayType.Visible)
+				.setVtScrollBarRes('ui://pkgdemo1vbar');
+			const scrollbar = doc
+				.createComponent('VerticalBar')
+				.setId('vbar')
+				.setPath('/')
+				.setSize(12, 120)
+				.setExtensionType('ScrollBar');
+			scrollbar.addChild(doc.createGGraph('bar').setId('bar').setGraphType(GraphType.Rect).setSize(12, 120));
+			scrollbar.addChild(doc.createGGraph('grip').setId('grip').setGraphType(GraphType.Rect).setSize(12, 24));
+			scrollbar.addTransition(
+				doc
+					.createTransition('move')
+					.setAutoPlay(true)
+					.addItem(
+						doc
+							.createTransitionItem()
+							.setActionType(TransitionActionType.XY)
+							.setTargetId('bar')
+							.setTween(true)
+							.setDuration(12)
+							.setStartValue(['0', '0'])
+							.setEndValue(['6', '0']),
+					),
+			);
+			main.addResource(scrollbar);
+			await io.writeProject(doc, project);
+		}
 		await rm(path.join(root, 'assets'), { recursive: true });
 		await cp(path.join(path.dirname(project), 'assets'), path.join(root, 'assets'), { recursive: true });
 		commit.publish.packages = ['Main'];
@@ -737,6 +798,14 @@ for (const fault of [
 			commit.publish.packages = ['Shared'];
 			const job = await host.workflow!.job!({ ...draft, changed, plan });
 			commit.publish.packages = ['Main'];
+			if (fault === 'private workspace') {
+				// Move only the independent job before authentication; the lease and job share this sandbox.
+				const from = path.dirname(job.sandbox.logPath),
+					to = path.join(host.privateRoot, path.basename(from));
+				await rename(from, to);
+				for (const key of ['projectPath', 'codeRoot', 'resourceRoot', 'logPath'] as const)
+					job.sandbox[key] = path.join(to, path.relative(from, job.sandbox[key]));
+			}
 			if (fault === 'wrong toolchain') commit.toolchainId = 'test-v2';
 			let active = true;
 			if (fault === 'revoked inspection') {
@@ -816,7 +885,12 @@ for (const fault of [
 			t.is(control.captures.length, fault === 'stale under lease' ? 1 : 0);
 			if (!fault.startsWith('stale ')) {
 				t.is(main.length, 0, JSON.stringify(result));
-				t.is(result.blockers[0]?.code, 'preview_dependencies_required', JSON.stringify(result));
+				t.is(published.length, 0);
+				t.is(
+					result.blockers[0]?.code,
+					fault.startsWith('scroll ') ? 'preview_timeline' : 'preview_dependencies_required',
+					JSON.stringify(result),
+				);
 				t.falsy(result.draftId);
 			}
 		}
@@ -930,3 +1004,70 @@ test('direct preview rechecks draft grants immediately before disclosing the pro
 	t.is(checks, 0);
 	t.is(control.captures.length, 0);
 });
+
+for (const wrongTarget of [true, false])
+	test(`attributable click miss: ${wrongTarget ? 'different target and center' : 'same target off center'}`, async (t) => {
+		const { root, host, calls } = await authorFixture(t, 'native', 'web');
+		const before = await liveTree(root);
+		const control = await previewControl();
+		const capture = control.host.capture;
+		control.host.capture = async (input) => {
+			const frames = await capture(input),
+				item = frames[0];
+			if (wrongTarget) {
+				item.nodes.push({
+					...item.nodes[0],
+					name: 'overlay',
+					width: 8,
+					order: 2,
+					quad: [
+						[0, 0],
+						[8, 0],
+						[8, 16],
+						[0, 16],
+					],
+				});
+				item.click.target = 'overlay';
+				item.click.receivers = ['overlay'];
+			}
+			if (!wrongTarget) item.click.y = 9;
+			item.click.x = 4;
+			control.records.at(-1)!.frame = structuredClone(item);
+			return frames;
+		};
+		const draft = await stageAuthoring(root, { ...edit, mode: 'draft' }, host);
+		assert('digest' in draft);
+		const report = await verifyPreview(draft, spec, control.host);
+		t.false(report.ok);
+		t.deepEqual(report.evidence, []);
+		t.like(report.preview?.images[0].nodes[1], { selector: 'title', bounds: [0, 0, 32, 16] });
+		if (wrongTarget)
+			t.like(
+				report.preview?.issues.find((i) => i.reason === 'click_target'),
+				{
+					image: 0,
+					node: 1,
+					severity: 'error',
+					observed: 'overlay',
+					expected: 'title',
+					receivers: ['overlay'],
+				},
+			);
+		else
+			t.like(
+				report.preview?.issues.find((i) => i.reason === 'click_center_y'),
+				{ image: 0, node: 1, severity: 'error', observed: 9, expected: 8 },
+			);
+		t.like(
+			report.preview?.issues.find((i) => i.reason === 'click_center_x'),
+			{ image: 0, node: 1, severity: 'error', observed: 4, expected: 16 },
+		);
+		host.preview = control.bind();
+		const result = await runAuthoring(root, edit, host);
+		t.is(result.status, 'blocked');
+		t.is(result.blockers[0]?.code, 'preview_layout');
+		t.falsy(result.commitId);
+		t.deepEqual(result.preview?.issues, report.preview?.issues);
+		t.is(calls.length, 0);
+		t.deepEqual(await liveTree(root), before);
+	});

@@ -204,7 +204,7 @@ export async function stageNodeDraft(
 		saved: boolean;
 		previewOnly: boolean;
 		beforeEdit(
-			fairyPath: string,
+			scope: DraftOrigin['scope'],
 			before: UamProject,
 			after: UamProject,
 			candidateDigest: () => Promise<string>,
@@ -282,7 +282,7 @@ export async function stageNodeDraft(
 			if (plan.blockers.length) return { plan };
 			if (!plan.operations.length) {
 				if (!execution?.saved && !execution?.previewOnly) return { plan };
-				plan.blockers = await execution.beforeEdit(fairyPath, project, project, async () =>
+				plan.blockers = await execution.beforeEdit(scope, project, project, async () =>
 					hash(JSON.stringify({ baseline, files: [...source] })),
 				);
 				return { plan, expected: source, edited: project, changedSources: [] };
@@ -312,7 +312,7 @@ export async function stageNodeDraft(
 				for (const pkg of expectedModel.packages)
 					for (const resource of pkg.resources)
 						if (resource.kind !== 'component' && resource.sourceBytes === null) delete resource.sourceBytes;
-				plan.blockers = await execution.beforeEdit(fairyPath, project, expectedModel, async () => {
+				plan.blockers = await execution.beforeEdit(scope, project, expectedModel, async () => {
 					// Only an already verified Unity job needs byte identity before applying the projection.
 					const projectedFiles = new Map(source);
 					for (const [name, sum] of (await projection(projectedEdit.project, fairy)).files)

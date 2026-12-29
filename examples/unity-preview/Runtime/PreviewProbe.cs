@@ -118,7 +118,7 @@ namespace OpenFairyGUI.Examples
                 // The verified candidate gate checks controller actions, Gear settings and the two intro tracks.
                 // GetGear().tweenConfig would allocate a new active config; never use it for inspection.
                 if (panel.GetType() != typeof(GComponent) || panel.Transitions.Count != 1
-                    || panel.Controllers.Count != 1 || panel.numChildren != 5)
+                    || panel.Controllers.Count != 1 || panel.numChildren != 5 || panel.scrollPane != null)
                     throw new InvalidOperationException("Unexpected panel clock or binding");
                 var background = (GGraph)panel.GetChildAt(0);
                 var title = (GTextField)panel.GetChildAt(1);
@@ -126,7 +126,7 @@ namespace OpenFairyGUI.Examples
                 var button = (GButton)panel.GetChildAt(3);
                 var mark = (GTextField)panel.GetChildAt(4);
                 if (button.GetType() != typeof(GButton) || button.Transitions.Count != 0
-                    || button.Controllers.Count != 0 || button.numChildren != 2
+                    || button.Controllers.Count != 0 || button.numChildren != 2 || button.scrollPane != null
                     || button.GetChildAt(0).GetType() != typeof(GGraph) || button.GetChildAt(0).id != "button-bg"
                     || button.GetChildAt(1).GetType() != typeof(GTextField)
                     || background.GetType() != typeof(GGraph) || title.GetType() != typeof(GTextField)
