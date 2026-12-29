@@ -326,6 +326,7 @@
 | `visible` |  | 是否可见 |
 | `touchable` |  | 是否可触摸 |
 | `grayed` |  | 是否置灰 |
+| `group` |  | 同组件内的 `<group>` ID；未分组时省略 |
 | `url` |  | 加载地址 |
 | `align` |  | 水平对齐 |
 | `vAlign` |  | 垂直对齐 |
@@ -344,7 +345,7 @@
 | `filter` |  | 滤镜类型 |
 | `filterData` |  | 滤镜数据 |
 
-### `<loader3d>`
+### `<loader3D>`
 
 | 属性名 | Alias | 说明 |
 |---|---|---|
@@ -357,6 +358,7 @@
 | `visible` |  | 是否可见 |
 | `touchable` |  | 是否可触摸 |
 | `grayed` |  | 是否置灰 |
+| `group` |  | 同组件内的 `<group>` ID；未分组时省略 |
 | `url` |  | 加载地址 |
 | `align` |  | 水平对齐 |
 | `vAlign` |  | 垂直对齐 |

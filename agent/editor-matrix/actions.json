@@ -741,7 +741,7 @@
     "id": "loader.group.set", "domain": "component", "verb": "指定", "subject": "Loader 所属组", "sourceVersion": "6.1.4",
     "preconditions": ["同组件含 Loader 和分组"],
     "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
-    "operations": [], "defaultEvidence": "packages/core/src/properties/g-loader.ts · getDefaults · group: ''（仅模型初值，编辑器缺省未验证）", "counterexample": "回读时丢失组 ID"
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-loader.ts · getDefaults · group: ''（仅模型初值，编辑器缺省未验证）", "counterexample": "回读时丢失组 ID"
   },
   {
     "id": "loader.source.set", "domain": "component", "verb": "绑定", "subject": "Loader 来源", "sourceVersion": "6.1.4",

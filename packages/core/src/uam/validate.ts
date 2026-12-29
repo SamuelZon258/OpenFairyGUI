@@ -697,16 +697,8 @@ function validateDisplayNode(
 	) {
 		pushIssue(issues, path, 'MovieClip properties must be a complete valid property snapshot.');
 	}
-	if (node.kind === 'loader' || node.kind === 'loader3D') {
-		if ('group' in node) {
-			pushIssue(
-				issues,
-				`${path}.group`,
-				`${describeValue(node.kind)} display nodes must not declare a group reference.`,
-			);
-		}
-	} else {
-		if (!('group' in node) || typeof node.group !== 'string') {
+	if ((node.kind !== 'loader' && node.kind !== 'loader3D') || 'group' in node) {
+		if (typeof node.group !== 'string') {
 			pushIssue(issues, `${path}.group`, 'Display node group must be a string.');
 		} else if (node.group && (node.group === node.id || !knownGroupIds.has(node.group))) {
 			pushIssue(

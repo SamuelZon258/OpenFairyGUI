@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'ava';
 import { NodeIO } from '@openfairygui/core/node';
+import { readProjectAsUam, validateUamProject } from '@openfairygui/core/uam';
 import { createBackendRuntime } from './helpers.js';
 
 test('editing and reopening source XML preserves gear timing and component controller overrides', async (t) => {
@@ -81,4 +82,92 @@ test('editing and reopening source XML preserves gear timing and component contr
 	assert(reopened.ok);
 	t.is(reopened.data.uamFidelity, 'full');
 	await runtime.closeSession({ sessionId: reopened.data.sessionId });
+});
+
+test('loader group survives a sibling edit', async (t) => {
+	const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-loader-group-'));
+	t.teardown(() => fs.rm(directory, { recursive: true, force: true }));
+	const fairyPath = path.join(directory, 'Project.fairy');
+	const assets = path.join(directory, 'assets', 'Main');
+	await fs.mkdir(assets, { recursive: true });
+	await fs.writeFile(fairyPath, '<projectDescription id="groups" type="Unity" version="3.0"/>');
+	await fs.writeFile(
+		path.join(assets, 'package.xml'),
+		'<packageDescription id="pkg001"><resources><component id="host" name="Host.xml" path="/" exported="true"/></resources></packageDescription>',
+	);
+	const hostPath = path.join(assets, 'Host.xml');
+	const source = `<component size="100,100"><displayList>
+		<group id="g1" name="top" xy="0,0" size="30,30"/>
+		<loader id="icon" name="icon" group="g1" xy="0,0" size="10,10"/>
+		<loader3D id="fx" name="fx" group="g1" xy="10,0" size="10,10"/>
+		<loader id="free" name="free" xy="20,0" size="10,10"/>
+		<loader3D id="free3D" name="free3D" xy="30,0" size="10,10"/>
+		<text id="title" name="title" xy="0,40" size="80,30" text="Title"/>
+	</displayList></component>`;
+	await fs.writeFile(hostPath, source);
+	const runtime = createBackendRuntime({ allowedProjectRoots: [directory] });
+	const selector = (displayNodeId: string) => ({ packageId: 'pkg001', componentResourceId: 'host', displayNodeId });
+	const readNode = (sessionId: string, id: string) => {
+		const result = runtime.queryEntity({ sessionId, target: { kind: 'displayNode', selector: selector(id) } });
+		assert(result.ok && result.data.entity.kind === 'displayNode');
+		return result.data.entity.properties;
+	};
+	const opened = await runtime.openSession({ projectPath: fairyPath });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	const members = ['g1', 'icon', 'fx', 'free', 'free3D'];
+	const before = members.map((id) => readNode(sessionId, id));
+	try {
+		t.is(opened.data.uamFidelity, 'full');
+		t.like(before[0], { kind: 'group' });
+		t.like(before[1], { kind: 'loader', group: 'g1' });
+		t.like(before[2], { kind: 'loader3D', group: 'g1' });
+		for (const node of before.slice(3)) t.false('group' in node);
+		const rejected = await runtime.applyTransaction({
+			sessionId,
+			expectedRevision: 0,
+			operations: [{ kind: 'detachDisplayNode', selector: selector('g1') }],
+		});
+		assert(!rejected.ok);
+		t.is(rejected.error.code, 'transaction_unsupported');
+		t.deepEqual(
+			members.map((id) => readNode(sessionId, id)),
+			before,
+		);
+		t.is(await fs.readFile(hostPath, 'utf8'), source);
+		const transaction = {
+			sessionId,
+			expectedRevision: 0,
+			operations: [
+				{ kind: 'setDisplayNodeProps' as const, selector: selector('title'), props: { text: 'Edited' } },
+			],
+		};
+		t.true((await runtime.preflightTransaction(transaction)).ok);
+		t.true((await runtime.applyTransaction(transaction)).ok);
+		const validation = runtime.validateSession({ sessionId });
+		assert(validation.ok);
+		t.is(validation.data.status, 'valid');
+		t.true(validation.data.complete);
+		const saved = await runtime.saveSession({ sessionId, expectedRevision: 1 });
+		assert(saved.ok);
+		t.false(saved.data.dirty);
+	} finally {
+		await runtime.closeSession({ sessionId });
+	}
+	const reopened = await runtime.openSession({ projectPath: fairyPath });
+	assert(reopened.ok);
+	try {
+		t.is(reopened.data.uamFidelity, 'full');
+		t.deepEqual(
+			members.map((id) => readNode(reopened.data.sessionId, id)),
+			before,
+		);
+		t.like(readNode(reopened.data.sessionId, 'title'), { kind: 'text', text: 'Edited' });
+	} finally {
+		await runtime.closeSession({ sessionId: reopened.data.sessionId });
+	}
+	const xml = await fs.readFile(hostPath, 'utf8');
+	t.deepEqual(xml.match(/\bgroup="[^"]*"/g), ['group="g1"', 'group="g1"']);
+	const after = await readProjectAsUam(new NodeIO(), fairyPath, { hydrateResourceBytes: true });
+	t.deepEqual(validateUamProject(after), []);
 });

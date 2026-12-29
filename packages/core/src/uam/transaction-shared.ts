@@ -103,44 +103,6 @@ export function renamedResourceFileName(previousFileName: string, requestedName:
 
 export const TEXT_DISPLAY_NODE_KINDS = new Set<UamDisplayNode['kind']>(['text', 'richText', 'textInput']);
 
-export const GROUPABLE_DISPLAY_NODE_KINDS = new Set<UamDisplayNode['kind']>([
-	'image',
-	'text',
-	'richText',
-	'textInput',
-	'component',
-	'list',
-	'tree',
-	'graph',
-	'group',
-	'movieClip',
-	'button',
-	'label',
-	'comboBox',
-	'progressBar',
-	'slider',
-	'scrollBar',
-]);
-
-export const GROUPABLE_DISPLAY_PROPERTY_TYPES = new Set<string>([
-	PropertyType.G_IMAGE,
-	PropertyType.G_TEXT_FIELD,
-	PropertyType.G_RICH_TEXT_FIELD,
-	PropertyType.G_TEXT_INPUT,
-	PropertyType.G_COMPONENT,
-	PropertyType.G_GRAPH,
-	PropertyType.G_GROUP,
-	PropertyType.G_LIST,
-	PropertyType.G_TREE,
-	PropertyType.G_MOVIE_CLIP,
-	PropertyType.G_BUTTON,
-	PropertyType.G_LABEL,
-	PropertyType.G_COMBO_BOX,
-	PropertyType.G_PROGRESS_BAR,
-	PropertyType.G_SLIDER,
-	PropertyType.G_SCROLL_BAR,
-]);
-
 export const TEXT_DISPLAY_PROPERTY_TYPES = new Set<string>([
 	PropertyType.G_TEXT_FIELD,
 	PropertyType.G_RICH_TEXT_FIELD,

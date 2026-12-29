@@ -110,8 +110,9 @@ pnpm test:baseline
 `--json` 只在临时目录生成公开样例，逐个比较验证前后的文件集与字节，输出到 stdout。`test:baseline` 还会对照已提交的 JSON。输入、读取器、校验规则、CLI 或解码能力变化后重新构建、重放，核对 CLI 版本、各样例输入摘要、`complete` 和分组差异。先查明变化原因，再用审过的公开输出更新基线并复测；不要用不完整结果覆盖完整记录。
 
 - 对照组是 `examples/reward-panel-states/index.mjs` 生成的未编辑 Layabox 工程。其余是 `scripts/editor-matrix/baseline.mjs` 构造的 Unity 小工程，取材于公开的显示列表、包元数据和引用校验测试，跨包同 ID 图片取自 `examples/publish-restore`。字体只探测 `renderMode`、`samplePointSize` 元数据，使用非空模拟字节，不验证字体可用性。
-- `total` 是诊断条数，`groups` 按错误码和已知规则模板计数，无法识别的规则保留为 `unknown`。同一规则可能触发多次，组数也不是功能缺口数。CLI 退出 1 或 3 且有对应报告时保留 `invalid` 或 `incomplete`，无报告则采集失败。动作编号仅用于查找 `actions.json`，不是覆盖证据（尤其不能将 Layabox 对照组计入 Unity）。验证不证明读写保真或发布成功；保存回读和 `native`、`official` 发布各自未验证。
-- P1 按风险排序：先处理阻断写回的 Loader 分组规则和字体字段保护；再核对跨包图片身份及影响发布的悬空动作、图片引用和损坏 PNG，保留反例的拒绝行为；最后改进定位与修复提示。不要把旧引用或坏素材计为模型缺口。
+- `total` 是诊断条数，`groups` 按错误码和已知规则模板计数，无法识别的规则保留为 `unknown`。同一规则可能触发多次，组数也不是功能缺口数。CLI 退出 1 或 3 且有对应报告时保留 `invalid` 或 `incomplete`，无报告则采集失败。动作编号仅用于查找 `actions.json`，不是覆盖证据（尤其不能将 Layabox 对照组计入 Unity）。基线本身不验证保存回读或 `native`、`official` 发布；这些能力需要独立测试。
+- `loader-group` 样例现已通过校验，诊断为零。独立的 Core 和 Backend 测试用合成 Unity 工程验证 OpenFairyGUI 修改同级节点并保存后仍保留 Loader 和 Loader3D 的组 ID。`setDisplayNodeProps` 可用空串 `group` 解绑；删除组后，批次结束时不得留有对该组的引用。固定公开样例中未找到已分组的 Loader XML，不能据此推断官方编辑器行为。
+- P1 剩余优先项：先保护字体字段；再核对跨包图片身份及影响发布的悬空动作、图片引用和损坏 PNG，保留反例的拒绝行为；最后改进定位与修复提示。不要把旧引用或坏素材计为模型缺口。
 
 仅在另获明确授权后，才可运行 `node scripts/editor-matrix/baseline.mjs --project <path>` 只读汇总该本地工程。命令只向 stdout 输出脱敏汇总，不刷新公开基线；结果只可留在仓库外的授权环境。
 

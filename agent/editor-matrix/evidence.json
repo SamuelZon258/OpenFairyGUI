@@ -44,6 +44,30 @@
     "reason": "读取编辑器 UI 工程中 Builder 包的 au3n10 图片，核对质量模式为 source。"
   },
   {
+    "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit",
+    "reason": "从独立构造的 Unity 工程 XML 打开会话，核对 Loader、Loader3D 的组 ID 为 g1，未分组节点无 group 字段。"
+  },
+  {
+    "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#loader group assignment and clearing work in native and mixed transactions",
+    "reason": "通过 setDisplayNodeProps 为 Loader 和 Loader3D 指定同组件组 g1，再用空串解绑，核对两条事务路径的提交结果。"
+  },
+  {
+    "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit",
+    "reason": "只修改同级文本，校验完整且有效后保存，重新打开会话核对组和四个 Loader 节点，未分组节点仍无组引用。"
+  },
+  {
+    "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#removed group blocks save",
+    "reason": "断言组仍被任一 Loader 引用时事务失败且输入不变；同批解绑两者并删除组后校验通过。"
+  },
+  {
     "id": "project.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP reads complete project and package settings before editing only the requested fields",

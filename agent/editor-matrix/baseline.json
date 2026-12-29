@@ -28,16 +28,10 @@
         "loader.group.set"
       ],
       "validation": {
-        "status": "invalid",
+        "status": "valid",
         "complete": true,
-        "total": 2,
-        "groups": [
-          {
-            "code": "invalid_uam",
-            "rule": "loader-group",
-            "count": 2
-          }
-        ]
+        "total": 0,
+        "groups": []
       }
     },
     {

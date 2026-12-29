@@ -6,6 +6,8 @@ import {
 	createDefaultUamImageResourceProperties,
 	createDefaultUamPlainTextProperties,
 	createDefaultUamTextProperties,
+	liftDocumentToUamProject,
+	materializeUamProject,
 	normalizeUamProject,
 	validateTransactionSupport,
 	validateUamProject,
@@ -22,6 +24,7 @@ import {
 	type UamLoader3DProperties,
 	type UamLoaderProperties,
 	type UamMovieClipProperties,
+	type UamProject,
 	type UamTransactionOperation,
 	type UamTreeProperties,
 } from '../src/index.js';
@@ -1807,6 +1810,156 @@ test('Phase A transactions support common FairyGUI display node kinds for common
 	}
 });
 
+function createLoaderGroupProject(group = ''): UamProject {
+	const doc = materializeUamProject(createSupportedProject());
+	const pkg = doc.getRoot().getPackage('Main')!;
+	const component = pkg.getComponent('MainView')!;
+	component.addChild(doc.createGGroup('group').setId('g1'));
+	component.addChild(doc.createGLoader('icon').setId('icon').setGroup(group));
+	component.addChild(doc.createGLoader3D('fx').setId('fx').setGroup(group));
+	const other = doc.createComponent('Other').setId('other');
+	other.addChild(doc.createGGroup('remote').setId('remote'));
+	pkg.addResource(other);
+	return liftDocumentToUamProject(doc);
+}
+
+function groupDisplayList(project: UamProject): UamDisplayNode[] {
+	const resource = project.packages[0].resources.find((item) => item.id === 'cmp001');
+	if (resource?.kind !== 'component') throw new Error('Missing component cmp001');
+	return resource.component.displayList;
+}
+
+function groupMember(project: UamProject, id: string): UamDisplayNode {
+	const node = groupDisplayList(project).find((item) => item.id === id);
+	if (!node) throw new Error('Missing display node ' + id);
+	return node;
+}
+
+const groupSelector = (displayNodeId: string) => ({
+	packageId: 'pkg001',
+	componentResourceId: 'cmp001',
+	displayNodeId,
+});
+const setGroup = (id: string, group: string): UamTransactionOperation => ({
+	kind: 'setDisplayNodeProps',
+	selector: groupSelector(id),
+	props: { group },
+});
+
+test('loader group survives a sibling edit', async (t) => {
+	const project = createLoaderGroupProject('g1');
+	t.deepEqual(validateUamProject(project), []);
+	const after = applyUamTransaction(project, [
+		{ kind: 'setDisplayNodeProps', selector: groupSelector('n1'), props: { text: 'Edited' } },
+	]);
+	t.deepEqual(validateUamProject(after), []);
+	const saved = await roundTripCommittedProject(after);
+	for (const id of ['icon', 'fx']) {
+		const reopened = groupMember(saved, id);
+		t.is(reopened.group, 'g1');
+	}
+	t.like(groupMember(saved, 'n1'), { text: 'Edited' });
+	t.deepEqual(validateUamProject(saved), []);
+});
+
+test('absent group stays absent', async (t) => {
+	const project = createLoaderGroupProject();
+	const saved = await roundTripCommittedProject(project);
+	for (const id of ['icon', 'fx']) {
+		const ungrouped = groupMember(saved, id);
+		t.false('group' in ungrouped);
+		t.true(
+			validateTransactionSupport(saved, [setGroup(id, '')]).some(
+				(issue) => issue.code === 'display_node_props_unchanged',
+			),
+		);
+	}
+});
+
+test('loader group assignment and clearing work in native and mixed transactions', async (t) => {
+	const project = createLoaderGroupProject();
+	const rename = (newName: string): UamTransactionOperation => ({
+		kind: 'renameResource',
+		selector: { packageId: 'pkg001', resourceId: 'img001' },
+		newName,
+	});
+	for (const mixed of [false, true]) {
+		const assigned = applyUamTransaction(project, [
+			setGroup('icon', 'g1'),
+			setGroup('fx', 'g1'),
+			...(mixed ? [rename('moved.png')] : []),
+		]);
+		const saved = await roundTripCommittedProject(assigned);
+		const cleared = applyUamTransaction(saved, [
+			setGroup('icon', ''),
+			setGroup('fx', ''),
+			...(mixed ? [rename('back.png')] : []),
+		]);
+		for (const id of ['icon', 'fx']) {
+			t.is(groupMember(assigned, id).group, 'g1');
+			t.is(groupMember(saved, id).group, 'g1');
+			t.false('group' in groupMember(cleared, id));
+		}
+		t.deepEqual(validateUamProject(cleared), []);
+	}
+});
+
+test('removed group blocks save', (t) => {
+	const project = createLoaderGroupProject('g1');
+	const before = structuredClone(project);
+	const remove: UamTransactionOperation = { kind: 'detachDisplayNode', selector: groupSelector('g1') };
+	for (const id of ['icon', 'fx']) {
+		const operations = [setGroup(id, ''), remove];
+		t.true(
+			validateTransactionSupport(project, operations).some((issue) => issue.code === 'invalid_group_reference'),
+		);
+		t.throws(() => applyUamTransaction(project, operations), { instanceOf: UamTransactionError });
+		t.deepEqual(project, before);
+	}
+	const clear = [setGroup('icon', ''), setGroup('fx', '')];
+	const rename: UamTransactionOperation = {
+		kind: 'renameResource',
+		selector: { packageId: 'pkg001', resourceId: 'img001' },
+		newName: 'renamed.png',
+	};
+	t.true(
+		validateTransactionSupport(project, [remove, rename]).some((issue) => issue.code === 'invalid_group_reference'),
+	);
+	for (const operations of [
+		[...clear, remove],
+		[remove, ...clear, rename],
+	]) {
+		const after = applyUamTransaction(project, operations);
+		t.deepEqual(validateUamProject(after), []);
+		t.false(groupDisplayList(after).some((node) => node.id === 'g1'));
+		for (const id of ['icon', 'fx']) t.false('group' in groupMember(after, id));
+	}
+});
+
+test('loader group rejects missing, non-group, cross-component, self and non-string references', (t) => {
+	const project = createLoaderGroupProject();
+	for (const id of ['icon', 'fx']) {
+		for (const target of ['missing', 'n1', 'remote', id]) {
+			const issues = validateTransactionSupport(project, [setGroup(id, target)]);
+			t.true(
+				issues.some((issue) => issue.code === 'invalid_group_reference'),
+				target,
+			);
+		}
+		const invalid = validateTransactionSupport(project, [setGroup(id, 1 as never)]);
+		t.true(invalid.some((issue) => issue.code === 'invalid_display_node_payload'));
+	}
+	t.true(
+		validateTransactionSupport(project, [setGroup('g1', 'g1')]).some(
+			(issue) => issue.code === 'invalid_group_reference',
+		),
+	);
+	Reflect.deleteProperty(groupMember(project, 'n1'), 'group');
+	Object.assign(groupMember(project, 'icon'), { group: 1 });
+	Object.assign(groupMember(project, 'fx'), { group: null });
+	t.is(validateUamProject(project).filter((issue) => issue.path.endsWith('.group')).length, 3);
+});
+
 test('group references validate against the projected component display list', (t) => {
 	const project = createSupportedProject();
 	const selector = { packageId: 'pkg001', componentResourceId: 'cmp001', displayNodeId: 'n1' };
@@ -1923,23 +2076,13 @@ test('group references validate against the projected component display list', (
 		fillAmount: 100,
 		clearOnPublish: false,
 	});
-	t.true(
-		validateTransactionSupport(withLoader, [
-			{
-				kind: 'setDisplayNodeProps',
-				selector: loaderTarget,
-				props: { group: groupNode.id },
-			},
-		]).some((issue) => issue.code === 'unsupported_display_node_field'),
-	);
-	const loaderWithGroup = structuredClone(withLoader);
-	const loaderComponent = loaderWithGroup.packages[0]?.resources.find((resource) => resource.id === 'cmp001');
-	const loaderNode =
-		loaderComponent?.kind === 'component'
-			? loaderComponent.component.displayList.find((node) => node.id === loaderTarget.displayNodeId)
-			: null;
-	if (loaderNode) Object.assign(loaderNode, { group: groupNode.id });
-	t.true(validateUamProject(loaderWithGroup).some((issue) => issue.path.endsWith('.group')));
+	const assignLoader: UamTransactionOperation[] = [
+		{ kind: 'setDisplayNodeProps', selector: loaderTarget, props: { group: groupNode.id } },
+	];
+	t.deepEqual(validateTransactionSupport(withLoader, assignLoader), []);
+	const loaderWithGroup = applyUamTransaction(withLoader, assignLoader);
+	t.is(groupMember(loaderWithGroup, loaderTarget.displayNodeId).group, groupNode.id);
+	t.deepEqual(validateUamProject(loaderWithGroup), []);
 
 	t.true(
 		validateTransactionSupport(grouped, [

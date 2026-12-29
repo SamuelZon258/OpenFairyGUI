@@ -342,11 +342,16 @@ function collectProjectedResourceReferenceIssues(project: UamProject): Projected
 	return issues;
 }
 
+function groupUpdateSelector(operation: UamTransactionOperation) {
+	return operation.kind === 'setDisplayNodeProps' && operation.props.group !== undefined ? operation.selector : null;
+}
+
 function collectTouchedGroupPaths(project: UamProject, operations: UamTransactionOperation[]): Set<string> {
 	const paths = new Set<string>();
 	for (const operation of operations) {
-		if (operation.kind !== 'setDisplayNodeProps' || operation.props.group === undefined) continue;
-		const found = findDisplayNodeSpecWithPath(project, operation.selector);
+		const selector = groupUpdateSelector(operation);
+		if (!selector) continue;
+		const found = findDisplayNodeSpecWithPath(project, selector);
 		if (found) paths.add(`${found.path}.group`);
 	}
 	return paths;
@@ -419,7 +424,7 @@ export function validateProjectedGroupState(
 		(operation) =>
 			isLifecycleOperation(operation) ||
 			isDisplayListRewriteOperation(operation) ||
-			(operation.kind === 'setDisplayNodeProps' && operation.props.group !== undefined),
+			groupUpdateSelector(operation) !== null,
 	);
 	let projected: UamProject;
 	try {
