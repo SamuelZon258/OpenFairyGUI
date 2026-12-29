@@ -235,9 +235,12 @@
 
 ### `<image>`
 
+固定样例 FairyGUI-Editor `1eab9445` 的 `ui/assets/Builder/dialogs/ExcludedResourceEdit_item.xml` 中，`n9` 通过 `pkg`（`nk9ejx23`）与 `src`（`au3n4v`） 引用图片。提示为 `List/listitem_hover.png`，但 `Basic/package.xml` 中图片位于 `/List/images/`，可见提示可能过时。
+
 | 属性名 | Alias | 说明 |
 |---|---|---|
-| `src` |  | 图片资源 |
+| `src` |  | `pkg` 指定包内的图片 ID；没有 `pkg` 时指所属组件的包 |
+| `fileName` |  | 可选文件提示，不参与资源定位 |
 | `color` |  | 颜色 |
 | `flip` |  | 翻转 |
 | `fillMethod` |  | 填充方法 |

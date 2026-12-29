@@ -8628,6 +8628,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"textProperties": {
 					"$ref": "#/$defs/Shape_5c221494f2"
 				},
+				"resource": {
+					"$ref": "#/$defs/UamResourceRef_3486136f6c"
+				},
 				"imageProperties": {
 					"$ref": "#/$defs/UamImageProperties_66bcc49f97"
 				},
@@ -34134,5 +34137,5 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		}
 	],
-	"digest": "cc530009690ce1e47913d4e1c5aab08587f2c57538f91b26644c61f286efdc68"
+	"digest": "703819797c5a360cb9626b2333b93fce9439cdfabda450469d8829a009218197"
 };

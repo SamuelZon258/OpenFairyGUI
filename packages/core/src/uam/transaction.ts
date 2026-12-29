@@ -5,7 +5,12 @@ import { normalizeUamProject } from './normalize.js';
 import { UamTransactionError, type UamTransactionOperation } from './transaction-contracts.js';
 import { applyDocumentOperation } from './transaction-document-apply.js';
 import { assertTransactionOperationShapes, assertTransactionSupported } from './transaction-preflight.js';
-import { asTransactionError, findProjectedResource, selectorDetails } from './transaction-shared.js';
+import {
+	asTransactionError,
+	findProjectedResource,
+	refreshImageFileHints,
+	selectorDetails,
+} from './transaction-shared.js';
 import { applyUamNativeOperations, canApplyOperationsInUam } from './transaction-uam-apply.js';
 import { validateUamProject } from './validate.js';
 
@@ -95,6 +100,7 @@ function applyCheckedUamTransaction(baseline: UamProject, operations: UamTransac
 	}
 
 	const result = normalizeUamProject(liftDocumentToUamProject(workingDocument));
+	refreshImageFileHints(baseline, result, operations);
 	const resultIssues = validateUamProject(result);
 	if (resultIssues.length > 0) {
 		throw new UamTransactionError(

@@ -235,9 +235,12 @@ These attributes apply to every concrete display-list object. The tag-specific t
 
 ### `<image>`
 
+In FairyGUI-Editor `1eab9445`, `ui/assets/Builder/dialogs/ExcludedResourceEdit_item.xml` references `pkg` (`nk9ejx23`) and `src` (`au3n4v`) on `n9`. The hint is `List/listitem_hover.png`, while `Basic/package.xml` places the image under `/List/images/`. A hint can therefore be stale.
+
 | Attribute | Alias | Description |
 |---|---|---|
-| `src` |  | Image resource |
+| `src` |  | Image ID in `pkg`, or in the component’s own package when `pkg` is absent |
+| `fileName` |  | Optional display hint, not a resource key |
 | `color` |  | Color |
 | `flip` |  | Flip mode |
 | `fillMethod` |  | Fill method |

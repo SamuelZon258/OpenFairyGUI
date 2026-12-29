@@ -465,7 +465,7 @@ test('image source replacement validates format and refreshes dimensions through
 	t.deepEqual(replacedJpeg?.kind === 'image' ? replacedJpeg.dimensions : undefined, jpegDonor.resource.dimensions);
 });
 
-test('assertTransactionSupported accepts current materialization scope and rejects unsupported cross-package refs', (t) => {
+test('assertTransactionSupported accepts exported foreign images and rejects private or missing targets', (t) => {
 	const buttonNodeProject = createSupportedProject();
 	const componentResource = buttonNodeProject.packages[0]!.resources[1];
 	if (componentResource?.kind !== 'component') {
@@ -560,7 +560,20 @@ test('assertTransactionSupported accepts current materialization scope and rejec
 		packageId: 'pkg002',
 		resourceId: 'img002',
 	};
-	t.throws(() => assertTransactionSupported(crossPackageImageRefProject), { instanceOf: UamTransactionError });
+	t.notThrows(() => assertTransactionSupported(crossPackageImageRefProject));
+	const shared = crossPackageImageRefProject.packages[1]!;
+	shared.resources[0]!.exported = false;
+	const checkRejected = (message: RegExp) => {
+		const error = t.throws(() => assertTransactionSupported(crossPackageImageRefProject), {
+			instanceOf: UamTransactionError,
+			message,
+		})!;
+		t.is(error.code, 'transaction_unsupported');
+		t.is(error.issues?.[0]?.code, 'unsupported_cross_package_image_ref');
+	};
+	checkRejected(/pkg002\/img002.*exported/);
+	shared.resources = [];
+	checkRejected(/pkg002\/img002.*must target image/);
 });
 
 test('preflight preserves cross-domain issue order, public errors, and binary inputs', (t) => {

@@ -2,7 +2,13 @@ import test from 'ava';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import os from 'node:os';
-import { Document, GearType } from '@openfairygui/core';
+import {
+	applyUamTransaction,
+	Document,
+	GearType,
+	liftDocumentToUamProject,
+	materializeUamProject,
+} from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import { getFixturePath } from '@openfairygui/test-utils';
 import sharpImplementation from 'sharp';
@@ -513,4 +519,77 @@ test('publish: dependency block follows project package order instead of package
 	} finally {
 		await fs.rm(tmpDir, { recursive: true, force: true });
 	}
+});
+
+test('foreign image publish reads blue pixels from the referenced package despite a red local icon', async (t) => {
+	const output = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-foreign-image-'));
+	t.teardown(() => fs.rm(output, { recursive: true, force: true }));
+	const basePath = path.join(output, 'assets');
+	const doc = new Document();
+	for (const [id, name, background] of [
+		['A', 'Main', '#ff0000'],
+		['B', 'Shared', '#0000ff'],
+	] as const) {
+		const pkg = doc.createPackage(name).setId(id);
+		pkg.addResource(
+			doc
+				.createImageResource('icon')
+				.setId('icon')
+				.setPath('/')
+				.setFileName('icon.png')
+				.setWidth(8)
+				.setHeight(8)
+				.setExported(true),
+		);
+		await fs.mkdir(path.join(basePath, name), { recursive: true });
+		await sharp({ create: { width: 8, height: 8, channels: 4, background } })
+			.png()
+			.toFile(path.join(basePath, name, 'icon.png'));
+	}
+	const host = doc.createComponent('Host').setId('host').setSize(8, 8).setExported(true);
+	host.addChild(doc.createGImage('image').setId('n0').setSrc('icon').setSize(8, 8));
+	doc.getRoot().getPackageById('A')!.addResource(host);
+	const edited = applyUamTransaction(liftDocumentToUamProject(doc), [
+		{
+			kind: 'setDisplayNodeProps',
+			selector: { packageId: 'A', componentResourceId: 'host', displayNodeId: 'n0' },
+			props: { resource: { packageId: 'B', resourceId: 'icon' } },
+		},
+	]);
+	await materializeUamProject(edited).transform(
+		publish({
+			output,
+			packages: ['Main', 'Shared'],
+			basePath,
+			fileExtension: 'fui',
+			compressed: false,
+			encoder: sharp,
+			fs: createFs(),
+			codeGeneration: false,
+		}),
+	);
+	const mainFile = path.join(output, 'Main.fui');
+	t.deepEqual(parseDependencies(await fs.readFile(mainFile)), [{ id: 'B', name: 'Shared' }]);
+	const main = (await new NodeIO().readBinary(mainFile)).getRoot().getPackageById('A')!;
+	const image = main.getComponent('Host')!.getChildById('n0') as ReturnType<Document['createGImage']>;
+	t.is(image.getSrc(), 'icon');
+	t.is(image.getPackageId(), 'B');
+	const dependency = main.listDependencies().find((item) => item.getId() === image.getPackageId())!;
+	const foreign = (await new NodeIO().readBinary(path.join(output, `${dependency.getName()}.fui`)))
+		.getRoot()
+		.getPackageById(image.getPackageId())!;
+	async function pixel(pkg: typeof main) {
+		const atlas = pkg
+			.listAtlases()
+			.find((entry) => entry.listSprites().some((sprite) => sprite.getItemId() === image.getSrc()))!;
+		const sprite = atlas.listSprites().find((entry) => entry.getItemId() === image.getSrc())!;
+		const bytes = await sharp(path.join(output, `${pkg.getName()}_${atlas.getFile()}`))
+			.extract({ left: sprite.getRectX(), top: sprite.getRectY(), width: 1, height: 1 })
+			.ensureAlpha()
+			.raw()
+			.toBuffer();
+		return [...bytes];
+	}
+	t.deepEqual(await pixel(main), [255, 0, 0, 255]);
+	t.deepEqual(await pixel(foreign), [0, 0, 255, 255]);
 });

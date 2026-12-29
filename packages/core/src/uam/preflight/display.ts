@@ -542,6 +542,20 @@ export function validateDisplayPropsPayload(
 			}
 			continue;
 		}
+		if (key === 'resource') {
+			if (nodeKind && nodeKind !== 'image') {
+				pushSupportIssue(
+					issues,
+					'unsupported_display_node_field',
+					`${path}.props.resource`,
+					'Only image nodes support resource replacement.',
+					{ operationKind: op.kind, nodeKind, field: key },
+				);
+			} else if (!op.props.resource?.resourceId.trim() || op.props.resource.packageId?.trim() === '') {
+				commonValueIssue(key, 'Image resource ids and explicit package ids must be non-empty.');
+			}
+			continue;
+		}
 		if (key === 'imageProperties') {
 			if (nodeKind && nodeKind !== 'image') {
 				pushSupportIssue(

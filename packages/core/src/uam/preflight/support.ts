@@ -20,6 +20,7 @@ import {
 	findPackageSpec,
 	findProjectedResource,
 } from '../transaction-shared.js';
+import { imageReferenceError } from '../reference-validation.js';
 import { describeValue } from './values.js';
 
 export function pushSupportIssue(
@@ -89,12 +90,16 @@ export function validateSupportedDisplayNode(
 		);
 	}
 
-	if (node.kind === 'image' && node.resource.packageId && node.resource.packageId !== owningPackageId) {
+	if (
+		details.operationKind &&
+		node.kind === 'image' &&
+		(!node.resource.resourceId.trim() || node.resource.packageId?.trim() === '')
+	) {
 		pushSupportIssue(
 			issues,
-			'unsupported_cross_package_image_ref',
-			`${path}.resource.packageId`,
-			`Phase A does not support cross-package image refs on supported image nodes ("${describeValue(node.resource.packageId)}" != "${describeValue(owningPackageId)}").`,
+			'invalid_resource_reference',
+			`${path}.resource`,
+			`Image in package "${describeValue(owningPackageId)}" requires a resource id; omit the package id or supply a non-empty value.`,
 			{ ...details, nodeKind: node.kind },
 		);
 	}
@@ -157,6 +162,17 @@ export function validateBaselineSupport(project: UamProject, issues: UamTransact
 			}
 
 			for (const [nodeIndex, node] of resource.component.displayList.entries()) {
+				if (node.kind === 'image' && node.resource.packageId && node.resource.packageId !== pkg.id) {
+					const message = imageReferenceError(project, pkg, resource, node);
+					if (message)
+						pushSupportIssue(
+							issues,
+							'unsupported_cross_package_image_ref',
+							`${resourcePath}.component.displayList[${nodeIndex}].resource`,
+							message,
+							{ nodeKind: node.kind },
+						);
+				}
 				validateSupportedDisplayNode(
 					node,
 					pkg.id,

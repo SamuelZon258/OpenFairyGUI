@@ -96,6 +96,12 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 
 `data` 的紧凑 JSON UTF-8 大小不得超过 262144 字节，遍历深度不得超过 32，节点数不得超过 100000；边界已在 `read.entityQuery.limits` 中声明。不截断属性：超限返回 `response_budget_exceeded`，非 JSON 值返回 `non_json_value`，均位于 `entity_query_failed.reason`。预算在克隆前检查，MCP envelope 和文本副本不计入此数据预算。
 
+## 更改图片引用
+
+插入图片时设置 `attachDisplayNode.node.resource`。已有图片通过 `setDisplayNodeProps` 的 `props: { resource: { packageId: "B", resourceId: "icon" } }` 整体替换引用。省略 `packageId` 表示组件所在包，不沿用上一次的目标包。其他节点类型拒绝该字段。
+
+图片快照可省略 `fileName`；新提供的提示必须与包内相对路径一致。只改外观时保留原提示，即使已过时。重新指定引用或重命名图片时只更新包和资源 ID 均匹配的已有提示。若图片重命名会使受检查的名称型 URL 断链，则拒绝事务，不执行通用引用迁移。
+
 ## 预演一次事务
 
 `preflightTransaction` / `openfairygui_backend_preflight_transaction` 接受与 `applyTransaction` 相同的 `{ sessionId, expectedRevision, operations }`。它不是仅查询支持范围：Backend 的 `AuthoringService` 在现有会话排他队列中检查 revision，深度复制工程和源字节，再调用正式的 `applyUamTransactionAppAsync`，执行后丢弃新工程。
@@ -135,7 +141,7 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 下表只摘要顶层参数；嵌套字段和具体结果请读取对应 schema。SHA-256 变化表示生成契约发生变化，不等同于包版本号。
 
 <!-- contracts:start -->
-SHA-256: `cc530009690ce1e47913d4e1c5aab08587f2c57538f91b26644c61f286efdc68`
+SHA-256: `703819797c5a360cb9626b2333b93fce9439cdfabda450469d8829a009218197`
 
 | 操作 | 参数（`?` 表示可选） |
 |---|---|

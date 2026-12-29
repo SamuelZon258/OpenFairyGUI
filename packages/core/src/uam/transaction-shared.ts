@@ -1,5 +1,6 @@
 import { PropertyType } from '../constants.js';
-import type { UamDisplayNode, UamProject } from './model.js';
+import type { UamDisplayNode, UamImageNode, UamProject } from './model.js';
+import { imageFileHint } from './reference-validation.js';
 import {
 	UamTransactionError,
 	type UamComponentSelector,
@@ -93,6 +94,11 @@ export function isUamNativeOperation(operation: UamTransactionOperation): boolea
 		isLifecycleOperation(operation) ||
 		isDisplayListRewriteOperation(operation)
 	);
+}
+
+export function resourceNameFromFileName(fileName: string): string {
+	const extensionIndex = fileName.lastIndexOf('.');
+	return extensionIndex > 0 ? fileName.slice(0, extensionIndex) : fileName;
 }
 
 export function renamedResourceFileName(previousFileName: string, requestedName: string): string {
@@ -274,4 +280,58 @@ export function withDefaultOwnPackageRef(packageId: string, node: UamAttachableD
 		} as UamAttachableDisplayNode;
 	}
 	return node;
+}
+
+export function referencesImage(
+	node: UamDisplayNode | null,
+	ownerId: string,
+	target: UamResourceSelector,
+): node is UamImageNode {
+	return (
+		node?.kind === 'image' &&
+		(node.resource.packageId || ownerId) === target.packageId &&
+		node.resource.resourceId === target.resourceId
+	);
+}
+
+/** Repair existing display hints only after all targets, including forward references, are available. */
+export function refreshImageFileHints(
+	baseline: UamProject,
+	project: UamProject,
+	operations: UamTransactionOperation[],
+): void {
+	for (const op of operations) {
+		if (op.kind === 'setDisplayNodeProps' && op.props.resource) {
+			const node = findDisplayNodeSpec(project, op.selector);
+			if (node?.kind !== 'image' || !node.fileName) continue;
+			const image = findResourceSpec(project, {
+				packageId: node.resource.packageId ?? op.selector.packageId,
+				resourceId: node.resource.resourceId,
+			});
+			if (image?.kind === 'image') node.fileName = imageFileHint(image);
+		}
+		if (op.kind !== 'renameResource' && op.kind !== 'moveResource') continue;
+		const image = findResourceSpec(project, op.selector);
+		if (image?.kind !== 'image') continue;
+		const previous = findResourceSpec(baseline, op.selector);
+		for (const pkg of project.packages) {
+			for (const resource of pkg.resources) {
+				if (resource.kind !== 'component') continue;
+				for (const node of resource.component.displayList) {
+					if (!referencesImage(node, pkg.id, op.selector) || !node.fileName) continue;
+					const original = findDisplayNodeSpec(baseline, {
+						packageId: pkg.id,
+						componentResourceId: resource.id,
+						displayNodeId: node.id,
+					});
+					// Leave conflicting new snapshot hints intact for preflight to reject.
+					if (
+						(referencesImage(original, pkg.id, op.selector) && original.fileName === node.fileName) ||
+						(previous?.kind === 'image' && node.fileName === imageFileHint(previous))
+					)
+						node.fileName = imageFileHint(image);
+				}
+			}
+		}
+	}
 }

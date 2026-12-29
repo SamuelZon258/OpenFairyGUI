@@ -1311,7 +1311,7 @@
     "id": "resource.reference.crossPackage", "domain": "project", "verb": "建立", "subject": "跨包图片引用", "sourceVersion": "6.1.4",
     "preconditions": ["另一个包有可用图片"],
     "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
-    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "仅匹配资源 ID 忽略包 ID"
+    "operations": ["attachDisplayNode", "setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "仅匹配资源 ID 忽略包 ID"
   },
   {
     "id": "resource.reference.find", "domain": "project", "verb": "查找", "subject": "反向引用", "sourceVersion": "6.1.4",

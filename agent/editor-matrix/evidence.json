@@ -188,6 +188,36 @@
     "reason": "新目录写出后回读核对路径与字节；未在原地验证旧文件清理。"
   },
   {
+    "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#foreign image edit and rename save and reopen without rebinding an equal local id",
+    "reason": "重新打开临时 Unity 工程，读取组件图片的 B/icon 和文件提示，并核对两包各自的源字节。"
+  },
+  {
+    "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-parity.test.ts#foreign image with local id collision",
+    "reason": "原生与 Document 路径插入 B/icon，再把另一个图片实例从 A/icon 改到 B/icon 并逆向改回。"
+  },
+  {
+    "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#foreign image edit and rename save and reopen without rebinding an equal local id",
+    "reason": "同批改引用和重命名，验证有效且完整后按 revision 保存，再打开核对引用、提示和不同颜色的图片字节。"
+  },
+  {
+    "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish-dependencies.test.ts#foreign image publish reads blue pixels from the referenced package despite a red local icon",
+    "reason": "原生发布后独立解析依赖为 B/Shared，读取实例的包与资源 ID，再从两个图集的对应图块解码蓝、红像素。"
+  },
+  {
+    "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-parity.test.ts#foreign image final projection rejects missing, private, wrong-kind and pixel-hit targets atomically",
+    "reason": "缺包、缺图、未导出、类型错误、跨包像素命中和错误提示均拒绝，输入不变。"
+  },
+  {
     "id": "resource.rename", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#binary resource transactions require hydrated source bytes and survive write/reload",

@@ -9,6 +9,7 @@ import {
 	UamTransactionError,
 	validateTransactionSupport,
 	validateUamProject,
+	validateUamReferences,
 	type UamTransactionOperation,
 } from '../src/index.js';
 import { isValidUamTextProperties } from '../src/uam/property-rules/text.js';
@@ -314,4 +315,308 @@ test('property rule leaves distinguish missing fields, explicit defaults and ext
 	t.true(isValidUamComponentPropertyOverride(override));
 	t.false(isValidUamComponentPropertyOverride({ ...override, target: '' }));
 	t.deepEqual({ text, image, instance, override }, baseline);
+});
+
+const host = { packageId: 'A', componentResourceId: 'cmp001' };
+const icon = { packageId: 'B', resourceId: 'icon' };
+const imageSelector = { ...host, displayNodeId: 'n0' };
+const retarget: UamTransactionOperation = {
+	kind: 'setDisplayNodeProps',
+	selector: imageSelector,
+	props: { resource: icon },
+};
+const mixedRoute: UamTransactionOperation[] = [
+	{
+		kind: 'addController',
+		selector: { ...host, controllerName: 'probe' },
+		controller: createControllerModel('probe'),
+	},
+	{ kind: 'removeController', selector: { ...host, controllerName: 'probe' } },
+];
+
+function foreignImageProject() {
+	const project = createSupportedProject();
+	const owner = project.packages[0]!;
+	owner.id = 'A';
+	const local = owner.resources[0]!;
+	const component = owner.resources[1]!;
+	if (local.kind !== 'image' || component.kind !== 'component') throw new Error('Missing host');
+	Object.assign(local, {
+		id: 'icon',
+		name: 'local',
+		fileName: 'local.png',
+		sourcePath: '/images/local.png',
+		exported: false,
+	});
+	const node = component.component.displayList[0]!;
+	if (node.kind !== 'image') throw new Error('Missing image');
+	node.resource = { resourceId: 'icon' };
+	node.fileName = 'images/local.png';
+	const target: typeof local = {
+		...structuredClone(local),
+		name: 'blue',
+		fileName: 'blue.png',
+		sourcePath: '/images/blue.png',
+		exported: true,
+	};
+	const shared = { ...structuredClone(owner), id: 'B', name: 'Shared', resources: [target] };
+	project.packages.push(shared);
+	const attach: UamTransactionOperation = {
+		kind: 'attachDisplayNode',
+		selector: host,
+		atIndex: 2,
+		node: { ...structuredClone(node), id: 'remote', resource: icon, fileName: 'images/blue.png' },
+	};
+	return { project, owner, shared, target, component, attach, node };
+}
+
+function hostImages(project: ReturnType<typeof createSupportedProject>) {
+	const resource = project.packages.find((pkg) => pkg.id === 'A')!.resources.find((item) => item.id === 'cmp001');
+	if (resource?.kind !== 'component') throw new Error('Missing host');
+	return resource.component.displayList.filter((node) => node.kind === 'image');
+}
+
+test('foreign image with local id collision', (t) => {
+	const { project, attach, target, shared } = foreignImageProject();
+	shared.resources = [];
+	delete target.sourcePath;
+	const original = structuredClone(project);
+	for (const route of [[], mixedRoute]) {
+		const operations: UamTransactionOperation[] = [
+			attach,
+			{ kind: 'addResource', selector: { packageId: 'B' }, resource: target },
+			...route,
+		];
+		t.is(canApplyOperationsInUam(operations), route.length === 0);
+		const attached = applyUamTransaction(project, operations);
+		const node = hostImages(attached)[1]!;
+		t.is(node.resource.packageId, 'B');
+		t.is(node.resource.resourceId, 'icon');
+		t.deepEqual(validateTransactionSupport(attached), []);
+		t.deepEqual(validateUamReferences(attached), []);
+		const changed = applyUamTransaction(attached, [retarget, ...route]);
+		t.deepEqual(hostImages(changed)[0]!.resource, icon);
+		t.is(hostImages(changed)[0]!.fileName, 'images/blue.png');
+		const inverse = applyUamTransaction(changed, [
+			{ kind: 'setDisplayNodeProps', selector: imageSelector, props: { resource: { resourceId: 'icon' } } },
+			...route,
+		]);
+		t.deepEqual(hostImages(inverse), hostImages(attached));
+		t.deepEqual(project, original);
+	}
+});
+
+test('foreign image final projection rejects missing, private, wrong-kind and pixel-hit targets atomically', (t) => {
+	for (const failure of ['missing', 'private', 'wrong kind', 'pixel hit', 'missing image', 'wrong hint']) {
+		const { project, component, target, attach, shared } = foreignImageProject();
+		if (failure === 'missing') project.packages.pop();
+		if (failure === 'private') target.exported = false;
+		if (failure === 'wrong kind') project.packages[1]!.resources = [{ ...structuredClone(component), id: 'icon' }];
+		if (failure === 'pixel hit') component.component.properties.hitTest = 'remote';
+		if (failure === 'missing image') shared.resources = [];
+		if (failure === 'wrong hint' && attach.node.kind === 'image') attach.node.fileName = 'images/local.png';
+		const original = structuredClone(project);
+		const nativeRoute: UamTransactionOperation[] = [
+			{
+				kind: 'addResource',
+				selector: { packageId: 'A' },
+				resource: { ...target, id: 'other', name: 'other', fileName: 'other.png', sourcePath: undefined },
+			},
+		];
+		for (const route of [nativeRoute, mixedRoute]) {
+			const operations = [attach, ...route];
+			t.is(canApplyOperationsInUam(operations), route === nativeRoute);
+			const error = t.throws(
+				() => applyUamTransaction(project, operations),
+				{ instanceOf: UamTransactionError },
+				failure,
+			)!;
+			t.is(error.issues?.[0]?.code, 'invalid_resource_reference');
+			t.regex(error.message, /B\/icon/);
+			t.deepEqual(project, original);
+		}
+	}
+});
+
+test('foreign image export and retarget use final state in native and mixed batches', (t) => {
+	const { project, target } = foreignImageProject();
+	target.exported = false;
+	for (const route of [[], mixedRoute]) {
+		const result = applyUamTransaction(project, [
+			retarget,
+			{ kind: 'setResourceExported', selector: icon, exported: true },
+			...route,
+		]);
+		const original = structuredClone(result);
+		for (const operation of [
+			{ kind: 'setResourceExported', selector: icon, exported: false },
+			{ kind: 'removeResource', selector: icon },
+			{
+				kind: 'setDisplayNodeProps',
+				selector: imageSelector,
+				props: { resource: { packageId: 'missing', resourceId: 'icon' } },
+			},
+			{ kind: 'setDisplayNodeProps', selector: imageSelector, props: { resource: { resourceId: '' } } },
+			{ kind: 'setDisplayNodeProps', selector: { ...host, displayNodeId: 'n1' }, props: { resource: icon } },
+		] satisfies UamTransactionOperation[]) {
+			t.throws(() => applyUamTransaction(result, [operation, ...route]), { instanceOf: UamTransactionError });
+			t.deepEqual(result, original);
+		}
+	}
+});
+
+test('foreign image rename changes only matching package-qualified hints', (t) => {
+	const { project, attach } = foreignImageProject();
+	const renamed = applyUamTransaction(project, [
+		attach,
+		{ kind: 'renameResource', selector: icon, newName: 'renamed' },
+	]);
+	t.deepEqual(
+		hostImages(renamed).map((node) => node.fileName),
+		['images/local.png', 'images/renamed.png'],
+	);
+	t.deepEqual(hostImages(renamed)[1]!.resource, icon);
+	t.deepEqual(validateUamReferences(renamed), []);
+});
+
+test('foreign image resolves variants by target package branch order and rejects incompatible slots', (t) => {
+	const { project, component, shared, owner, target } = foreignImageProject();
+	project.branches = ['dark', 'light'];
+	owner.branchNames = ['dark', 'light'];
+	component.branch = 'dark';
+	shared.branchNames = ['light', 'dark'];
+	const variant = { ...structuredClone(target), id: 'night', branch: 'dark' };
+	shared.resources.push(variant);
+	target.branchItemIds = ['', 'night'];
+	for (const route of [[], mixedRoute]) {
+		const base = applyUamTransaction(project, [retarget, ...route]);
+		t.deepEqual(hostImages(base)[0]!.resource, icon);
+		const explicit = applyUamTransaction(project, [
+			{
+				kind: 'setDisplayNodeProps',
+				selector: imageSelector,
+				props: { resource: { packageId: 'B', resourceId: 'night' } },
+			},
+			...route,
+		]);
+		t.is(hostImages(explicit)[0]!.resource.resourceId, 'night');
+		for (const invalid of [
+			['night', ''],
+			['', 'missing'],
+		]) {
+			target.branchItemIds = invalid;
+			t.throws(() => applyUamTransaction(project, [retarget, ...route]), { instanceOf: UamTransactionError });
+		}
+		target.branchItemIds = ['', 'night'];
+		shared.resources.push({ ...structuredClone(variant), id: 'ambiguous' });
+		t.throws(() => applyUamTransaction(project, [retarget, ...route]), { message: /branch mapping/ });
+		shared.resources.pop();
+		component.branch = 'light';
+		t.throws(
+			() =>
+				applyUamTransaction(project, [
+					{
+						kind: 'setDisplayNodeProps',
+						selector: imageSelector,
+						props: { resource: { packageId: 'B', resourceId: 'night' } },
+					},
+					...route,
+				]),
+			{ instanceOf: UamTransactionError },
+		);
+		component.branch = 'dark';
+	}
+});
+
+test('foreign image validation exempts only untouched pre-existing local gaps', (t) => {
+	const { project, node } = foreignImageProject();
+	node.resource = { resourceId: 'missing' };
+	const unrelated: UamTransactionOperation = {
+		kind: 'setDisplayNodeProps',
+		selector: { ...host, displayNodeId: 'n1' },
+		props: { text: 'Changed' },
+	};
+	for (const route of [[], mixedRoute]) {
+		t.notThrows(() => applyUamTransaction(project, [unrelated, ...route]));
+		t.throws(
+			() =>
+				applyUamTransaction(project, [
+					{ kind: 'setDisplayNodeProps', selector: imageSelector, props: { visible: false } },
+					...route,
+				]),
+			{ message: /A\/missing/ },
+		);
+		t.throws(
+			() =>
+				applyUamTransaction(project, [
+					{
+						kind: 'setDisplayNodeProps',
+						selector: imageSelector,
+						props: { resource: { resourceId: 'new-gap' } },
+					},
+					...route,
+				]),
+			{ message: /A\/new-gap/ },
+		);
+		node.resource.packageId = 'B';
+		t.throws(() => applyUamTransaction(project, [unrelated, ...route]), { message: /B\/missing/ });
+		delete node.resource.packageId;
+	}
+	t.true(validateUamReferences(project).some((issue) => issue.code === 'dangling_resource_reference'));
+});
+
+test('foreign image legacy hint is not identity, but a new conflicting hint is rejected', (t) => {
+	const { project, node, attach } = foreignImageProject();
+	node.resource = icon;
+	node.fileName = 'old-folder/blue.png';
+	t.deepEqual(validateUamReferences(project), []);
+	t.deepEqual(validateTransactionSupport(project), []);
+	for (const route of [[], mixedRoute]) {
+		const edited = applyUamTransaction(project, [
+			{ kind: 'setDisplayNodeProps', selector: imageSelector, props: { visible: false } },
+			...route,
+		]);
+		t.is(hostImages(edited)[0]!.fileName, 'old-folder/blue.png');
+		if (attach.node.kind !== 'image') throw new Error('Missing image');
+		attach.node.fileName = 'old-folder/blue.png';
+		t.throws(() => applyUamTransaction(project, [attach, ...route]), { message: /fileName/ });
+	}
+	t.throws(
+		() => applyUamTransaction(project, [attach, { kind: 'renameResource', selector: icon, newName: 'renamed' }]),
+		{ message: /fileName/ },
+	);
+	delete node.fileName;
+	const renamed = applyUamTransaction(project, [{ kind: 'renameResource', selector: icon, newName: 'renamed' }]);
+	t.false('fileName' in hostImages(renamed)[0]!);
+});
+
+test('foreign image rename refuses to strand a name-based URL', (t) => {
+	const { project, component, node } = foreignImageProject();
+	node.resource = icon;
+	node.fileName = 'images/blue.png';
+	component.component.properties.designImage = 'ui://Shared/blue';
+	const original = structuredClone(project);
+	t.throws(() => applyUamTransaction(project, [{ kind: 'renameResource', selector: icon, newName: 'renamed' }]), {
+		message: /ui:\/\/Shared\/blue/,
+	});
+	t.deepEqual(project, original);
+});
+
+test('foreign image input rejects incomplete references and unknown fields without mutation', (t) => {
+	const { project } = foreignImageProject();
+	const original = structuredClone(project);
+	for (const resource of [
+		{ packageId: 'B' },
+		{ packageId: '', resourceId: 'icon' },
+		{ ...icon, fileName: 'local.png' },
+		{ ...icon, resourceId: 1 },
+	]) {
+		const operation = {
+			kind: 'setDisplayNodeProps',
+			selector: imageSelector,
+			props: { resource },
+		} as UamTransactionOperation;
+		t.throws(() => applyUamTransaction(project, [operation]), { instanceOf: UamTransactionError });
+		t.deepEqual(project, original);
+	}
 });

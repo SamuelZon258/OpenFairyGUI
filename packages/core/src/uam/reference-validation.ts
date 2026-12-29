@@ -1,6 +1,73 @@
-import type { UamPackage, UamProject, UamValidationIssue } from './model.js';
+import type {
+	UamComponentResource,
+	UamImageNode,
+	UamImageResource,
+	UamPackage,
+	UamProject,
+	UamValidationIssue,
+} from './model.js';
 
 type ResourceKind = UamPackage['resources'][number]['kind'];
+
+export function imageFileHint(image: UamImageResource): string {
+	return [image.path.replace(/^\/+|\/+$/g, ''), image.fileName || image.name].filter(Boolean).join('/');
+}
+
+function isPublishedImage(pkg: UamPackage, image: UamImageResource): boolean {
+	return image.exported && !pkg.publish?.excludedResourceIds.includes(image.id);
+}
+
+function matchesImageBranch(pkg: UamPackage, base: UamImageResource, id: string, index: number): boolean {
+	const branch = pkg.branchNames[index];
+	if (!branch || pkg.branchNames.indexOf(branch) !== index) return false;
+	// ProjectReader links variants by kind, path and name. A conflicting slot would change on reload.
+	const variants = pkg.resources.filter(
+		(item) => item.kind === 'image' && item.branch === branch && item.path === base.path && item.name === base.name,
+	);
+	const variant = variants[0];
+	return (
+		variants.length === 1 &&
+		variant?.kind === 'image' &&
+		variant.id === id &&
+		!pkg.resources.some((item) => item !== variant && item.id === id) &&
+		isPublishedImage(pkg, variant)
+	);
+}
+
+export function imageReferenceError(
+	project: UamProject,
+	owner: UamPackage,
+	component: UamComponentResource,
+	node: UamImageNode,
+): string | null {
+	const packageId = node.resource.packageId || owner.id;
+	const { resourceId } = node.resource;
+	const pkg = project.packages.find((candidate) => candidate.id === packageId);
+	const target = pkg?.resources.find((item) => item.id === resourceId);
+	const label = `Image reference "${packageId}/${resourceId}"`;
+	if (!pkg || target?.kind !== 'image') return `${label} must target image.`;
+	if (packageId === owner.id) return null;
+	if (
+		project.packages.some((item) => item !== pkg && item.id === packageId) ||
+		pkg.resources.some((item) => item !== target && item.id === resourceId)
+	)
+		return `${label} is ambiguous.`;
+	if (!isPublishedImage(pkg, target)) {
+		return `${label} must target an exported, included image.`;
+	}
+	if (component.component.properties.hitTest.trim() === node.id)
+		return `${label} cannot supply a local pixel hit test.`;
+	if (target.branch && (target.branch !== component.branch || !pkg.branchNames.includes(target.branch))) {
+		return `${label} targets an incompatible branch.`;
+	}
+	// Slots belong to the referenced package. Keep the base id in the component, even for a variant owner.
+	for (const [index, id] of target.branchItemIds.entries()) {
+		if (id && !matchesImageBranch(pkg, target, id, index)) {
+			return `${label} has an incompatible branch mapping at slot ${index}.`;
+		}
+	}
+	return null;
+}
 
 function findUiResource(project: UamProject, value: string) {
 	if (!value.startsWith('ui://')) return null;
@@ -128,14 +195,16 @@ export function validateUamReferences(project: UamProject): UamValidationIssue[]
 			for (const [nodeIndex, node] of resource.component.displayList.entries()) {
 				const nodePath = `${componentPath}.displayList[${nodeIndex}]`;
 				const nodeOwner = { ...owner, nodeId: node.id };
-				if (node.kind === 'image' && node.resource.resourceId) {
-					pushMissing(
-						`${nodePath}.resource`,
-						node.resource.packageId || pkg.id,
-						node.resource.resourceId,
-						['image'],
-						nodeOwner,
-					);
+				if (node.kind === 'image' && (node.resource.resourceId || node.resource.packageId)) {
+					const message = imageReferenceError(project, pkg, resource, node);
+					if (message)
+						issues.push({
+							severity: 'error',
+							code: 'dangling_resource_reference',
+							path: `${nodePath}.resource`,
+							message,
+							...nodeOwner,
+						});
 				} else if (node.kind === 'movieClip' && node.resource.resourceId) {
 					pushMissing(
 						`${nodePath}.resource`,

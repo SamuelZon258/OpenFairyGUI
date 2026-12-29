@@ -5,6 +5,7 @@ import path from 'node:path';
 import { getFixturePath } from '@openfairygui/test-utils';
 import {
 	Document,
+	applyUamTransaction,
 	type GLoader,
 	type GComponent,
 	type GTextField,
@@ -3259,4 +3260,39 @@ test('binary writer: component structured objects round-trip into formal models'
 	} finally {
 		await fs.rm(tmpDir, { recursive: true, force: true });
 	}
+});
+
+test('foreign image binary round trip keeps the package and src despite local id remapping', async (t) => {
+	const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-foreign-image-'));
+	t.teardown(() => fs.rm(directory, { recursive: true, force: true }));
+	const doc = new Document();
+	const main = doc.createPackage('Main').setId('A');
+	const shared = doc.createPackage('Shared').setId('B');
+	main.addResource(doc.createImageResource('red').setId('icon').setFileName('red.png'));
+	shared.addResource(doc.createImageResource('blue').setId('icon').setFileName('blue.png').setExported(true));
+	const host = doc.createComponent('Host').setId('host').setSize(8, 8);
+	host.addChild(doc.createGImage('image').setId('n0').setSrc('icon'));
+	main.addResource(host);
+	const project = applyUamTransaction(liftDocumentToUamProject(doc), [
+		{
+			kind: 'setDisplayNodeProps',
+			selector: { packageId: 'A', componentResourceId: 'host', displayNodeId: 'n0' },
+			props: { resource: { packageId: 'B', resourceId: 'icon' } },
+		},
+	]);
+	const out = path.join(directory, 'host.bytes');
+	await new NodeIO().writeBinary(materializeUamProject(project), out, {
+		packageIndex: 0,
+		packageContext: {
+			effectiveResourceIds: new Map([['icon', 'local-mapped']]),
+			publishedResourceIds: new Set(['host', 'icon']),
+			publishedFiles: new Map(),
+			includeBranches: false,
+		},
+	});
+	const decoded = (await new NodeIO().readBinary(out)).getRoot().getPackageById('A')!;
+	t.is(decoded.getResourceById('local-mapped')?.getName(), 'red');
+	const child = decoded.getComponent('Host')!.getChildById('n0') as ReturnType<Document['createGImage']>;
+	t.is(child.getPackageId(), 'B');
+	t.is(child.getSrc(), 'icon');
 });

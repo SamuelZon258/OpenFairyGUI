@@ -69,6 +69,10 @@ export function applyDisplayNodePropsUpdate(node: UamDisplayNode, props: UamDisp
 		}
 		Object.assign(node, structuredClone(props.groupProperties));
 	}
+	if (props.resource !== undefined) {
+		if (node.kind !== 'image') throw new Error('Only image nodes support resource replacement.');
+		node.resource = { packageId: props.resource.packageId, resourceId: props.resource.resourceId };
+	}
 	if (props.imageProperties !== undefined) {
 		if (node.kind !== 'image') {
 			throw new Error(`Image display props are not supported on display node kind "${node.kind}".`);

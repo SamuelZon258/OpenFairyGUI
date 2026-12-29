@@ -37,6 +37,7 @@ import { UamTransactionError } from './transaction-contracts.js';
 import {
 	selectorDetails,
 	renamedResourceFileName,
+	resourceNameFromFileName,
 	type UamAttachableDisplayNode,
 	withDefaultOwnPackageRef,
 } from './transaction-shared.js';
@@ -303,11 +304,6 @@ function setAssetFileName(resource: MutableAssetResource, fileName: string): voi
 		return;
 	}
 	throw new Error(`Resource "${resource.getName()}" does not expose a primary source file name.`);
-}
-
-function resourceNameFromFileName(fileName: string): string {
-	const extensionIndex = fileName.lastIndexOf('.');
-	return extensionIndex > 0 ? fileName.slice(0, extensionIndex) : fileName;
 }
 
 function renameBinaryAssetResource(resource: MutableAssetResource, requestedName: string): void {

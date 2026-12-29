@@ -15,6 +15,9 @@ import {
 	isLifecycleOperation,
 	isResourceLifecycleOperation,
 	isUamNativeOperation,
+	refreshImageFileHints,
+	renamedResourceFileName,
+	resourceNameFromFileName,
 	selectorDetails,
 	type UamDisplayListRewriteOperation,
 	type UamLifecycleOperation,
@@ -366,6 +369,18 @@ function applyUamNativeOperation(project: UamProject, operation: UamTransactionO
 			folder.atlas = operation.atlas;
 			return;
 		}
+		// Mixed preflight needs the final image path; actual renames and moves still run on Document.
+		case 'renameResource':
+		case 'moveResource': {
+			const image = findResourceSpecWithPath(project, operation.selector)?.resource;
+			if (image?.kind !== 'image') return;
+			if (operation.kind === 'moveResource') image.path = operation.toPath;
+			else {
+				image.fileName = renamedResourceFileName(image.fileName ?? '', operation.newName);
+				image.name = resourceNameFromFileName(image.fileName);
+			}
+			return;
+		}
 		case 'setResourceExported': {
 			const found = findResourceSpecWithPath(project, operation.selector);
 			if (!found) {
@@ -444,5 +459,6 @@ export function applyUamNativeOperations(project: UamProject, operations: UamTra
 			});
 		}
 	}
+	refreshImageFileHints(project, result, operations);
 	return normalizeUamProject(result);
 }

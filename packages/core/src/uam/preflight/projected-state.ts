@@ -1,5 +1,6 @@
 import { type UamPackage, type UamProject, UAM_SUPPORTED_TRANSACTION_SCOPE } from '../model.js';
 import { normalizeUamProject } from '../normalize.js';
+import { imageFileHint, imageReferenceError } from '../reference-validation.js';
 import { validateUamProject } from '../validate.js';
 import {
 	UamTransactionError,
@@ -7,7 +8,10 @@ import {
 	type UamTransactionSupportIssue,
 } from '../transaction-contracts.js';
 import {
+	findDisplayNodeSpec,
 	findDisplayNodeSpecWithPath,
+	findResourceSpec,
+	referencesImage,
 	isDisplayListRewriteOperation,
 	isLifecycleOperation,
 	isResourceLifecycleOperation,
@@ -163,15 +167,7 @@ function collectProjectedResourceReferenceIssues(project: UamProject): Projected
 			for (const node of resource.component.displayList) {
 				const nodeKey = `${describeValue(pkg.id)}/${describeValue(resource.id)}/${describeValue(node.id)}`;
 				const nodePath = `packages.${describeValue(pkg.id)}.resources.${describeValue(resource.id)}.component.displayList.${describeValue(node.id)}`;
-				if (node.kind === 'image' && node.resource.resourceId) {
-					pushMissing(
-						`${nodeKey}/resource`,
-						`${nodePath}.resource`,
-						node.resource.packageId || pkg.id,
-						node.resource.resourceId,
-						['image'],
-					);
-				} else if (node.kind === 'movieClip' && node.resource.resourceId) {
+				if (node.kind === 'movieClip' && node.resource.resourceId) {
 					pushMissing(
 						`${nodeKey}/resource`,
 						`${nodePath}.resource`,
@@ -357,6 +353,73 @@ function collectTouchedGroupPaths(project: UamProject, operations: UamTransactio
 	return paths;
 }
 
+function validateProjectedImages(
+	baseline: UamProject,
+	project: UamProject,
+	operations: UamTransactionOperation[],
+	issues: UamTransactionSupportIssue[],
+): void {
+	for (const pkg of project.packages) {
+		for (const resource of pkg.resources) {
+			if (resource.kind !== 'component') continue;
+			for (const node of resource.component.displayList) {
+				if (node.kind !== 'image' || (!node.resource.resourceId && !node.resource.packageId)) continue;
+				let message = imageReferenceError(project, pkg, resource, node);
+				if (!message && !node.fileName) continue;
+				const packageId = node.resource.packageId || pkg.id;
+				const target = { packageId, resourceId: node.resource.resourceId };
+				const selector = { packageId: pkg.id, componentResourceId: resource.id, displayNodeId: node.id };
+				const previous = findDisplayNodeSpec(baseline, selector);
+				const unchanged = referencesImage(previous, pkg.id, target);
+				// Old fileName hints can be stale even in editor-authored projects. Never use them for lookup.
+				if (!message && node.fileName && !(unchanged && previous.fileName === node.fileName)) {
+					const image = findResourceSpec(project, target);
+					if (image?.kind === 'image' && node.fileName !== imageFileHint(image)) {
+						message = `Image reference "${packageId}/${target.resourceId}" has an inconsistent fileName hint.`;
+					}
+				}
+				if (!message) continue;
+				// Preserve the preflight exemption for an untouched, already-missing local target only.
+				if (
+					unchanged &&
+					packageId === pkg.id &&
+					!findResourceSpec(baseline, target) &&
+					!findResourceSpec(project, target)
+				) {
+					const touched = operations.some(
+						(op) =>
+							(op.kind === 'attachDisplayNode' || op.kind === 'setDisplayNodeProps') &&
+							op.selector.packageId === pkg.id &&
+							op.selector.componentResourceId === resource.id &&
+							(op.kind === 'attachDisplayNode' ? op.node.id : op.selector.displayNodeId) === node.id,
+					);
+					if (!touched) continue;
+				}
+				pushSupportIssue(
+					issues,
+					'invalid_resource_reference',
+					`packages.${pkg.id}.resources.${resource.id}.component.displayList.${node.id}.resource`,
+					message,
+				);
+			}
+		}
+	}
+}
+
+function validateNewResourceReferenceIssues(
+	baseline: UamProject,
+	projected: UamProject,
+	issues: UamTransactionSupportIssue[],
+): void {
+	const baselineKeys = new Set(
+		collectProjectedResourceReferenceIssues(normalizeUamProject(baseline)).map((issue) => issue.key),
+	);
+	for (const issue of collectProjectedResourceReferenceIssues(projected)) {
+		if (!baselineKeys.has(issue.key))
+			pushSupportIssue(issues, 'invalid_resource_reference', issue.path, issue.message);
+	}
+}
+
 export function validateProjectedState(
 	project: UamProject,
 	operations: UamTransactionOperation[],
@@ -378,6 +441,7 @@ export function validateProjectedState(
 		);
 		return;
 	}
+	validateProjectedImages(project, projected, operations, issues);
 	const baselineValidationIssues = new Set(
 		validateUamProject(normalizeUamProject(project)).map((issue) => `${issue.path}\0${issue.message}`),
 	);
@@ -404,13 +468,7 @@ export function validateProjectedState(
 			(operation) => operation.kind === 'setComponentProps' && operation.props.properties !== undefined,
 		)
 	) {
-		const baselineReferenceKeys = new Set(
-			collectProjectedResourceReferenceIssues(normalizeUamProject(project)).map((issue) => issue.key),
-		);
-		for (const issue of collectProjectedResourceReferenceIssues(projected)) {
-			if (baselineReferenceKeys.has(issue.key)) continue;
-			pushSupportIssue(issues, 'invalid_resource_reference', issue.path, issue.message);
-		}
+		validateNewResourceReferenceIssues(project, projected, issues);
 	}
 }
 
@@ -423,8 +481,14 @@ export function validateProjectedGroupState(
 	const relevantOperations = operations.filter(
 		(operation) =>
 			isLifecycleOperation(operation) ||
+			isResourceLifecycleOperation(operation) ||
 			isDisplayListRewriteOperation(operation) ||
-			groupUpdateSelector(operation) !== null,
+			operation.kind === 'setDisplayNodeProps' ||
+			operation.kind === 'setComponentProps' ||
+			operation.kind === 'updatePackageSettings' ||
+			operation.kind === 'setResourceExported' ||
+			operation.kind === 'renameResource' ||
+			operation.kind === 'moveResource',
 	);
 	let projected: UamProject;
 	try {
@@ -450,6 +514,16 @@ export function validateProjectedGroupState(
 				: {},
 		);
 		return;
+	}
+	validateProjectedImages(project, projected, operations, issues);
+	if (
+		operations.some(
+			(operation) =>
+				operation.kind === 'renameResource' &&
+				findResourceSpec(projected, operation.selector)?.kind === 'image',
+		)
+	) {
+		validateNewResourceReferenceIssues(project, projected, issues);
 	}
 	for (const issue of validateUamProject(projected)) {
 		if (!issue.path.endsWith('.group')) continue;

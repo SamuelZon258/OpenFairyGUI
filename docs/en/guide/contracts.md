@@ -96,6 +96,12 @@ Transition item `startValue` / `endValue` retain Core's `unknown[]`; queries do 
 
 Compact JSON `data` is limited to 262144 UTF-8 bytes, traversal depth 32 and 100000 nodes, advertised under `read.entityQuery.limits`. Properties are never truncated: excess returns `response_budget_exceeded`, and non-JSON values return `non_json_value`, as `entity_query_failed.reason`. Checks run before cloning; MCP envelopes and text copies are outside this data budget.
 
+## Change an image reference
+
+Use `attachDisplayNode.node.resource` to insert an image. On an existing image, `setDisplayNodeProps` with `props: { resource: { packageId: "B", resourceId: "icon" } }` replaces the entire reference. Omitting `packageId` selects the component’s own package, not the previous target. Other node kinds reject this field.
+
+An incoming image snapshot can omit `fileName`; if supplied, a new hint must match the package-relative path. Appearance edits preserve existing hints, including stale ones. Retargeting or renaming refreshes existing hints only for the matching package and image ID. The transaction rejects an image rename that would break a checked name-based URL. It does not perform a general reference migration.
+
 ## Preview a transaction
 
 `preflightTransaction` / `openfairygui_backend_preflight_transaction` accepts the same `{ sessionId, expectedRevision, operations }` as `applyTransaction`. This is not merely a support check: Backend's `AuthoringService` checks the revision in its existing per-session exclusive queue, deeply copies the project and source bytes, calls the authoritative `applyUamTransactionAppAsync`, then discards the resulting project.
@@ -135,7 +141,7 @@ A preview reserves no revision and does not guarantee later apply/save or public
 The tables summarize top-level parameters only; read schemas for nested fields and concrete results. SHA-256 identifies generated contract content, not a package version.
 
 <!-- contracts:start -->
-SHA-256: `cc530009690ce1e47913d4e1c5aab08587f2c57538f91b26644c61f286efdc68`
+SHA-256: `703819797c5a360cb9626b2333b93fce9439cdfabda450469d8829a009218197`
 
 | Operation | Parameters (`?` = optional) |
 |---|---|

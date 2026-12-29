@@ -20,6 +20,7 @@ import type {
 	UamPackageSettings,
 	UamPlainTextProperties,
 	UamProject,
+	UamResourceRef,
 	UamTextProperties,
 	UamTreeProperties,
 	UamValidationIssue,
@@ -95,6 +96,8 @@ export interface UamDisplayNodePropsUpdate {
 	fontSize?: number;
 	color?: string;
 	textProperties?: UamTextProperties | UamPlainTextProperties;
+	/** Replaces an image node's whole reference. Omit packageId to use the owning package. */
+	resource?: UamResourceRef;
 	imageProperties?: UamImageProperties;
 	movieClipProperties?: UamMovieClipProperties;
 	graphProperties?: UamGraphProperties;

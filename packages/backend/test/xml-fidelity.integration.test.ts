@@ -316,3 +316,89 @@ test('unrepresented resource attributes allow inspection but block clean, dirty 
 	}
 	t.deepEqual(await snapshot(), sourceBefore);
 });
+
+test('foreign image edit and rename save and reopen without rebinding an equal local id', async (t) => {
+	const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-foreign-image-'));
+	t.teardown(() => fs.rm(directory, { recursive: true, force: true }));
+	const fairyPath = path.join(directory, 'Project.fairy');
+	await fs.writeFile(fairyPath, '<projectDescription id="collision" type="Unity" version="3.0"/>');
+	const red = Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVR4nGP4z8DwHx9mGBkKAMLXf4EvceABAAAAAElFTkSuQmCC',
+		'base64',
+	);
+	const blue = Buffer.from(
+		'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEUlEQVR4nGNgYPj/Hz8eEQoAQ1d/gZtbdTsAAAAASUVORK5CYII=',
+		'base64',
+	);
+	for (const [id, bytes] of [
+		['A', red],
+		['B', blue],
+	] as const) {
+		const dir = path.join(directory, 'assets', id);
+		await fs.mkdir(dir, { recursive: true });
+		const host = id === 'A' ? '<component id="host" name="Host.xml" path="/" exported="true"/>' : '';
+		await fs.writeFile(
+			path.join(dir, 'package.xml'),
+			`<packageDescription id="${id}"><resources><image id="icon" name="icon.png" path="/" exported="true"/>${host}</resources></packageDescription>`,
+		);
+		await fs.writeFile(path.join(dir, 'icon.png'), bytes);
+	}
+	const hostPath = path.join(directory, 'assets', 'A', 'Host.xml');
+	const source =
+		'<component size="8,8"><displayList><image id="n0" name="image" xy="0,0" src="icon" fileName="icon.png"/></displayList></component>';
+	await fs.writeFile(hostPath, source);
+	const runtime = createBackendRuntime({ allowedProjectRoots: [directory] });
+	const opened = await runtime.openSession({ projectPath: fairyPath });
+	assert(opened.ok);
+	const sessionId = opened.data.sessionId;
+	const selector = { packageId: 'A', componentResourceId: 'host', displayNodeId: 'n0' };
+	const resource = { packageId: 'B', resourceId: 'icon' };
+	const edit = { kind: 'setDisplayNodeProps' as const, selector, props: { resource } };
+	try {
+		t.is(opened.data.uamFidelity, 'full');
+		const rejected = await runtime.applyTransaction({
+			sessionId,
+			expectedRevision: 0,
+			operations: [edit, { kind: 'setResourceExported', selector: resource, exported: false }],
+		});
+		t.false(rejected.ok);
+		t.is(await fs.readFile(hostPath, 'utf8'), source);
+		const transaction = {
+			sessionId,
+			expectedRevision: 0,
+			operations: [edit, { kind: 'renameResource' as const, selector: resource, newName: 'blue' }],
+		};
+		t.true((await runtime.preflightTransaction(transaction)).ok);
+		t.true((await runtime.applyTransaction(transaction)).ok);
+		t.false((await runtime.applyTransaction(transaction)).ok);
+		const validation = runtime.validateSession({ sessionId });
+		assert(validation.ok);
+		t.is(validation.data.status, 'valid');
+		t.true(validation.data.complete);
+		t.true((await runtime.saveSession({ sessionId, expectedRevision: 1 })).ok);
+	} finally {
+		await runtime.closeSession({ sessionId });
+	}
+	const reopened = await runtime.openSession({ projectPath: fairyPath });
+	assert(reopened.ok);
+	try {
+		t.is(reopened.data.uamFidelity, 'full');
+		const result = runtime.queryEntity({
+			sessionId: reopened.data.sessionId,
+			target: { kind: 'displayNode', selector },
+		});
+		assert(result.ok && result.data.entity.kind === 'displayNode');
+		t.like(result.data.entity.properties, { kind: 'image', resource, fileName: 'blue.png' });
+		const project = await readProjectAsUam(new NodeIO(), fairyPath, { hydrateResourceBytes: true });
+		for (const [id, bytes] of [
+			['A', red],
+			['B', blue],
+		] as const) {
+			const image = project.packages.find((pkg) => pkg.id === id)!.resources.find((item) => item.id === 'icon');
+			assert(image?.kind === 'image');
+			t.deepEqual(image.sourceBytes, new Uint8Array(bytes));
+		}
+	} finally {
+		await runtime.closeSession({ sessionId: reopened.data.sessionId });
+	}
+});
