@@ -39,6 +39,77 @@ const FGUI_TYPESCRIPT_RUNTIME_TYPES = new Set([
 	'Transition',
 ]);
 
+const CSHARP_RESERVED = new Set(
+	`abstract as base bool break byte case catch char checked class const continue decimal default delegate do double else enum event explicit extern false finally fixed float for foreach goto if implicit in int interface internal is lock long namespace new null object operator out override params private protected public readonly ref return sbyte sealed short sizeof stackalloc static string struct switch this throw true try typeof uint ulong unchecked unsafe ushort using virtual void volatile while`.split(
+		' ',
+	),
+);
+const TYPESCRIPT_RESERVED = new Set(
+	`arguments await break case catch class const continue debugger default delete do else enum eval export extends false finally for function if implements import in instanceof interface let new null package private protected public return static super switch this throw true try typeof var void while with yield`.split(
+		' ',
+	),
+);
+
+/** Verified built-in templates use unescaped identifiers. Check final names, not raw editor labels. */
+export function validCodegenIdentifiers(classes: CodegenClass[], plan: ResolvedPackageCodegenPlan, unity: boolean) {
+	const identifier = (name: string) =>
+		unity
+			? /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name) && !CSHARP_RESERVED.has(name)
+			: /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name) && !TYPESCRIPT_RESERVED.has(name);
+	if (unity && !plan.packageNamespace.split('.').every(identifier)) return false;
+	const fixed = unity
+		? [
+				'URL',
+				'CreateInstance',
+				'ConstructFromXML',
+				'xml',
+				'GetChild',
+				'GetChildAt',
+				'GetController',
+				'GetControllerAt',
+				'GetTransition',
+				'GetTransitionAt',
+			]
+		: [
+				'URL',
+				'createInstance',
+				'onConstruct',
+				'constructor',
+				'getChild',
+				'getChildAt',
+				'getController',
+				'getControllerAt',
+				'getTransition',
+				'getTransitionAt',
+			];
+	const types = new Set([
+		plan.binderClassName,
+		'UIObjectFactory',
+		'UIPackage',
+		'XML',
+		'fgui',
+		...FGUI_TYPESCRIPT_RUNTIME_TYPES,
+	]);
+	if (!identifier(plan.binderClassName)) return false;
+	for (const { encodedClassName, componentType, members } of classes) {
+		if (
+			!identifier(encodedClassName) ||
+			!identifier(componentType) ||
+			types.has(encodedClassName) ||
+			fixed.includes(encodedClassName)
+		)
+			return false;
+		types.add(encodedClassName);
+		const fields = new Set([...fixed, encodedClassName]);
+		for (const { name, type, ignored } of members) {
+			if (ignored) continue;
+			if (!identifier(name) || !identifier(type) || fields.has(name)) return false;
+			fields.add(name);
+		}
+	}
+	return true;
+}
+
 const LAYABOX_TYPESCRIPT_VARIANT: FguiTypescriptVariant = {
 	binderMethod: 'setExtension',
 	runtimeNamespace: 'fgui',

@@ -513,3 +513,42 @@ test('final effective IDs: deterministic, no shadowed source, no unhydrated priv
 	project.packages.reverse();
 	t.deepEqual(plan().resources, expected);
 });
+
+for (const target of [ProjectType.Unity, ProjectType.CocosCreator, ProjectType.LayaBox])
+	test(`final generated identifiers: ${ProjectType[target]}`, (t) => {
+		const { project, profile } = fixture();
+		const unity = target === ProjectType.Unity;
+		project.projectType = target;
+		profile.target = ProjectType[target];
+		const pkg = project.packages[1];
+		pkg.publish!.genCode = true;
+		pkg.publish!.codePath = 'code';
+		profile.requiredPlugins = [];
+		const ext = unity ? 'cs' : 'ts';
+		profile.outputs = [
+			profile.outputs[0],
+			{ role: 'code', owner: 'package', template: `Main/{component}.${ext}`, required: true },
+			{ role: 'binder', owner: 'package', template: `Main/MainBinder.${ext}`, required: true },
+		];
+		const button = pkg.resources[0];
+		if (button.kind !== 'component') throw new Error('button');
+		const member = button.component.displayList[1];
+		const invalid = () =>
+			planPublish(project, ['Main'], profile).blockers.some((b) => b.code === 'codegen_identifier');
+		project.settings.publish = {
+			codeGeneration: { packageName: unity ? 'Demo.UI' : 'not-used!', memberNamePrefix: '' },
+		};
+		t.false(invalid());
+		for (const field of unity
+			? ['URL', 'CreateInstance', 'ConstructFromXML', 'class', 'UI_Button']
+			: ['constructor', 'onConstruct', 'createInstance']) {
+			member.name = field;
+			t.true(invalid(), field);
+		}
+		member.name = 'title';
+		project.settings.publish.codeGeneration = { memberNamePrefix: 'bad-' };
+		t.true(invalid());
+		profile.requiredPlugins = ['custom'];
+		profile.outputs[1].template = `Main/Custom.${ext}`;
+		t.false(invalid());
+	});

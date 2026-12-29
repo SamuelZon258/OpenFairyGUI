@@ -1162,3 +1162,31 @@ test.serial('final diagnostics: throwing private observer cannot mask failed ver
 	t.like(result, { status: 'blocked', blockers: [{ code: 'verification_failed' }] });
 	t.false(JSON.stringify(result).includes('private observer'));
 });
+
+for (const [setting, value] of [
+	['memberNamePrefix', 'bad-'],
+	['classNamePrefix', '9bad'],
+	['packageName', 'Game..UI'],
+	['packageName', 'Game.class'],
+	['memberNamePrefix', ''],
+] as const)
+	test.serial(`final built-in API stops before edit: ${setting}=${value}`, async (t) => {
+		const { root, host, calls } = await authorFixture(t, 'native', 'none', (doc) => {
+			const settings = doc.getRoot().getSettings();
+			doc.getRoot().setSettings({
+				...settings,
+				publish: { ...settings.publish, codeGeneration: { codePath: 'code', [setting]: value } },
+			});
+			if (!value)
+				doc.getRoot()
+					.getPackage('Bag')!
+					.listComponents()[0]
+					.addChild(doc.createGTextField('URL').setId('link'));
+		});
+		const before = await liveTree(root);
+		const result = await runAuthoring(root, edit, host);
+		t.like(result, { status: 'blocked', blockers: [{ code: 'codegen_identifier' }] });
+		t.falsy(result.draftId);
+		t.is(calls.length, 0);
+		t.deepEqual(await liveTree(root), before);
+	});

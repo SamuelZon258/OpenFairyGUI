@@ -8,6 +8,7 @@ import {
 import { blocker } from '../authoring/resolve.js';
 import { array, type Blocker } from '../authoring/types.js';
 import { buildCodegenClasses, normalizeTypeName } from '../codegen-model.js';
+import { validCodegenIdentifiers } from '../codegen-render.js';
 import { resolveCodeGenerationSettings, supportsCodeGenerationLane } from '../codegen-settings.js';
 import { resolvePublishFileName, resolvePublishOptions } from './options.js';
 import { looseOutputName } from './external-resources.js';
@@ -303,13 +304,24 @@ function declareOutputs(
 				blockers.push(blocker('codegen_unsupported', name, 'Select a supported code generation target.'));
 			const packageFolderName = normalizeTypeName(name) || 'Package';
 			const binderClassName = `${packageFolderName}Binder`;
-			const code = buildCodegenClasses(doc, pkg, {
+			const codePlan = {
 				settings,
 				packageFolderName,
 				binderClassName,
-				packageNamespace: packageFolderName,
+				packageNamespace: settings.packageName
+					? `${settings.packageName}.${packageFolderName}`
+					: packageFolderName,
 				outputDir: '',
-			});
+			};
+			const code = buildCodegenClasses(doc, pkg, codePlan);
+			if (!validCodegenIdentifiers(code, codePlan, doc.getRoot().getProjectType() === ProjectType.Unity))
+				blockers.push(
+					blocker(
+						'codegen_identifier',
+						name,
+						'Use supported identifiers and namespace segments distinct from generated API names.',
+					),
+				);
 			for (const c of code) classes.push(c.encodedClassName);
 			const ext = doc.getRoot().getProjectType() === ProjectType.Unity ? 'cs' : 'ts';
 			for (const symbol of [binderClassName, ...classes]) codePaths.push(`${packageFolderName}/${symbol}.${ext}`);
