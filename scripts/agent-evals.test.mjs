@@ -1,9 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
 	ARTIFACT_TOOLS,
 	assertArtifactTool,
+	assertAuthoringCall,
+	authoringCatalog,
+	authoringMethods,
 	BLOCKERS,
 	codexArguments,
 	claudeArguments,
@@ -17,7 +22,94 @@ import {
 	observations,
 	scopedFileSystem,
 } from './agent-eval-checks.mjs';
-import { evaluationOptions } from './agent-evals.mjs';
+import { authoringCases, evaluationOptions } from './agent-evals.mjs';
+import { runAuthorCase } from './consumer/authoring-eval.mjs';
+
+test('isolated control has no new guidance', async (t) => {
+	const cases = authoringCases();
+	assert.equal(cases.length, 10);
+	assert.equal(new Set(cases.map((c) => c.id)).size, 10);
+	for (const task of cases) {
+		assert(task.prompt && task.fixture.variant && task.expected.protected.length && task.expected.artifacts.length);
+		assert(task.requiredEvidence.length && task.budget.toolCalls > 0 && task.budget.timeoutSeconds > 0);
+	}
+	const options = testAuthorHost(t);
+	const control = await runAuthorCase(cases[0], {
+		...options,
+		readGuidance: () => assert.fail('Control read the Skill'),
+	});
+	assert.equal(control.hasAuthoringSkill, false);
+	assert.deepEqual(control.ambientTools, []);
+	assert.equal(control.modelId, null);
+	assert.equal(control.modelVersion, null);
+	assert.equal(control.modelSuccessRate, null);
+	assert.equal(control.status, 'harness-only');
+	assert.equal(control.attempt, 1);
+	assert.equal(control.intervened, false);
+	assert.deepEqual(control.changedFiles, []);
+	assert(control.trace.some((event) => event.type === 'request' && event.reason));
+	assert(!JSON.stringify(control).includes('treatment-only'));
+	const skill = await runAuthorCase(cases[0], { ...options, arm: 'skill' });
+	assert.equal(skill.hasAuthoringSkill, true);
+	assert.notEqual(control.directory, skill.directory);
+	assert.deepEqual(control.inputs, skill.inputs);
+	for (const key of ['project', 'tools', 'budget', 'prompt']) assert.match(control.inputs[key], /^[a-f0-9]{64}$/);
+	assert.notEqual(control.guidanceDigest, skill.guidanceDigest);
+	await assert.rejects(runAuthorCase(cases[0], options), /EEXIST/);
+});
+
+function testAuthorHost(t) {
+	const output = mkdtempSync(path.join(tmpdir(), 'authoring-test-'));
+	t.after(() => rmSync(output, { recursive: true, force: true }));
+	return {
+		output,
+		runner: 'reference',
+		arm: 'control',
+		installed: { contractDigest: 'test-contract' },
+		readGuidance: () => 'treatment-only',
+		openHost: async () => ({
+			tools: ['getProjectOutline', 'queryEntity', 'validateSession'],
+			missing: [],
+			async call(method, args) {
+				if (method === 'queryEntity')
+					return {
+						entity: {
+							properties:
+								args.target.kind === 'resource'
+									? { name: 'ClaimButton' }
+									: {
+											id: 'claim-button',
+											resource: { packageId: '', resourceId: 'claimbtn' },
+											position: { x: 50, y: 160 },
+										},
+						},
+					};
+				if (method === 'validateSession') return { status: 'valid', complete: true };
+				return { packages: [{ id: 'pkgdemo1' }, { id: 'pkgshare' }] };
+			},
+			async close() {},
+		}),
+	};
+}
+
+test('authoring rejects unapproved runners and budget overrides before packing; reference cannot claim a model', () => {
+	const auth = { suite: 'authoring', runner: 'reference' };
+	for (const override of [
+		{ runner: 'codex', codex: 'codex' },
+		{ runner: 'claude', claude: 'claude' },
+		{ runner: 'flash', model: 'deepseek/deepseek-flash' },
+		{ model: 'claimed' },
+		{ arm: 'ambient' },
+		{ 'timeout-seconds': '99' },
+		{ suite: 'typo' },
+		{ case: 'rename-save' },
+	]) {
+		assert.throws(() => evaluationOptions({ ...auth, ...override }));
+	}
+	assert.equal(evaluationOptions(auth).tasks.length, 10);
+	assert.equal(evaluationOptions(auth).arm, 'control');
+	assert.equal(evaluationOptions({ runner: 'reference' }).tasks.length, 11);
+});
 
 const before = {
 	packages: [
@@ -33,6 +125,139 @@ const before = {
 		},
 	],
 };
+
+test('authoring only exposes scoped MCP methods, never discovery, another session, save-as or unrelated edits', () => {
+	for (const { id } of authoringCases()) {
+		for (const method of [
+			'openSession',
+			'getCapabilities',
+			'resources/read',
+			'prompts/list',
+			'openfairygui_docs_read',
+			'shell',
+		]) {
+			assert(!authoringMethods(id).includes(method));
+			assert.throws(() => assertAuthoringCall(id, method, {}));
+		}
+		assert.throws(() => assertAuthoringCall(id, 'getProjectOutline', { sessionId: 'another' }));
+		if (id !== 'rename-reference') {
+			assert.deepEqual(authoringMethods(id), ['getProjectOutline', 'queryEntity', 'validateSession']);
+			assert.throws(() => assertAuthoringCall(id, 'saveSession', { expectedRevision: 1 }));
+		}
+	}
+	const edit = {
+		kind: 'renameResource',
+		selector: { packageId: 'pkgdemo1', resourceId: 'claimbtn' },
+		newName: 'RewardButton',
+	};
+	const apply = (operations) =>
+		assertAuthoringCall('rename-reference', 'applyTransaction', { expectedRevision: 0, operations });
+	apply([edit]);
+	for (const invalid of [
+		[edit, edit],
+		[{ ...edit, kind: 'removeResource' }],
+		[{ ...edit, newName: '../other' }],
+		[{ ...edit, selector: { ...edit.selector, packageId: 'pkgshare' } }],
+	])
+		assert.throws(() => apply(invalid));
+	assert.throws(() =>
+		assertAuthoringCall('rename-reference', 'saveSession', { expectedRevision: 1, targetPath: 'elsewhere' }),
+	);
+});
+
+test('authoring catalog strips ambient tools and a missing installed method blocks dispatch', async (t) => {
+	const task = authoringCases()[0];
+	const methods = ['getProjectOutline', 'queryEntity', 'validateSession', 'saveSession'];
+	const definitions = methods.map((backendMethod) => ({ name: `tool-${backendMethod}`, backendMethod }));
+	const advertised = [
+		'tool-getProjectOutline',
+		'tool-validateSession',
+		'tool-saveSession',
+		'openfairygui_docs_read',
+		'shell',
+	].map((name) => ({ name }));
+	const catalog = authoringCatalog(task.id, definitions, advertised);
+	assert.deepEqual(catalog.tools, advertised.slice(0, 2));
+	assert.deepEqual(catalog.missing, ['queryEntity']);
+	const observed = await runAuthorCase(task, {
+		...testAuthorHost(t),
+		openHost: async () => ({ ...catalog, async close() {} }),
+	});
+	assert.equal(observed.status, 'tool-gap');
+	assert.deepEqual(observed.gaps, ['queryEntity']);
+	assert.deepEqual(observed.trace, []);
+});
+
+test('missing skill and authoring capabilities remain gaps, not failed or successful model tasks', async (t) => {
+	const cases = authoringCases();
+	const options = testAuthorHost(t);
+	const missing = await runAuthorCase(cases[0], { ...options, arm: 'skill', readGuidance: () => null });
+	assert.equal(missing.status, 'tool-gap');
+	assert.deepEqual(missing.gaps, ['authoring-skill']);
+	assert.equal(missing.hasAuthoringSkill, false);
+	for (const task of cases.filter((entry) => !['query-reuse', 'rename-reference'].includes(entry.id))) {
+		const observed = await runAuthorCase(task, options);
+		assert.equal(observed.status, 'tool-gap');
+		assert.equal(observed.gaps.length, 1);
+		assert.equal(observed.modelSuccessRate, null);
+		assert.deepEqual(observed.changedFiles, []);
+		const file = path.join(observed.directory, 'workspace/project/assets/Main/RewardPanel.xml');
+		const panel = readFileSync(file, 'utf8');
+		assert.equal(panel.includes('gearColor'), ['pages', 'overflow'].includes(task.fixture.variant));
+		assert.equal(panel.includes('claim-button'), task.fixture.variant !== 'blank');
+		assert.equal(panel.includes('cellC'), task.fixture.variant === 'cells');
+	}
+});
+
+test('authoring stores first failure and action reason, enforces tool budget and refuses model substitution', async (t) => {
+	const options = testAuthorHost(t);
+	const task = authoringCases()[0];
+	await assert.rejects(runAuthorCase(task, { ...options, runner: 'flash' }), /authorized/);
+	const failed = await runAuthorCase({ ...task, budget: { ...task.budget, toolCalls: 1 } }, options);
+	assert.equal(failed.status, 'harness-error');
+	assert.match(failed.error, /budget/);
+	assert.equal(failed.trace.filter((event) => event.type === 'request').length, 1);
+	const events = readFileSync(path.join(failed.directory, 'trace.jsonl'), 'utf8')
+		.trim()
+		.split('\n')
+		.map((line) => JSON.parse(line));
+	assert.equal(events[0].type, 'request');
+	assert(events[0].reason);
+	assert.equal(events.at(-1).type, 'host-error');
+	const input = JSON.parse(readFileSync(path.join(failed.directory, 'input.json')));
+	assert.equal(input.guidance, null);
+	assert.equal(input.prompt, task.prompt);
+	assert(!JSON.stringify(input).includes('requiredEvidence'));
+	assert.equal(failed.modelSuccessRate, null);
+});
+
+test('a read-only fixture mutation or expired deadline cannot be hidden by successful responses', async (t) => {
+	const options = testAuthorHost(t);
+	const task = authoringCases()[0];
+	const tampered = await runAuthorCase(task, {
+		...options,
+		openHost: async ({ workspace }) => {
+			writeFileSync(path.join(workspace, 'unrelated.txt'), 'changed');
+			return options.openHost();
+		},
+	});
+	assert.equal(tampered.status, 'harness-error');
+	assert.deepEqual(tampered.changedFiles, ['unrelated.txt']);
+	const expired = await runAuthorCase(
+		{ ...task, budget: { ...task.budget, timeoutSeconds: 0 } },
+		{
+			...options,
+			arm: 'skill',
+			openHost: async () => {
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				return options.openHost();
+			},
+		},
+	);
+	assert.equal(expired.timedOut, true);
+	assert.equal(expired.status, 'harness-error');
+	assert(!expired.trace.some((entry) => entry.type === 'request'));
+});
 
 test('Claude runner permits only explicit MCP tools and rejects extra capabilities', () => {
 	assert.throws(() => evaluationOptions({ runner: 'claude' }), /Supply --claude/);

@@ -6,7 +6,31 @@ import { parseArgs } from 'node:util';
 import { artifactName, consumerEnvironment, preparePackedConsumer } from './pack-smoke.mjs';
 import { git, isMain, readJson, ROOT, runCommand } from './repo-utils.mjs';
 
+export function authoringCases() {
+	return readJson(path.join(ROOT, 'agent/evals/authoring.json'));
+}
+
 export function evaluationOptions(values) {
+	if (values.suite === 'authoring') {
+		assert(
+			values.runner === 'reference' &&
+				!['model', 'codex', 'claude', 'claude-settings'].some((key) => key in values),
+			'Authoring is reference-only. Real observations require an explicitly authorized isolated model host.',
+		);
+		assert(!('timeout-seconds' in values), 'Authoring budgets are frozen per case.');
+		const arm = values.arm ?? 'control';
+		assert(['control', 'skill'].includes(arm), 'Choose --arm control or skill.');
+		const tasks = authoringCases().filter((task) => values.case === undefined || task.id === values.case);
+		assert(tasks.length, 'Unknown --case; see agent/evals/authoring.json.');
+		return {
+			suite: 'authoring',
+			arm,
+			tasks,
+			runner: 'reference',
+			timeoutSeconds: Math.max(...tasks.map((task) => task.budget.timeoutSeconds)),
+		};
+	}
+	assert(values.suite === undefined && values.arm === undefined, 'Only --suite authoring accepts --arm.');
 	assert(
 		['codex', 'claude', 'reference'].includes(values.runner),
 		'Choose --runner codex/claude (real model) or --runner reference (harness self-check only).',
@@ -86,7 +110,9 @@ export function agentEvaluations(values) {
 						'scripts/agent-eval-checks.mjs',
 						'examples/create-demo-project.mjs',
 						'examples/publish-restore/index.mjs',
-						'agent/evals/tasks.json',
+						...(options.suite === 'authoring'
+							? ['agent/evals/authoring.json', 'scripts/consumer/authoring-eval.mjs']
+							: ['agent/evals/tasks.json']),
 					].map((file) => [file, digest(path.join(ROOT, file))]),
 				),
 				artifacts: expected.map((manifest) => ({
@@ -126,6 +152,8 @@ if (isMain(import.meta.url)) {
 		const { values } = parseArgs({
 			options: Object.fromEntries(
 				[
+					'suite',
+					'arm',
 					'runner',
 					'codex',
 					'claude',

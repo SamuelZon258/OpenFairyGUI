@@ -14,6 +14,52 @@ export const EVAL_METHODS = [
 	'saveSession',
 	'closeSession',
 ];
+// Authoring starts with a host-opened session. Neither arm can discover documentation,
+// other resources, or other projects. Only the fixed, ID-based rename has write authority.
+export function authoringMethods(taskId) {
+	const methods = ['getProjectOutline', 'queryEntity', 'validateSession'];
+	if (taskId === 'rename-reference') methods.push('preflightTransaction', 'applyTransaction', 'saveSession');
+	return methods;
+}
+
+export function authoringCatalog(taskId, definitions, advertised) {
+	const tools = [];
+	const missing = [];
+	for (const method of authoringMethods(taskId)) {
+		const name = definitions.find((entry) => entry.backendMethod === method)?.name;
+		const tool = name && advertised.find((entry) => entry.name === name);
+		if (tool) tools.push(tool);
+		else missing.push(method);
+	}
+	return { tools, missing };
+}
+
+export function assertAuthoringCall(taskId, method, args) {
+	assert(authoringMethods(taskId).includes(method), 'Tool outside authoring scope');
+	assert(args && typeof args === 'object' && !Array.isArray(args));
+	const fields = {
+		getProjectOutline: [],
+		queryEntity: ['target'],
+		validateSession: [],
+		preflightTransaction: ['expectedRevision', 'operations'],
+		applyTransaction: ['expectedRevision', 'operations'],
+		saveSession: ['expectedRevision'],
+	};
+	assert.deepEqual(
+		Object.keys(args).sort(),
+		fields[method],
+		'Only the host session and original destination are authorized',
+	);
+	if (fields[method].includes('operations'))
+		assert.deepEqual(args.operations, [
+			{
+				kind: 'renameResource',
+				selector: { packageId: 'pkgdemo1', resourceId: 'claimbtn' },
+				newName: 'RewardButton',
+			},
+		]);
+}
+
 // A separate evaluation-only host, not new Backend methods or shell access for editing tasks.
 export const ARTIFACT_TOOLS = [
 	['context', 'Read fixed host input/output destinations and installed-version documentation.'],

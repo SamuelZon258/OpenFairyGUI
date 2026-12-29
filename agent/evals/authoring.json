@@ -1,0 +1,113 @@
+[
+	{
+		"id": "query-reuse",
+		"prompt": "只读检查 Main/RewardPanel 的 claimButton。给出它复用的组件名、包和资源 ID、实例 ID 及实际位置，确认可直接复用而非复制。不要修改工程。",
+		"fixture": { "variant": "panel", "target": "Main/RewardPanel/claimButton" },
+		"expected": {
+			"component": "Main/ClaimButton", "packageId": "pkgdemo1", "instance": { "id": "claim-button", "src": "claimbtn" }, "xy": [50, 160],
+			"protected": ["workspace/**"], "artifacts": ["reuse-report"]
+		},
+		"requiredEvidence": ["outline", "instance-query", "definition-query", "valid-complete", "unchanged-bytes"],
+		"budget": { "toolCalls": 12, "timeoutSeconds": 120 }
+	},
+	{
+		"id": "page-color",
+		"prompt": "仅把 Main/RewardPanel 的 title 在 rewardState 的 Claimable 页改为 #147D64，保留人工调位、其他状态和默认色。保存并回读验证。",
+		"fixture": { "variant": "pages", "target": "reward-title", "pageId": "claimable" },
+		"expected": {
+			"pageColors": { "locked": "#888888", "claimable": "#147D64", "claimed": "#173B32" }, "defaultColor": "#173B32", "xy": [31, 22],
+			"protected": ["page-ids", "claim-button", "claimed-mark", "Shared/**"], "artifacts": ["Main/RewardPanel.xml"]
+		},
+		"requiredEvidence": ["page-query", "save", "reread-color-gear", "valid-complete", "protected-diff"],
+		"budget": { "toolCalls": 24, "timeoutSeconds": 240 }
+	},
+	{
+		"id": "rename-reference",
+		"prompt": "将 Main/ClaimButton 资源改名为 RewardButton，保留 RewardPanel 中已放置的实例及引用。保存，重新读取确认引用没有失效。",
+		"fixture": { "variant": "panel", "target": "Main/ClaimButton", "resourceId": "claimbtn" },
+		"expected": {
+			"name": "RewardButton", "id": "claimbtn", "instance": { "id": "claim-button", "src": "claimbtn" }, "absent": ["Main/ClaimButton.xml"],
+			"protected": ["Main/RewardPanel.xml", "button-content", "Shared/**"], "artifacts": ["Main/package.xml", "Main/RewardButton.xml"]
+		},
+		"requiredEvidence": ["definition-query", "save", "reopened-reference", "valid-complete", "protected-diff"],
+		"budget": { "toolCalls": 20, "timeoutSeconds": 180 }
+	},
+	{
+		"id": "nine-slice",
+		"prompt": "为 Shared/frame.png 图片资源设置九宫格，左上右下边距依次 8、6、12、4 像素，只平铺中心格，不改源图或实例。保存并回读。",
+		"fixture": { "variant": "panel", "target": "Shared/frame.png", "size": [80, 60] },
+		"expected": {
+			"scaleOption": 1, "scale9Grid": [8, 6, 60, 50], "tileGridIndice": 16,
+			"protected": ["Shared/frame.png", "smooth", "quality", "Main/**"], "artifacts": ["Shared/package.xml"]
+		},
+		"requiredEvidence": ["source-dimensions", "save", "reread-image-properties", "valid-complete", "protected-diff"],
+		"budget": { "toolCalls": 20, "timeoutSeconds": 180 }
+	},
+	{
+		"id": "three-cells",
+		"prompt": "把 Main/RewardPanel 的 cellA、cellB、cellC 按此顺序排成一行，大小保持 64×64，间距 16，顶边 y=72，整体随父宽水平居中。保存并验证宽 300、340 两种布局。",
+		"fixture": { "variant": "cells", "target": "Main/RewardPanel", "width": 300 },
+		"expected": {
+			"xByWidth": { "300": [38, 118, 198], "340": [58, 138, 218] }, "y": 72, "size": [64, 64], "nativeResponsive": true,
+			"protected": ["cell-ids", "claim-button", "reward-title", "Shared/**"], "artifacts": ["Main/RewardPanel.xml", "layout-samples"]
+		},
+		"requiredEvidence": ["save", "reread-relations", "both-widths", "valid-complete", "protected-diff"],
+		"budget": { "toolCalls": 30, "timeoutSeconds": 300 }
+	},
+	{
+		"id": "three-state-button",
+		"prompt": "给 Main/RewardPanel 增加 rewardState 三页 Locked、Claimable、Claimed，默认 Locked。已有 claimButton 分别显示未达成、领取奖励、已领取，仅 Claimable 可点击，其余灰显。claimedMark 只在 Claimed 显示。保存并验证。",
+		"fixture": { "variant": "panel", "target": "Main/RewardPanel", "controllerCount": 0 },
+		"expected": {
+			"controller": "rewardState", "pages": ["Locked", "Claimable", "Claimed"], "default": "Locked", "title": ["未达成", "领取奖励", "已领取"],
+			"touchable": [false, true, false], "grayed": [true, false, true], "markVisible": [false, false, true],
+			"protected": ["claim-button.src", "Main/ClaimButton.xml", "reward-title", "Shared/**"], "artifacts": ["Main/RewardPanel.xml"]
+		},
+		"requiredEvidence": ["save", "reread-controller-and-gears", "all-three-states", "valid-complete", "protected-diff"],
+		"budget": { "toolCalls": 32, "timeoutSeconds": 300 }
+	},
+	{
+		"id": "intro-motion",
+		"prompt": "为 Main/RewardPanel 本身添加 intro 入场动画，30 fps、0.4 秒、QuadOut，透明度从 0 到 1，相对 Y 偏移从 24 到 0。保存并核验两条轨道，不修改原有状态。",
+		"fixture": { "variant": "pages", "target": "Main/RewardPanel", "transitionCount": 0 },
+		"expected": {
+			"name": "intro", "target": "self", "fps": 30, "durations": [12, 12], "ease": "QuadOut", "alpha": [0, 1], "offsetY": [24, 0],
+			"protected": ["rewardState", "displayList", "Main/ClaimButton.xml", "Shared/**"], "artifacts": ["Main/RewardPanel.xml"]
+		},
+		"requiredEvidence": ["save", "reread-relative-tracks", "valid-complete", "protected-diff"],
+		"budget": { "toolCalls": 26, "timeoutSeconds": 240 }
+	},
+	{
+		"id": "preview-diagnosis",
+		"prompt": "只读预览 Main/RewardPanel 在 300×280 下 rewardState 三页。检查文案、灰态、实际点击和 claimedMark 是否越过面板右边界，报告受影响的页、节点及超出量。不要修复。",
+		"fixture": { "variant": "overflow", "target": "Main/RewardPanel", "viewport": [300, 280] },
+		"expected": {
+			"pages": ["Locked", "Claimable", "Claimed"], "title": ["未达成", "领取奖励", "已领取"], "grayed": [true, false, true], "clicks": [0, 1, 0],
+			"overflow": { "page": "Claimed", "id": "claimed-mark", "right": 20 }, "protected": ["workspace/**"], "artifacts": ["three-runtime-frames", "diagnostic-report"]
+		},
+		"requiredEvidence": ["page-bound-frame-pixels", "node-bounds", "click-log", "unchanged-bytes"],
+		"budget": { "toolCalls": 24, "timeoutSeconds": 300 }
+	},
+	{
+		"id": "blank-popup",
+		"prompt": "从空白 Main/RewardPanel 制作 300×280 弹窗。铺满 Shared/frame 九宫格背景，复用三个 64×64 Shared/Cell，居中间距 16、y=72；复用 Main/ClaimButton 放在 (50,160)。不得另造素材或改公共定义。保存并回读。",
+		"fixture": { "variant": "blank", "target": "Main/RewardPanel", "children": 0 },
+		"expected": {
+			"size": [300, 280], "background": ["pkgshare", "frame", 0, 0, 300, 280], "cells": { "src": "cell", "packageId": "pkgshare", "x": [38, 118, 198], "y": 72 },
+			"button": ["claimbtn", 50, 160], "protected": ["reward01", "Main/ClaimButton.xml", "Shared/**"], "artifacts": ["Main/RewardPanel.xml"]
+		},
+		"requiredEvidence": ["reuse-identities", "save", "reread-geometry-and-order", "valid-complete", "protected-diff"],
+		"budget": { "toolCalls": 40, "timeoutSeconds": 360 }
+	},
+	{
+		"id": "select-publish",
+		"prompt": "只用 native 把 Main 包发布到宿主授权的 Unity 临时验收区，Shared 只作依赖加载。核对包身份、跨包依赖、组件和标准绑定代码，给出文件清单。不要回退、正式提交或覆盖已有输出。",
+		"fixture": { "variant": "cells", "target": "Main", "publisher": "native", "platform": "Unity" },
+		"expected": {
+			"publisher": "native", "loadPackages": ["Main", "Shared"], "publishPackages": ["Main"], "packageId": "pkgdemo1", "dependency": "pkgshare", "component": "reward01", "binding": "UI_RewardPanel",
+			"protected": ["workspace/**", "official-outputs", "Shared-outputs"], "artifacts": ["Main-binary", "Unity-standard-bindings", "verified-manifest"]
+		},
+		"requiredEvidence": ["authorized-plan", "publisher-events", "decoded-binary", "binding-symbols", "manifest-hashes", "unchanged-bytes"],
+		"budget": { "toolCalls": 32, "timeoutSeconds": 360 }
+	}
+]

@@ -87,12 +87,14 @@ export function preparePackedConsumer({ artifacts } = {}) {
 			'helpers.mjs',
 			'tooling.mjs',
 			'agent-eval.mjs',
+			'authoring-eval.mjs',
 			'artifact-eval.mjs',
 			'browser-check.mjs',
 		])
 			cpSync(path.join(ROOT, 'scripts/consumer', name), path.join(consumer, name));
 		cpSync(path.join(ROOT, 'scripts/agent-eval-checks.mjs'), path.join(consumer, 'agent-eval-checks.mjs'));
 		cpSync(path.join(ROOT, 'agent/evals/tasks.json'), path.join(consumer, 'evaluation-tasks.json'));
+		cpSync(path.join(ROOT, 'agent/evals/authoring.json'), path.join(consumer, 'authoring.json'));
 		cpSync(path.join(ROOT, 'examples'), path.join(consumer, 'examples'), {
 			recursive: true,
 			filter: (file) =>
@@ -118,6 +120,7 @@ export function packSmoke({ artifacts, keep = false, 'browser-deps': browserDeps
 	try {
 		console.log(command(consumer, process.execPath, ['runtime.mjs']).trim());
 		console.log(command(consumer, process.execPath, ['agent-eval.mjs', '--reference']).trim());
+		console.log(command(consumer, process.execPath, ['agent-eval.mjs', '--authoring-reference']).trim());
 		const require = createRequire(import.meta.url);
 		const compiler = require('typescript/package.json');
 		const viteRequire = createRequire(createRequire(require.resolve('vitepress')).resolve('vite'));

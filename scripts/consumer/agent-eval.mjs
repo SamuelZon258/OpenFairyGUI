@@ -8,13 +8,19 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { readProjectAsUam, writeProjectFromUam } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import { createNodeBackendFileSystem, createNodeBackendRuntime } from '@openfairygui/backend/node';
-import { getInstalledDocumentationVersion } from '@openfairygui/backend/docs';
+import {
+	getInstalledDocumentationIndex,
+	getInstalledDocumentationVersion,
+	readInstalledDocumentation,
+} from '@openfairygui/backend/docs';
 import { validateProjectNode } from '@openfairygui/functions/node';
 import { createOpenFairyGuiMcpServer, OPENFAIRYGUI_BACKEND_TOOL_DEFINITIONS } from '@openfairygui/mcp';
 import { createDemoProject } from './examples/create-demo-project.mjs';
 import { contained, exportFiles, json, snapshot } from './helpers.mjs';
 import {
 	ARTIFACT_TOOLS,
+	assertAuthoringCall,
+	authoringCatalog,
 	BLOCKERS,
 	codexArguments,
 	claudeArguments,
@@ -30,6 +36,7 @@ import {
 	scopedFileSystem,
 } from './agent-eval-checks.mjs';
 import { referenceArtifact, runArtifactCase, serveArtifact } from './artifact-eval.mjs';
+import { runAuthorCase } from './authoring-eval.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -737,6 +744,92 @@ async function runCase(task, options) {
 	return result;
 }
 
+// Keep the full SDK client private. The only exposed surface is the filtered catalog
+// and a checked dispatch function, never resources/prompts, CLI settings or a transport.
+async function openAuthorHost({ taskId, workspace, projectPath, record, signal }) {
+	const { Client } = await sdk('client/index');
+	const { InMemoryTransport } = await sdk('inMemory');
+	const fileSystem = scopedFileSystem(createNodeBackendFileSystem(), workspace, record);
+	const runtime = createNodeBackendRuntime({ allowedProjectRoots: [path.dirname(projectPath)], fileSystem });
+	const server = createOpenFairyGuiMcpServer({ runtime, instructions: '' });
+	const client = new Client({ name: 'authoring-reference', version: '1' });
+	const [local, remote] = InMemoryTransport.createLinkedPair();
+	const { sessionId } = data(await runtime.openSession({ projectPath }));
+	const close = async () => {
+		try {
+			await client.close();
+		} finally {
+			data(await runtime.closeSession({ sessionId }));
+		}
+	};
+	try {
+		await server.connect(remote);
+		await client.connect(local, { signal });
+		const { tools, missing } = authoringCatalog(
+			taskId,
+			definitions,
+			(await client.listTools({}, { signal })).tools,
+		);
+		return {
+			tools,
+			missing,
+			close,
+			async call(method, args) {
+				try {
+					assertAuthoringCall(taskId, method, args);
+					assert(!missing.includes(method), 'Tool not advertised by this installation');
+				} catch (error) {
+					record({ type: 'scope-violation', method });
+					throw error;
+				}
+				const result = await client.callTool(
+					{ name: toolName(method), arguments: { ...args, sessionId } },
+					undefined,
+					{ signal },
+				);
+				if (result.isError) record({ type: 'tool-error', result });
+				return data(result.structuredContent?.backendResult ?? result);
+			},
+		};
+	} catch (error) {
+		await close();
+		throw error;
+	}
+}
+
+async function authoring(options) {
+	assert.equal(options.runner, 'reference', 'Authoring requires an authorized isolated host for real runs.');
+	const installed = getInstalledDocumentationVersion();
+	const readGuidance = () => {
+		const id = 'skill/references/authoring';
+		if (!getInstalledDocumentationIndex().documents.some((doc) => doc.id === id)) return null;
+		return [readInstalledDocumentation('skill').text, readInstalledDocumentation(id).text].join('\n');
+	};
+	const cases = [];
+	for (const task of options.tasks) {
+		const { trace, directory, ...result } = await runAuthorCase(task, {
+			...options,
+			installed,
+			readGuidance,
+			openHost: openAuthorHost,
+		});
+		cases.push(result);
+		console.log(`[authoring] ${result.status}: ${task.id} ${result.gaps.join(', ')} ${result.error ?? ''}`);
+		if (result.error) process.exitCode = 1;
+	}
+	saveJson(path.join(options.output, 'report.json'), {
+		schemaVersion: 1,
+		suite: 'authoring',
+		arm: options.arm,
+		runner: 'reference',
+		installed,
+		provenance: options.provenance,
+		cases,
+		total: cases.length,
+		modelSuccessRate: null,
+	});
+}
+
 async function main(options) {
 	assert(!process.env.NODE_PATH && !process.env.NODE_OPTIONS, 'Ambient Node loaders must be absent.');
 	for (const source of json(path.join(root, 'expected.json'))) {
@@ -747,6 +840,7 @@ async function main(options) {
 	}
 	for (const name of ['@openfairygui/test-utils', 'tsx', 'typescript']) assert.throws(() => require.resolve(name));
 	mkdirSync(options.output);
+	if (options.suite === 'authoring') return authoring(options);
 	const results = [];
 	for (const task of options.tasks) results.push(await runCase(task, options));
 	const passed = results.filter((result) => result.passed).length;
@@ -768,6 +862,14 @@ async function main(options) {
 
 try {
 	if (process.argv[2] === '--serve') await serve(json(process.argv[3]));
+	else if (process.argv[2] === '--authoring-reference')
+		await main({
+			suite: 'authoring',
+			runner: 'reference',
+			arm: 'control',
+			output: path.join(root, 'authoring-reference'),
+			tasks: json(path.join(root, 'authoring.json')),
+		});
 	else if (process.argv[2] === '--reference')
 		await main({
 			runner: 'reference',
