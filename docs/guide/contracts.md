@@ -69,6 +69,8 @@ if (plan.status === 'planned' && plan.draftId) {
 
 `planned` 只保存预演记录，`staged` 表示已在副本保存并回读，`unchanged` 不产生新草稿，`blocked` 返回 `blockers`；编辑阶段失败时保留恢复标识。均不表示已正式提交。计划句柄绑定规范工程路径、原始输入文件集与字节、权限、工具版本及除模式外的请求（保留页面等字段顺序）。`planId` 不是授权；失效后应重新规划。
 
+若回收临时副本失败，原有 `blocked` 或 `unchanged` 状态不变，`evidence` 会包含 `scratch_cleanup_failed`。此时 `draftId` 只是宿主定位本次遗留目录的清理标识，不是有效计划或已暂存候选。没有匹配的 `planned` 清单，作为 `planId` 传入会被拒绝。
+
 只有受信宿主可直接调用 `stageAuthoring` 取得含副本路径、计划、基线与候选摘要的 `Draft` 或未暂存结果。宿主可在私有目录的标识子目录中检查 `manifest.json` 和保留的 `project` 副本。被阻塞的副本仅供恢复检查，不能视为已验证草稿。
 
 ## 查询精确参数

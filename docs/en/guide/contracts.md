@@ -69,6 +69,8 @@ Only explicitly passing `createOpenFairyGuiMcpServer({ authorHost: host })` regi
 
 `planned` retains a plan record only. `staged` means saved and reopened on a copy. `unchanged` produces no new draft. `blocked` returns `blockers` and retains a recovery ID for edit-stage failures. None means committed. The plan handle binds the canonical project, raw source set and bytes, authorization, tool versions and request excluding mode (preserving order, including pages). A `planId` never grants access. Replan when stale.
 
+If scratch cleanup fails, the original `blocked` or `unchanged` status remains and `evidence` includes `scratch_cleanup_failed`. In this case `draftId` is only a host cleanup locator for this call, not a plan or staged candidate. Passing it as `planId` is rejected without a matching `planned` manifest.
+
 Only the trusted host should call `stageAuthoring` directly for a `Draft` containing the copy path, plan, baseline and candidate digest, or a non-staged result. The host can inspect `manifest.json` and any retained `project` copy under the ID in private storage. A blocked copy is for recovery inspection only, not a verified draft.
 
 ## Discover exact parameters

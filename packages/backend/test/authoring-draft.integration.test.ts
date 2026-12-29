@@ -1,3 +1,4 @@
+import { mock } from 'node:test';
 import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -547,3 +548,47 @@ for (const color of ['#ffffff', '#FFFFFFFF'])
 			t.is(replay.status, 'unchanged', JSON.stringify(replay));
 			t.deepEqual(await files(root), before);
 		});
+
+test.serial(
+	'scratch cleanup failure preserves each primary outcome and exposes only its own non-plan locator',
+	async (t) => {
+		const { root, host, base } = await fixture(t);
+		const unchanged: AuthorRequest = { component: request.component, mode: 'draft' };
+		const blocked = { ...unchanged, component: 'Main/Missing' };
+		const before = await files(root);
+		const normal = await Promise.all([runAuthoring(root, unchanged, host), runAuthoring(root, blocked, host)]);
+		t.deepEqual(
+			normal.map((r) => r.status),
+			['unchanged', 'blocked'],
+		);
+		t.true(normal.every((r) => !r.draftId && !r.evidence.includes('scratch_cleanup_failed')));
+		t.deepEqual(await fs.readdir(host.privateRoot), []);
+		const rm = fs.rm;
+		const removal = mock.method(fs, 'rm', async (...args: Parameters<typeof fs.rm>) => {
+			if (typeof args[0] === 'string' && path.dirname(args[0]) === host.privateRoot) throw new Error(base);
+			return rm(...args);
+		});
+		try {
+			const outcomes = await Promise.all([
+				runAuthoring(root, unchanged, host),
+				runAuthoring(root, blocked, host),
+			]);
+			for (const [index, result] of outcomes.entries()) {
+				const primary = normal[index];
+				const { draftId, ...rest } = result;
+				t.deepEqual(rest, { ...primary, evidence: [...primary.evidence, 'scratch_cleanup_failed'] });
+				assert(draftId);
+				t.regex(draftId, /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/);
+				t.false(JSON.stringify(result).includes(base));
+				t.true((await fs.stat(path.join(host.privateRoot, draftId, 'project', xml))).isFile());
+				const reuse = await runAuthoring(root, index === 0 ? unchanged : blocked, { ...host, planId: draftId });
+				t.is(reuse.blockers[0].code, 'stale_baseline');
+			}
+			t.not(outcomes[0].draftId, outcomes[1].draftId);
+			t.deepEqual((await fs.readdir(host.privateRoot)).sort(), outcomes.map((r) => r.draftId!).sort());
+		} finally {
+			removal.mock.restore();
+		}
+		t.deepEqual(await files(root), before);
+	},
+);

@@ -180,9 +180,19 @@ export async function stageNodeDraft(
 	fileSystem: BackendFileSystem,
 	createRuntime: NonNullable<AuthorHost['createRuntime']>,
 ): Promise<Draft | AuthorResult> {
-	let work: string | undefined;
+	let scratch: { id: string; directory: string } | undefined;
+	async function dispose(result: AuthorResult): Promise<AuthorResult> {
+		if (scratch) {
+			try {
+				await fs.rm(scratch.directory, { recursive: true, force: true });
+			} catch {
+				result.evidence.push('scratch_cleanup_failed');
+				result.draftId ??= scratch.id;
+			}
+		}
+		return result;
+	}
 	let recovery: { id: string; baseline: string; request: AuthorRequest } | undefined;
-	let retained = false;
 	let phase = 'authorization';
 	try {
 		const intent = requestData(request) as AuthorRequest;
@@ -219,7 +229,7 @@ export async function stageNodeDraft(
 		const id = randomUUID();
 		const directory = path.join(privateRoot, id);
 		await fs.mkdir(directory, { mode: 0o700 });
-		work = directory;
+		scratch = { id, directory };
 		const candidate = path.join(directory, 'project');
 		const copy = path.join(candidate, fairy);
 		if (
@@ -277,9 +287,9 @@ export async function stageNodeDraft(
 		});
 		const { plan, changedSources } = prepared;
 		const evidence = authorEvidence(plan);
-		if (plan.blockers.length) return { status: 'blocked', blockers: plan.blockers, evidence };
+		if (plan.blockers.length) return dispose({ status: 'blocked', blockers: plan.blockers, evidence });
 		await current();
-		if (!plan.operations.length) return { status: 'unchanged', blockers: [], evidence };
+		if (!plan.operations.length) return dispose({ status: 'unchanged', blockers: [], evidence });
 		const manifest = path.join(directory, 'manifest.json');
 		if (mode === 'plan') {
 			await fs.rm(candidate, { recursive: true });
@@ -288,7 +298,6 @@ export async function stageNodeDraft(
 				JSON.stringify({ id, baseline, status: 'planned', version, evidence, changedSources }),
 				{ flag: 'wx' },
 			);
-			retained = true;
 			return { status: 'planned', draftId: id, blockers: [], evidence };
 		}
 		phase = 'reopen';
@@ -316,7 +325,6 @@ export async function stageNodeDraft(
 			}),
 			{ flag: 'wx' },
 		);
-		retained = true;
 		return { id, baseline, digest, projectPath: copy, plan };
 	} catch (error) {
 		const { code, next } =
@@ -328,21 +336,17 @@ export async function stageNodeDraft(
 			blockers: [{ code, target: phase, candidates: [], next }],
 			evidence: [],
 		};
-		if (work && recovery) {
-			retained = true;
-			result.draftId = recovery.id;
-			try {
-				await fs.writeFile(
-					path.join(work, 'manifest.json'),
-					JSON.stringify({ ...recovery, status: 'blocked', phase, code }),
-					{ flag: 'wx' },
-				);
-			} catch {
-				result.evidence.push('recovery_manifest_unavailable');
-			}
+		if (!scratch || !recovery) return dispose(result);
+		result.draftId = recovery.id;
+		try {
+			await fs.writeFile(
+				path.join(scratch.directory, 'manifest.json'),
+				JSON.stringify({ ...recovery, status: 'blocked', phase, code }),
+				{ flag: 'wx' },
+			);
+		} catch {
+			result.evidence.push('recovery_manifest_unavailable');
 		}
 		return result;
-	} finally {
-		if (work && !retained) await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);
 	}
 }
