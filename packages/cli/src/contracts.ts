@@ -1,3 +1,4 @@
+import type { AuthorResult } from '@openfairygui/backend/node';
 import type { ProjectValidationReport } from '@openfairygui/core';
 import type { InspectReport } from '@openfairygui/functions';
 import type { PublishNodeResult } from '@openfairygui/functions/node';
@@ -44,6 +45,7 @@ export interface TransactionReport {
 	close: Awaited<ReturnType<BackendRuntime['closeSession']>> | null;
 }
 export interface CliCommandResults {
+	author: AuthorResult;
 	tx: never;
 	'tx preflight': TransactionReport;
 	'tx apply': TransactionReport;

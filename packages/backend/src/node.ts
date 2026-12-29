@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import type { AuthorHost, AuthorRequest, AuthorResult, Draft } from './runtime/authoring.js';
+import { authorEvidence, stageNodeDraft } from './services/authoring-draft.js';
 import { acquireNodeSessionLock } from './node-session-lock.js';
 import { resolveFairyPath } from './path-policy.js';
 import {
@@ -328,4 +330,31 @@ export { BackendRuntime };
 /** Resolve a CLI/SDK project input using the same rules as Node sessions. */
 export function resolveNodeFairyPath(input: string): Promise<string> {
 	return resolveFairyPath(createNodeBackendFileSystem(), input);
+}
+
+export type { AuthorHost, AuthorInput, AuthorRequest, AuthorResult, Draft } from './runtime/authoring.js';
+
+export function stageAuthoring(
+	projectPath: string,
+	request: AuthorRequest,
+	host: AuthorHost,
+): Promise<Draft | AuthorResult> {
+	return stageNodeDraft(
+		projectPath,
+		request,
+		host,
+		createNodeBackendFileSystem(),
+		host.createRuntime ?? createNodeBackendRuntime,
+	);
+}
+
+export async function runAuthoring(
+	projectPath: string,
+	request: AuthorRequest,
+	host: AuthorHost,
+): Promise<AuthorResult> {
+	const result = await stageAuthoring(projectPath, request, host);
+	return 'status' in result
+		? result
+		: { status: 'staged', draftId: result.id, blockers: [], evidence: authorEvidence(result.plan) };
 }

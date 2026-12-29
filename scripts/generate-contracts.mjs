@@ -8,6 +8,7 @@ import { isMain, ROOT } from './repo-utils.mjs';
 import {
 	CORE,
 	BACKEND,
+	AUTHORING,
 	METADATA,
 	CLI,
 	createContractProgram,
@@ -136,7 +137,12 @@ export function generateContract(program = createContractProgram()) {
 	for (const command of checker.getPropertiesOfType(cliContracts.type)) {
 		cli[command.name] = emitter.schema(checker.getTypeOfSymbolAtLocation(command, cliContracts.declaration));
 	}
-	const snapshot = { schemaVersion: 2, versions, operations, tools, cli, $defs: emitter.definitions };
+	const author = {
+		input: dereference(emitter.schema(exported(program, AUTHORING, 'AuthorInput').type), emitter.definitions),
+		output: dereference(emitter.schema(exported(program, AUTHORING, 'AuthorResult').type), emitter.definitions),
+	};
+	boundInput(author.input, emitter.definitions);
+	const snapshot = { schemaVersion: 2, versions, operations, tools, cli, author, $defs: emitter.definitions };
 	const guides = exported(program, 'packages/backend/src/diagnostics.ts', 'BACKEND_DIAGNOSTIC_GUIDES');
 	snapshot.diagnostics = constantValue(checker, checker.getTypeOfSymbolAtLocation(guides.symbol, guides.declaration));
 	assert.equal(

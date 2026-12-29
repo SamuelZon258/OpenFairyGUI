@@ -50,6 +50,27 @@ if (!bytes.ok) throw new Error(bytes.error.code);
 
 `packages/cli/src/contracts.ts` 是输出事实源。生成器提供全部命令路径（含 `ofgui`/`docs` 的解析失败）的 schema，`test:repo` 检查命令注册遗漏，消费者按生成 schema 校验真实输出。运行 `ofgui docs schema cli/validate --json` 或 `ofgui docs cat "cli/docs cat" --json` 读取自包含 schema；内容位于 envelope 的 `result.text`。MCP 对应 `openfairygui://docs/cli/{command}`，空格用 `%20` 编码。生成快照只收集类型，不增加 Backend 到 CLI 的运行时依赖。
 
+## 隔离创作契约
+
+`intent` 是 [CLI 示例](./getting-started.md)中的请求数据。Node 宿主配置授权根、独立的私有存储和权限版本；授权变更时必须更新 `permissionId`。`privateRoot` 是绝对路径，父目录须存在且可信；宿主负责 ACL 和保留期限，POSIX 已有目录必须归当前用户且组和其他用户无权限。链接、与工程重叠的存储、已知会话锁都会阻塞。
+
+```ts
+import { runAuthoring, type AuthorHost } from '@openfairygui/backend/node';
+
+const host: AuthorHost = { allowedProjectRoots: [projectRoot], privateRoot, permissionId };
+const plan = await runAuthoring(projectRoot, { ...intent, mode: 'plan' }, host);
+if (plan.status === 'planned' && plan.draftId) {
+  const draft = await runAuthoring(projectRoot, { ...intent, mode: 'draft' }, { ...host, planId: plan.draftId });
+  console.log(draft.status, draft.blockers, draft.draftId);
+}
+```
+
+仅当 `createOpenFairyGuiMcpServer({ authorHost: host })` 显式注入时才有 `openfairygui_host_author`，输入 `{projectPath, request, planId?}`，返回同一个 `AuthorResult` 到 `structuredContent`。授权与低层 runtime、发布回调独立；工具参数不能提供根、权限或输出目录。输入输出 schema 来自 `@openfairygui/backend/docs` 的 `getInstalledContractSnapshot().author` 及同一快照的 `$defs`。CLI 结果嵌在 `result`，可查 `ofgui docs schema cli/author --json`。
+
+`planned` 只保存预演记录，`staged` 表示已在副本保存并回读，`unchanged` 不产生新草稿，`blocked` 返回 `blockers`；编辑阶段失败时保留恢复标识。均不表示已正式提交。计划句柄绑定规范工程路径、原始输入文件集与字节、权限、工具版本及除模式外的请求（保留页面等字段顺序）。`planId` 不是授权；失效后应重新规划。
+
+只有受信宿主可直接调用 `stageAuthoring` 取得含副本路径、计划、基线与候选摘要的 `Draft` 或未暂存结果。宿主可在私有目录的标识子目录中检查 `manifest.json` 和保留的 `project` 副本。被阻塞的副本仅供恢复检查，不能视为已验证草稿。
+
 ## 查询精确参数
 
 MCP `resources/list` 提供 `openfairygui://contracts/operations`，列出正式 operation 及对应 schema URI；使用 `resources/read` 读取 `openfairygui://contracts/operations/{kind}`，例如 `openfairygui://contracts/operations/addComponent`。单项 schema 包含它需要的全部 `$defs`，不需要仓库源码。
@@ -155,7 +176,7 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 下表只摘要顶层参数；嵌套字段和具体结果请读取对应 schema。SHA-256 变化表示生成契约发生变化，不等同于包版本号。
 
 <!-- contracts:start -->
-SHA-256: `fa3346318f3a7c2017622545cffce5884b288e178ea73a2b7bb6b63ddeeb27e6`
+SHA-256: `5e6752486fc02d2aada758e03494609dd390d6a59075b362f80f104038a1b5da`
 
 | 操作 | 参数（`?` 表示可选） |
 |---|---|
@@ -227,6 +248,7 @@ SHA-256: `fa3346318f3a7c2017622545cffce5884b288e178ea73a2b7bb6b63ddeeb27e6`
 | `publish` | `cli/publish` |
 | `validate` | `cli/validate` |
 | `restore` | `cli/restore` |
+| `author` | `cli/author` |
 | `tx` | `cli/tx` |
 | `tx preflight` | `cli/tx preflight` |
 | `tx apply` | `cli/tx apply` |

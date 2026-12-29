@@ -50,6 +50,27 @@ Exit codes are 0 for success, 1 for workflow failure, 2 for argument errors and 
 
 `packages/cli/src/contracts.ts` owns output types. Generation covers all command paths, including parser-only `ofgui`/`docs` failures. `test:repo` checks registration coverage and installed consumers validate actual outputs against generated schemas. Read `ofgui docs schema cli/validate --json` or `ofgui docs cat "cli/docs cat" --json`; the self-contained schema is in `result.text`. MCP exposes `openfairygui://docs/cli/{command}`, with spaces encoded as `%20`. Type collection adds no runtime Backend-to-CLI dependency.
 
+## Isolated authoring contract
+
+`intent` is the request data from the [CLI example](./getting-started.md). The Node host configures allowed roots, separate private storage and an authorization version. Update `permissionId` whenever permission changes. Use an absolute `privateRoot` with an existing trusted parent. The host owns ACLs and retention. On POSIX an existing store must belong to the current user and deny group/other permissions. Links, overlapping storage and known session locks block staging.
+
+```ts
+import { runAuthoring, type AuthorHost } from '@openfairygui/backend/node';
+
+const host: AuthorHost = { allowedProjectRoots: [projectRoot], privateRoot, permissionId };
+const plan = await runAuthoring(projectRoot, { ...intent, mode: 'plan' }, host);
+if (plan.status === 'planned' && plan.draftId) {
+  const draft = await runAuthoring(projectRoot, { ...intent, mode: 'draft' }, { ...host, planId: plan.draftId });
+  console.log(draft.status, draft.blockers, draft.draftId);
+}
+```
+
+Only explicitly passing `createOpenFairyGuiMcpServer({ authorHost: host })` registers `openfairygui_host_author`. It accepts `{projectPath, request, planId?}` and returns the same `AuthorResult` in `structuredContent`. This authority is separate from the low-level runtime and publishing callback. Tool arguments cannot grant roots, permissions or output directories. Get the wire schemas from `getInstalledContractSnapshot().author` and the same snapshot's `$defs` in `@openfairygui/backend/docs`. The CLI wraps the result in `result`; see `ofgui docs schema cli/author --json`.
+
+`planned` retains a plan record only. `staged` means saved and reopened on a copy. `unchanged` produces no new draft. `blocked` returns `blockers` and retains a recovery ID for edit-stage failures. None means committed. The plan handle binds the canonical project, raw source set and bytes, authorization, tool versions and request excluding mode (preserving order, including pages). A `planId` never grants access. Replan when stale.
+
+Only the trusted host should call `stageAuthoring` directly for a `Draft` containing the copy path, plan, baseline and candidate digest, or a non-staged result. The host can inspect `manifest.json` and any retained `project` copy under the ID in private storage. A blocked copy is for recovery inspection only, not a verified draft.
+
 ## Discover exact parameters
 
 MCP `resources/list` exposes `openfairygui://contracts/operations`, listing operations and their schema URIs. Read `openfairygui://contracts/operations/{kind}` through `resources/read`, for example `openfairygui://contracts/operations/addComponent`. Each schema includes all reachable `$defs` and requires no repository source.
@@ -155,7 +176,7 @@ A preview reserves no revision and does not guarantee later apply/save or public
 The tables summarize top-level parameters only; read schemas for nested fields and concrete results. SHA-256 identifies generated contract content, not a package version.
 
 <!-- contracts:start -->
-SHA-256: `fa3346318f3a7c2017622545cffce5884b288e178ea73a2b7bb6b63ddeeb27e6`
+SHA-256: `5e6752486fc02d2aada758e03494609dd390d6a59075b362f80f104038a1b5da`
 
 | Operation | Parameters (`?` = optional) |
 |---|---|
@@ -227,6 +248,7 @@ SHA-256: `fa3346318f3a7c2017622545cffce5884b288e178ea73a2b7bb6b63ddeeb27e6`
 | `publish` | `cli/publish` |
 | `validate` | `cli/validate` |
 | `restore` | `cli/restore` |
+| `author` | `cli/author` |
 | `tx` | `cli/tx` |
 | `tx preflight` | `cli/tx preflight` |
 | `tx apply` | `cli/tx apply` |

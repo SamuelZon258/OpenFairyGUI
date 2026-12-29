@@ -1080,6 +1080,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		"restore": {
 			"$ref": "#/$defs/CliEnvelope_a2522f4864"
 		},
+		"author": {
+			"$ref": "#/$defs/CliEnvelope_f4fb130faf"
+		},
 		"tx": {
 			"$ref": "#/$defs/CliEnvelope_f01ada3ccf"
 		},
@@ -1118,6 +1121,60 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		},
 		"docs schema": {
 			"$ref": "#/$defs/CliEnvelope_fbfa36bc2a"
+		}
+	},
+	"author": {
+		"input": {
+			"type": "object",
+			"properties": {
+				"projectPath": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 4096
+				},
+				"request": {
+					"$ref": "#/$defs/AuthorRequest_d217c1b6ca"
+				},
+				"planId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 256
+				}
+			},
+			"required": [
+				"projectPath",
+				"request"
+			],
+			"additionalProperties": false
+		},
+		"output": {
+			"type": "object",
+			"properties": {
+				"status": {
+					"enum": [
+						"blocked",
+						"planned",
+						"staged",
+						"unchanged",
+						"committed"
+					]
+				},
+				"blockers": {
+					"$ref": "#/$defs/Array_12ec61a298"
+				},
+				"draftId": {
+					"type": "string"
+				},
+				"evidence": {
+					"$ref": "#/$defs/Array_5444db1618"
+				}
+			},
+			"required": [
+				"status",
+				"blockers",
+				"evidence"
+			],
+			"additionalProperties": false
 		}
 	},
 	"$defs": {
@@ -28792,13 +28849,13 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			"properties": {
 				"code": {
 					"enum": [
+						"validation_incomplete",
+						"validation_failed",
 						"invalid_arguments",
 						"command_failed",
 						"publish_failed",
 						"restore_failed",
 						"documentation_unavailable",
-						"validation_failed",
-						"validation_incomplete",
 						"doctor_failed",
 						"doctor_incomplete"
 					]
@@ -29070,6 +29127,132 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"result": {
 					"$ref": "#/$defs/__type_2f01710413"
+				}
+			},
+			"required": [
+				"schemaVersion",
+				"command",
+				"success",
+				"error"
+			],
+			"additionalProperties": false
+		},
+		"CliEnvelope_f4fb130faf": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/__type_a46eede2d1"
+				},
+				{
+					"$ref": "#/$defs/__type_98d2356843"
+				}
+			]
+		},
+		"__type_a46eede2d1": {
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "author"
+				},
+				"success": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"$ref": "#/$defs/AuthorResult_d4b0b8c716"
+				}
+			},
+			"required": [
+				"schemaVersion",
+				"command",
+				"success",
+				"result"
+			],
+			"additionalProperties": false
+		},
+		"AuthorResult_d4b0b8c716": {
+			"type": "object",
+			"properties": {
+				"status": {
+					"enum": [
+						"blocked",
+						"planned",
+						"staged",
+						"unchanged",
+						"committed"
+					]
+				},
+				"blockers": {
+					"$ref": "#/$defs/Array_12ec61a298"
+				},
+				"draftId": {
+					"type": "string"
+				},
+				"evidence": {
+					"$ref": "#/$defs/Array_5444db1618"
+				}
+			},
+			"required": [
+				"status",
+				"blockers",
+				"evidence"
+			],
+			"additionalProperties": false
+		},
+		"Array_12ec61a298": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/Blocker_8cd6bbc7db"
+			}
+		},
+		"Blocker_8cd6bbc7db": {
+			"type": "object",
+			"properties": {
+				"code": {
+					"type": "string"
+				},
+				"target": {
+					"type": "string"
+				},
+				"candidates": {
+					"$ref": "#/$defs/Array_5444db1618"
+				},
+				"next": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"code",
+				"target",
+				"candidates",
+				"next"
+			],
+			"additionalProperties": false
+		},
+		"__type_98d2356843": {
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "author"
+				},
+				"success": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/CliError_53076daab4"
+				},
+				"result": {
+					"$ref": "#/$defs/AuthorResult_d4b0b8c716"
 				}
 			},
 			"required": [
@@ -33216,6 +33399,487 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"error"
 			],
 			"additionalProperties": false
+		},
+		"AuthorInput_fae45bb84d": {
+			"type": "object",
+			"properties": {
+				"projectPath": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 4096
+				},
+				"request": {
+					"$ref": "#/$defs/AuthorRequest_d217c1b6ca"
+				},
+				"planId": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 256
+				}
+			},
+			"required": [
+				"projectPath",
+				"request"
+			],
+			"additionalProperties": false
+		},
+		"AuthorRequest_d217c1b6ca": {
+			"type": "object",
+			"properties": {
+				"component": {
+					"type": "string"
+				},
+				"create": {
+					"$ref": "#/$defs/__type_66d6bb72d1"
+				},
+				"mode": {
+					"enum": [
+						"publish",
+						"save",
+						"plan",
+						"draft",
+						"preview"
+					]
+				},
+				"children": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Child_8053321281"
+					},
+					"maxItems": 1000
+				},
+				"patch": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/Patch_7e345470de"
+					},
+					"maxItems": 1000
+				},
+				"states": {
+					"$ref": "#/$defs/States_2f6e9daec8"
+				},
+				"transitions": {
+					"$ref": "#/$defs/Transitions_700bb6e86a"
+				}
+			},
+			"required": [
+				"component"
+			],
+			"additionalProperties": false
+		},
+		"__type_66d6bb72d1": {
+			"type": "object",
+			"properties": {
+				"size": {
+					"$ref": "#/$defs/Shape_76e2e81993"
+				}
+			},
+			"required": [
+				"size"
+			],
+			"additionalProperties": false
+		},
+		"Shape_76e2e81993": {
+			"type": "array",
+			"minItems": 2,
+			"maxItems": 2,
+			"items": {
+				"type": "number"
+			}
+		},
+		"Array_2465a11fc5": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/Child_8053321281"
+			}
+		},
+		"Child_8053321281": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"kind": {
+					"enum": [
+						"button",
+						"label",
+						"image",
+						"text",
+						"group",
+						"list",
+						"movieClip",
+						"component",
+						"richText",
+						"textInput",
+						"tree",
+						"graph",
+						"loader",
+						"loader3D",
+						"comboBox",
+						"progressBar",
+						"slider",
+						"scrollBar"
+					]
+				},
+				"resource": {
+					"type": "string"
+				},
+				"repeat": {
+					"type": "number"
+				},
+				"layout": {
+					"$ref": "#/$defs/Shape_3ac2268992"
+				}
+			},
+			"required": [
+				"name",
+				"kind"
+			],
+			"additionalProperties": false
+		},
+		"Shape_3ac2268992": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/Shape_84535ee258"
+				},
+				{
+					"$ref": "#/$defs/Shape_8318a82ae9"
+				}
+			]
+		},
+		"Shape_84535ee258": {
+			"type": "object",
+			"properties": {
+				"axis": {
+					"enum": [
+						"column",
+						"row"
+					]
+				},
+				"anchor": {
+					"enum": [
+						"center",
+						"end",
+						"start"
+					]
+				},
+				"gap": {
+					"type": "number"
+				},
+				"mode": {
+					"type": "string",
+					"const": "fixed"
+				}
+			},
+			"required": [
+				"axis",
+				"anchor",
+				"gap",
+				"mode"
+			],
+			"additionalProperties": false
+		},
+		"Shape_8318a82ae9": {
+			"type": "object",
+			"properties": {
+				"axis": {
+					"enum": [
+						"column",
+						"row"
+					]
+				},
+				"anchor": {
+					"enum": [
+						"center",
+						"end",
+						"start"
+					]
+				},
+				"gap": {
+					"type": "number"
+				},
+				"mode": {
+					"type": "string",
+					"const": "responsive"
+				}
+			},
+			"required": [
+				"axis",
+				"anchor",
+				"gap",
+				"mode"
+			],
+			"additionalProperties": false
+		},
+		"Array_612b969cff": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/Patch_7e345470de"
+			}
+		},
+		"Patch_7e345470de": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/__type_5a4fc53029"
+				},
+				{
+					"$ref": "#/$defs/__type_bffccce673"
+				},
+				{
+					"$ref": "#/$defs/__type_56b7f8d0e5"
+				},
+				{
+					"$ref": "#/$defs/__type_6b35d48f68"
+				},
+				{
+					"$ref": "#/$defs/__type_d4ecc7fd6f"
+				},
+				{
+					"$ref": "#/$defs/__type_b7c7181634"
+				}
+			]
+		},
+		"__type_5a4fc53029": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "set"
+				},
+				"target": {
+					"type": "string"
+				},
+				"props": {
+					"$ref": "#/$defs/Pick_25fbfa5cb8"
+				}
+			},
+			"required": [
+				"kind",
+				"target",
+				"props"
+			],
+			"additionalProperties": false
+		},
+		"Pick_25fbfa5cb8": {
+			"type": "object",
+			"properties": {
+				"alpha": {
+					"type": "number"
+				},
+				"size": {
+					"$ref": "#/$defs/UamSize_fcba86f12a"
+				},
+				"color": {
+					"type": "string"
+				},
+				"position": {
+					"$ref": "#/$defs/UamPoint_600bb96bb9"
+				},
+				"visible": {
+					"$ref": "#/$defs/Shape_6b49a92435"
+				},
+				"text": {
+					"type": "string"
+				},
+				"rotation": {
+					"type": "number"
+				},
+				"touchable": {
+					"$ref": "#/$defs/Shape_6b49a92435"
+				},
+				"grayed": {
+					"$ref": "#/$defs/Shape_6b49a92435"
+				}
+			},
+			"required": [],
+			"additionalProperties": false
+		},
+		"__type_bffccce673": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "insert"
+				},
+				"target": {
+					"type": "string"
+				},
+				"child": {
+					"$ref": "#/$defs/Child_8053321281"
+				}
+			},
+			"required": [
+				"kind",
+				"target",
+				"child"
+			],
+			"additionalProperties": false
+		},
+		"__type_56b7f8d0e5": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "replace"
+				},
+				"target": {
+					"type": "string"
+				},
+				"child": {
+					"$ref": "#/$defs/Child_8053321281"
+				}
+			},
+			"required": [
+				"kind",
+				"target",
+				"child"
+			],
+			"additionalProperties": false
+		},
+		"__type_6b35d48f68": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "reorder"
+				},
+				"target": {
+					"type": "string"
+				},
+				"toIndex": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"kind",
+				"target",
+				"toIndex"
+			],
+			"additionalProperties": false
+		},
+		"__type_d4ecc7fd6f": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "delete"
+				},
+				"target": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"kind",
+				"target"
+			],
+			"additionalProperties": false
+		},
+		"__type_b7c7181634": {
+			"type": "object",
+			"properties": {
+				"kind": {
+					"type": "string",
+					"const": "scale9"
+				},
+				"target": {
+					"type": "string"
+				},
+				"scope": {
+					"enum": [
+						"instance",
+						"resource"
+					]
+				},
+				"insets": {
+					"$ref": "#/$defs/Shape_208406a252"
+				},
+				"tiles": {
+					"$ref": "#/$defs/Array_5444db1618"
+				}
+			},
+			"required": [
+				"kind",
+				"target",
+				"insets",
+				"tiles"
+			],
+			"additionalProperties": false
+		},
+		"States_2f6e9daec8": {
+			"type": "object",
+			"properties": {},
+			"required": [],
+			"additionalProperties": {
+				"$ref": "#/$defs/Record_63988340d4"
+			}
+		},
+		"Record_63988340d4": {
+			"type": "object",
+			"properties": {},
+			"required": [],
+			"additionalProperties": {
+				"$ref": "#/$defs/Record_cc18768a9c"
+			}
+		},
+		"Record_cc18768a9c": {
+			"type": "object",
+			"properties": {},
+			"required": [],
+			"additionalProperties": {
+				"$ref": "#/$defs/Shape_5fb0a778e6"
+			}
+		},
+		"Shape_5fb0a778e6": {
+			"anyOf": [
+				{
+					"type": "string"
+				},
+				{
+					"type": "number"
+				},
+				{
+					"type": "boolean",
+					"const": false
+				},
+				{
+					"type": "boolean",
+					"const": true
+				}
+			]
+		},
+		"Transitions_700bb6e86a": {
+			"type": "object",
+			"properties": {},
+			"required": [],
+			"additionalProperties": {
+				"$ref": "#/$defs/__type_7c6324e894"
+			}
+		},
+		"__type_7c6324e894": {
+			"type": "object",
+			"properties": {
+				"target": {
+					"type": "string"
+				},
+				"duration": {
+					"type": "string"
+				},
+				"ease": {
+					"type": "string"
+				},
+				"alpha": {
+					"$ref": "#/$defs/Shape_76e2e81993"
+				},
+				"offsetY": {
+					"$ref": "#/$defs/Shape_76e2e81993"
+				}
+			},
+			"required": [
+				"target",
+				"duration",
+				"ease"
+			],
+			"additionalProperties": false
 		}
 	},
 	"diagnostics": [
@@ -34285,5 +34949,5 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		}
 	],
-	"digest": "fa3346318f3a7c2017622545cffce5884b288e178ea73a2b7bb6b63ddeeb27e6"
+	"digest": "5e6752486fc02d2aada758e03494609dd390d6a59075b362f80f104038a1b5da"
 };

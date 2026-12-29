@@ -1,9 +1,12 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { BackendRuntime } from '@openfairygui/backend';
-import { createNodeBackendRuntime } from '@openfairygui/backend/node';
-import { readProjectAsUam } from '@openfairygui/core';
+import { createNodeBackendRuntime, runAuthoring, type AuthorRequest } from '@openfairygui/backend/node';
+import { readProjectAsUam, writeProjectFromUam } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import test from 'ava';
 import { z } from 'zod';
@@ -12,7 +15,7 @@ import {
 	createOpenFairyGuiMcpServer,
 	type OpenFairyGuiMcpToolPolicy,
 } from '../src/index.js';
-import { createTempMcpProject } from './helpers.js';
+import { createTempMcpProject, createMcpTestClient, createMcpFixtureProject } from './helpers.js';
 
 const failureSchema = z.strictObject({
 	ok: z.literal(false),
@@ -261,4 +264,72 @@ test('Host failures obey the same complete-response budget without invoking Back
 		'mcp_response_budget_exceeded',
 	);
 	t.true(Buffer.byteLength(JSON.stringify(result)) < 2000);
+});
+
+test('host author is opt-in and matches SDK on isolated roundtrip, with no model authority', async (t) => {
+	const base = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-host-author-'));
+	t.teardown(() => fs.rm(base, { force: true, recursive: true }));
+	const root = path.join(base, 'project');
+	await fs.mkdir(root);
+	const project = createMcpFixtureProject();
+	const panel = project.packages[0].resources.pop();
+	assert(panel?.kind === 'component');
+	panel.component.displayList.shift();
+	project.packages[0].resources = [panel];
+	await writeProjectFromUam(new NodeIO(), project, path.join(root, 'Game.fairy'));
+	const xml = 'assets/Main/MainView.xml';
+	const source = await fs.readFile(path.join(root, xml));
+	const host = { allowedProjectRoots: [root], privateRoot: path.join(base, 'store'), permissionId: 'sdk' };
+	const name = 'openfairygui_host_author';
+	const request: AuthorRequest = {
+		component: 'Main/MainView',
+		mode: 'draft',
+		patch: [{ kind: 'set', target: 'title', props: { text: 'Reward' } }],
+	};
+	for (const enabled of [false, true]) {
+		const server = createOpenFairyGuiMcpServer({
+			runtime: new BackendRuntime(),
+			authorHost: enabled ? host : undefined,
+		});
+		const client = createMcpTestClient('host-author');
+		const [ct, st] = InMemoryTransport.createLinkedPair();
+		await Promise.all([client.connect(ct), server.connect(st)]);
+		try {
+			const tool = (await client.listTools()).tools.find((tool) => tool.name === name);
+			t.is(Boolean(tool), enabled);
+			if (!tool) continue;
+			t.truthy(tool.outputSchema);
+			const args = { projectPath: root, request };
+			for (const invalid of [
+				{ ...args, privateRoot: root },
+				{ ...args, request: { ...request, allowedProjectRoots: [base] } },
+				{ ...args, projectPath: base },
+				{ ...args, request: { ...request, mode: 'publish' } },
+			])
+				t.true((await client.callTool({ name, arguments: invalid })).isError);
+			const preview = await client.callTool({
+				name,
+				arguments: { ...args, request: { ...request, mode: 'plan' } },
+			});
+			const planId = (preview.structuredContent as { draftId?: unknown })?.draftId;
+			assert(typeof planId === 'string', JSON.stringify(preview));
+			const call = await client.callTool({ name, arguments: { ...args, planId } });
+			t.falsy(call.isError, JSON.stringify(call));
+			const sdk = await runAuthoring(root, request, host);
+			assert(sdk.draftId && sdk.status === 'staged', JSON.stringify(sdk));
+			const result = call.structuredContent as unknown as typeof sdk;
+			t.deepEqual(result, { ...sdk, draftId: result.draftId });
+			const read = (id: string) => fs.readFile(path.join(host.privateRoot, id, 'project', xml), 'utf8');
+			t.is(await read(result.draftId!), await read(sdk.draftId));
+			t.regex(await read(result.draftId!), /Reward/);
+			t.deepEqual(await fs.readFile(path.join(root, xml)), source);
+			host.permissionId = 'revoked';
+			const stale = await client.callTool({ name, arguments: { ...args, planId } });
+			t.true(stale.isError);
+			t.like(stale.structuredContent, { status: 'blocked', blockers: [{ code: 'stale_baseline' }] });
+		} finally {
+			await client.close();
+			await server.close();
+		}
+	}
 });

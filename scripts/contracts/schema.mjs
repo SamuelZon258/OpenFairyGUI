@@ -7,6 +7,7 @@ import { ROOT } from '../repo-utils.mjs';
 
 export const CORE = 'packages/core/src/uam/transaction-contracts.ts';
 export const BACKEND = 'packages/backend/src/runtime.ts';
+export const AUTHORING = 'packages/backend/src/runtime/authoring.ts';
 export const METADATA = 'packages/mcp/src/tool-metadata.ts';
 export const CLI = 'packages/cli/src/contracts.ts';
 export const GENERATED = 'packages/backend/src/generated/contracts.ts';
@@ -33,7 +34,7 @@ export function createContractProgram(root = ROOT, sourceOverrides = {}) {
 		return sourceOverrides[relative] ?? read(file);
 	};
 	const program = ts.createProgram(
-		[CORE, BACKEND, METADATA, CLI].map((file) => path.join(root, file)),
+		[CORE, BACKEND, METADATA, CLI, AUTHORING].map((file) => path.join(root, file)),
 		options,
 		host,
 	);
@@ -126,7 +127,10 @@ export function createSchemaEmitter(checker, root = ROOT, openObjects = false, b
 			}
 		} else if (checker.isArrayType(type) || type.symbol?.name === 'ReadonlyArray') {
 			result = { type: 'array', items: schema(checker.getTypeArguments(type)[0]) };
-		} else if (type.flags & ts.TypeFlags.Object) {
+		} else if (
+			type.flags & ts.TypeFlags.Object ||
+			(type.isIntersection() && type.types.every((part) => part.flags & ts.TypeFlags.Object))
+		) {
 			assert(
 				!type.getCallSignatures().length && !type.getConstructSignatures().length,
 				`Host function cannot cross JSON: ${label}`,

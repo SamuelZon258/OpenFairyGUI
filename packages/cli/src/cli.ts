@@ -2,6 +2,7 @@ import { Command, CommanderError } from 'commander';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { configureJson, parsedCommand, printJsonError, wantsJson } from './utils/json-output.js';
+import { registerAuthorCommand } from './commands/author.js';
 import { registerBackendCapabilitiesCommand } from './commands/backend-capabilities.js';
 import { registerInspectCommand } from './commands/inspect.js';
 import { registerPublishCommand } from './commands/publish.js';
@@ -21,6 +22,7 @@ export function createProgram(): Command {
 	program.description('FairyGUI Headless Authoring CLI').version(PACKAGE_VERSION).showHelpAfterError();
 
 	registerInspectCommand(program);
+	registerAuthorCommand(program);
 	registerPublishCommand(program);
 	registerRestoreCommand(program);
 	registerValidateCommand(program);

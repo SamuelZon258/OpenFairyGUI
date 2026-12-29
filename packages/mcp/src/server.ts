@@ -1,13 +1,13 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { createNodeBackendRuntime } from '@openfairygui/backend/node';
+import { createNodeBackendRuntime, runAuthoring, type AuthorHost, type AuthorInput } from '@openfairygui/backend/node';
 import { createRequire } from 'node:module';
 import { z } from 'zod';
 import { getInstalledDocumentationIndex, readInstalledDocumentation } from '@openfairygui/backend/docs';
 import { isOpenFairyGuiMcpPayloadWithinBudget } from './tool-definitions.js';
 import { registerOpenFairyGuiBackendPrompts } from './prompt-definitions.js';
 import { registerOpenFairyGuiBackendResources } from './resource-definitions.js';
-import { compactToolSchema, CONTRACT_SNAPSHOT } from './contract-schema.js';
+import { compactToolSchema, contractObjectSchema, CONTRACT_SNAPSHOT } from './contract-schema.js';
 import {
 	callOpenFairyGuiBackendTool,
 	type OpenFairyGuiBackendRuntime,
@@ -49,6 +49,8 @@ export const DEFAULT_INSTRUCTIONS = [
 ].join('\n');
 
 export interface CreateOpenFairyGuiMcpServerOptions {
+	/** Opt-in host authority, independent of the low-level runtime and publish hook. */
+	authorHost?: Omit<AuthorHost, 'planId'>;
 	/** Explicit host-owned publishing authority. Absent by default; host validates paths, permissions and plugin policy. */
 	publish?: (input: {
 		projectPath: string;
@@ -158,6 +160,43 @@ export function createOpenFairyGuiMcpServer(options: CreateOpenFairyGuiMcpServer
 	);
 
 	registerOpenFairyGuiBackendResources(server, runtime);
+	if (options.authorHost) {
+		const host = options.authorHost;
+		const input = contractObjectSchema(CONTRACT_SNAPSHOT.author.input);
+		const output = contractObjectSchema(CONTRACT_SNAPSHOT.author.output);
+		server.registerTool(
+			'openfairygui_host_author',
+			{
+				title: 'Plan or stage a project draft through the host',
+				description:
+					'Explicit plan or draft only. Use the plan draftId as planId to require the same saved sources and permissions. Never writes live files.',
+				inputSchema: compactToolSchema(
+					() => input,
+					'input',
+					(value) =>
+						isOpenFairyGuiMcpPayloadWithinBudget(value) &&
+						Buffer.byteLength(JSON.stringify(value)) <= 8 * 1024 * 1024,
+				),
+				outputSchema: compactToolSchema(() => output, 'output'),
+				_meta: { 'openfairygui/contractDigest': CONTRACT_SNAPSHOT.digest },
+				annotations: {
+					readOnlyHint: false,
+					destructiveHint: false,
+					idempotentHint: false,
+					openWorldHint: false,
+				},
+			},
+			async (args: Record<string, unknown>) => {
+				const { projectPath, request, planId } = args as unknown as AuthorInput;
+				const result = await runAuthoring(projectPath, request, { ...host, planId });
+				return {
+					isError: result.status === 'blocked',
+					structuredContent: { ...result },
+					content: [{ type: 'text' as const, text: result.blockers[0]?.code ?? result.status }],
+				};
+			},
+		);
+	}
 	if (options.publish) {
 		server.registerTool(
 			'openfairygui_host_publish',

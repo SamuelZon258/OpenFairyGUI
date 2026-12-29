@@ -139,6 +139,27 @@ CLI 提供独立的只读检查与 JSON 报告：
 
 发布及可信本地产物的受限恢复由 CLI / Node 工作流执行；MCP 提供会话编辑能力。发布前检查实际验证报告，输出目录、插件和恢复边界见[发布与恢复示例](./examples.md)。
 
+## 在副本中创作
+
+若已保存的工程有 `Main/MainView` 且只有一个名为 `title` 的文本节点，将以下内容保存为 `intent.yaml`。也可用同结构 JSON。仅接受单份 UTF-8 数据，拒绝重复键、标签、锚点、别名和非有限数值。
+
+```yaml
+component: Main/MainView
+patch:
+  - kind: set
+    target: title
+    props: {text: Reward}
+```
+
+```bash
+ofgui author ./MyProject --request intent.yaml --mode plan --json
+ofgui author ./MyProject --request intent.yaml --mode draft --plan-id "<draftId>" --json
+```
+
+将 `<draftId>` 替换为 `planned` 结果中的 `result.draftId`。`stale_baseline` 表示须重新预演；不要去掉句柄盲重试。独立草稿可以不带 `--plan-id`。若文件已声明 `mode`，它必须和命令行一致。只有显式 `plan`、`draft` 可用；默认完整流程、预览、保存到原工程和发布均阻塞。
+
+CLI 只授权选择的工程。宿主私有目录默认为用户主目录下的 `.openfairygui-author`；受信启动环境可用 `OPENFAIRYGUI_AUTHOR_STORE` 指定独立绝对路径。只返回标识，不打印副本路径。权限、SDK 和可选 MCP 接入见[契约](./contracts.md)。
+
 ## TypeScript SDK
 
 在自己的宿主中安装所需包，并与已有 OpenFairyGUI 包保持同一版本。下面是稳定版命令；若前面选择了预发布通道，这里的每个包也加上 `@next`：
@@ -165,5 +186,5 @@ console.log(report.projectType, report.totals.packages);
 <!-- product-facts:start -->
 Package: `0.7.0` · Backend contract: `4.0.0` · Capability schema: `15`
 
-Operations: 42 · Backend methods: 17 · CLI commands: 16 · Diagnostic codes: 106
+Operations: 42 · Backend methods: 17 · CLI commands: 17 · Diagnostic codes: 106
 <!-- product-facts:end -->

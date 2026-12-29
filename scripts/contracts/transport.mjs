@@ -41,6 +41,12 @@ export function boundInput(shape, definitions, operation = false) {
 			constrain(shape, name, { minLength: 1 });
 		for (const name of ['expectedRevision', 'limit']) constrain(shape, name, { type: 'integer', minimum: 0 });
 		constrain(shape, 'operations', { minItems: 1, maxItems: 1000 });
+		if (shape.properties.request) {
+			constrain(shape, 'projectPath', { maxLength: 4096 });
+			constrain(shape, 'planId', identifier);
+			const request = dereference(shape.properties.request, definitions);
+			for (const name of ['children', 'patch']) constrain(request, name, { maxItems: 1000 });
+		}
 		if (shape.properties.target) {
 			for (const variant of dereference(shape.properties.target, definitions).anyOf ?? [])
 				boundInput(dereference(variant, definitions), definitions, true);

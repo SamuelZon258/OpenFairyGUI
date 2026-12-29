@@ -23,6 +23,7 @@ export interface ContractSnapshot {
 		}
 	>;
 	cli: Record<string, ContractSchema>;
+	author: { input: ContractSchema; output: ContractSchema };
 	$defs: Record<string, ContractSchema>;
 	diagnostics: BackendDiagnosticGuide[];
 }

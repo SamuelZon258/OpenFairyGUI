@@ -139,6 +139,27 @@ To publish the saved project, explicitly choose an output directory:
 
 Publishing and limited recovery of trusted local artifacts run through CLI / Node workflows; MCP provides session editing. Inspect the actual validation report before publishing. See the [publish and recovery examples](./examples.md) for output, plugin, and recovery boundaries.
 
+## Author on a copy
+
+For a saved project with one text node named `title` in `Main/MainView`, save this as `intent.yaml`. Equivalent JSON works too. Use a single UTF-8 data document without duplicate keys, tags, anchors, aliases or non-finite numbers.
+
+```yaml
+component: Main/MainView
+patch:
+  - kind: set
+    target: title
+    props: {text: Reward}
+```
+
+```bash
+ofgui author ./MyProject --request intent.yaml --mode plan --json
+ofgui author ./MyProject --request intent.yaml --mode draft --plan-id "<draftId>" --json
+```
+
+Replace `<draftId>` with `result.draftId` from a `planned` response. On `stale_baseline`, plan again rather than dropping the handle and retrying. A standalone draft can omit `--plan-id`. A file's `mode` must agree with the command line. Only explicit `plan` and `draft` are available. The default full workflow, preview, saving to the original and publishing are blocked.
+
+The CLI authorizes only the selected project. Private storage defaults to `.openfairygui-author` under the user's home directory. The trusted launch environment may set `OPENFAIRYGUI_AUTHOR_STORE` to a separate absolute path. Results give IDs, not copy paths. See [contracts](./contracts.md) for authorization, SDK and optional MCP integration.
+
 ## TypeScript SDKs
 
 Install the packages your host needs, keeping their version aligned with any existing OpenFairyGUI packages. The command below uses stable releases; if you chose the prerelease channel above, add `@next` to each package here too:
@@ -165,5 +186,5 @@ console.log(report.projectType, report.totals.packages);
 <!-- product-facts:start -->
 Package: `0.7.0` · Backend contract: `4.0.0` · Capability schema: `15`
 
-Operations: 42 · Backend methods: 17 · CLI commands: 16 · Diagnostic codes: 106
+Operations: 42 · Backend methods: 17 · CLI commands: 17 · Diagnostic codes: 106
 <!-- product-facts:end -->

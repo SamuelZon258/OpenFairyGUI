@@ -1,0 +1,329 @@
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import {
+	materializeUamProject,
+	normalizeUamProject,
+	projectSourceFiles,
+	type UamProject,
+} from '@openfairygui/core/uam';
+import { compileIntent, type EditPlan } from '@openfairygui/functions';
+import type { BackendFileSystem, BackendResult, BackendRuntime, BackendTransactionPreview } from '../runtime.js';
+import type { AuthorHost, AuthorRequest, AuthorResult, Draft } from '../runtime/authoring.js';
+import { captureProject } from './capture-project.js';
+import { authorize, checkEntry, checkPlan, DraftFailure, hash, inventory, statIfPresent } from './authoring-storage.js';
+
+function fail(code: string, next: string): never {
+	throw new DraftFailure(code, next);
+}
+function stale(): never {
+	fail('stale_baseline', 'Plan again against the saved project and current authorization.');
+}
+function mismatch(): never {
+	fail('candidate_mismatch', 'Inspect unexpected file or model changes before planning again.');
+}
+function fidelity(): never {
+	fail(
+		'uam_fidelity_unsupported',
+		'Use a complete project that can be serialized without changing unrequested bytes.',
+	);
+}
+
+// Snapshot only data, without invoking getters, toJSON or iterators supplied by a caller.
+function requestData(value: unknown, depth = 0, budget = { nodes: 100_000 }): unknown {
+	if (depth > 32 || --budget.nodes < 0) fail('invalid_request', 'Use a bounded data-only request.');
+	if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))
+		return value;
+	if (typeof value === 'object' && value) {
+		const array = Array.isArray(value);
+		const proto = Object.getPrototypeOf(value);
+		const keys = Object.keys(value);
+		if (
+			(array
+				? proto === Array.prototype && keys.length === value.length && keys.every((key, i) => key === String(i))
+				: proto === Object.prototype || proto === null) &&
+			Reflect.ownKeys(value).length === keys.length + Number(array)
+		) {
+			const entries = keys.map((key) => {
+				const descriptor = Object.getOwnPropertyDescriptor(value, key)!;
+				if (!('value' in descriptor)) fail('invalid_request', 'Use data fields, not accessors.');
+				return [key, requestData(descriptor.value, depth + 1, budget)] as const;
+			});
+			return array ? entries.map(([, item]) => item) : Object.fromEntries(entries);
+		}
+	}
+	fail('invalid_request', 'Use only JSON data.');
+}
+
+function data<T>(result: BackendResult<T>) {
+	if (!result.ok) fail(result.error.code, 'Check the saved project and retry in a new session.');
+	return result.data;
+}
+
+function validatedProject(runtime: BackendRuntime, sessionId: string, revision: number) {
+	const state = data(runtime.readSessionState({ sessionId, expectedRevision: revision }));
+	if (state.revision !== revision) stale();
+	if (!state.readComplete) fail('validation_incomplete', 'Resolve incomplete source reads before retrying.');
+	if (state.uamFidelity !== 'full') fidelity();
+	const validation = runtime.validateSession({ sessionId });
+	const report = data(validation);
+	if (validation.meta.revision !== revision) stale();
+	if (!report.complete || report.status === 'incomplete')
+		fail('validation_incomplete', 'Provide all required project sources and decoding capabilities.');
+	if (report.status !== 'valid') fail('validation_failed', 'Resolve project validation errors before continuing.');
+	return state.project;
+}
+
+async function withSession<T>(
+	runtime: BackendRuntime,
+	projectPath: string,
+	work: (sessionId: string, revision: number) => Promise<T>,
+) {
+	const opened = data(await runtime.openSession({ projectPath }));
+	const { sessionId, revision } = opened;
+	try {
+		if (!opened.lockHeld || opened.dirty || opened.canonicalProjectPath !== path.dirname(projectPath)) mismatch();
+		return await work(sessionId, revision);
+	} finally {
+		data(await runtime.closeSession({ sessionId }));
+	}
+}
+
+// ProjectWriter projects every serialized model field. Primary bytes are omitted by readSessionState;
+// validation checks them in the session and the raw inventory protects them and all unmodeled files.
+async function projection(project: UamProject, fairy: string) {
+	const { files } = await captureProject(materializeUamProject(project), fairy);
+	return new Map([...files].map(([name, content]) => [name, hash(content)]));
+}
+
+// An existing component edit owns its XML, not the package descriptor. A new component or
+// resource-level image edit also needs the corresponding descriptor. No intent owns a deletion.
+async function checkedImpact(
+	project: UamProject,
+	plan: EditPlan,
+	preview: BackendTransactionPreview,
+	candidate: string,
+) {
+	const sources = projectSourceFiles(project);
+	const targets = new Set<string>();
+	for (const op of plan.operations) {
+		if (!('selector' in op && 'packageId' in op.selector)) mismatch();
+		const pkg = op.selector.packageId;
+		if (op.kind === 'addComponent') {
+			const descriptor = sources.get(`${pkg}/package.xml`);
+			if (!descriptor) mismatch();
+			const folder = `assets/${descriptor.packageName}`;
+			targets.add(`${folder}/package.xml`);
+			targets.add(path.posix.join(folder, op.component.path, `${op.component.name}.xml`));
+		} else {
+			const resourceId =
+				op.kind === 'setImageResourceProps'
+					? op.selector.resourceId
+					: 'componentResourceId' in op.selector
+						? op.selector.componentResourceId
+						: mismatch();
+			const source = sources.get(`${pkg}/${resourceId}`);
+			if (!source) mismatch();
+			const folder = `${source.branch ? `assets_${source.branch}` : 'assets'}/${source.packageName}`;
+			targets.add(
+				op.kind === 'setImageResourceProps'
+					? `${folder}/${source.branch ? 'package_branch.xml' : 'package.xml'}`
+					: path.posix.join(folder, source.path, source.fileName),
+			);
+		}
+	}
+	const files: string[] = [];
+	for (const change of preview.impact.files) {
+		for (const name of change.path.split('/')) checkEntry(name);
+		if (change.change === 'removed') mismatch();
+		if (change.kind === 'directory') {
+			if (![...targets].some((name) => name.startsWith(change.path + '/'))) mismatch();
+		} else {
+			if (!targets.has(change.path)) mismatch();
+			if (change.change === 'added' && (await statIfPresent(path.join(candidate, change.path))))
+				fail('source_occupied', 'Choose a new component path; an existing file is not owned by this intent.');
+			files.push(change.path);
+		}
+	}
+	if (!files.length) mismatch();
+	return files.sort();
+}
+
+export function authorEvidence(plan: EditPlan) {
+	return [...plan.affected, ...plan.warnings];
+}
+
+export async function stageNodeDraft(
+	projectPath: string,
+	request: AuthorRequest,
+	host: AuthorHost,
+	fileSystem: BackendFileSystem,
+	createRuntime: NonNullable<AuthorHost['createRuntime']>,
+): Promise<Draft | AuthorResult> {
+	let work: string | undefined;
+	let recovery: { id: string; baseline: string; request: AuthorRequest } | undefined;
+	let retained = false;
+	let phase = 'authorization';
+	try {
+		const intent = requestData(request) as AuthorRequest;
+		if (!intent || (intent.mode !== 'plan' && intent.mode !== 'draft'))
+			fail(
+				'mode_unavailable',
+				'Explicitly request plan or draft. Full editing, preview, save and publish are unavailable.',
+			);
+		const { mode, ...description } = intent;
+		const { planId } = host;
+		if (planId !== undefined && mode !== 'draft') stale();
+		const scope = await authorize(fileSystem, projectPath, host);
+		const { root, privateRoot, fairyPath } = scope;
+		const fairy = path.basename(fairyPath);
+		const { getInstalledDocumentationVersion } = await import('../docs.js');
+		const version = getInstalledDocumentationVersion();
+		const source = await inventory(root, fairy);
+		// Page order is meaningful. Do not sort request maps or normalize raw file bytes.
+		const baseline = hash(JSON.stringify({ scope, version, description, files: [...source] }));
+		if (planId !== undefined) await checkPlan(privateRoot, planId, baseline);
+		async function current() {
+			if (
+				!isDeepStrictEqual(scope, await authorize(fileSystem, projectPath, host)) ||
+				!isDeepStrictEqual(source, await inventory(root, fairy))
+			)
+				stale();
+			if (planId !== undefined) await checkPlan(privateRoot, planId, baseline);
+		}
+		phase = 'copy';
+		await fs.mkdir(privateRoot, { mode: 0o700 }).catch((error: NodeJS.ErrnoException) => {
+			if (error.code !== 'EEXIST') throw error;
+		});
+		if (!isDeepStrictEqual(scope, await authorize(fileSystem, projectPath, host))) stale();
+		const id = randomUUID();
+		const directory = path.join(privateRoot, id);
+		await fs.mkdir(directory, { mode: 0o700 });
+		work = directory;
+		const candidate = path.join(directory, 'project');
+		const copy = path.join(candidate, fairy);
+		if (
+			!isDeepStrictEqual(source, await inventory(root, fairy, candidate)) ||
+			!isDeepStrictEqual(source, await inventory(candidate))
+		)
+			stale();
+		const runtime = createRuntime({ allowedProjectRoots: [candidate] });
+		phase = 'preflight';
+		const prepared = await withSession(runtime, copy, async (sessionId, revision) => {
+			const project = validatedProject(runtime, sessionId, revision);
+			const before = await projection(project, fairy);
+			for (const [name, digest] of before) if (source.get(name) !== digest) fidelity();
+			const plan = compileIntent(project, intent);
+			if (plan.blockers.length || !plan.operations.length) return { plan };
+			const input = { sessionId, expectedRevision: revision, operations: plan.operations };
+			const preview = data(await runtime.preflightTransaction(input));
+			if (
+				preview.baseRevision !== revision ||
+				preview.projectedRevision !== revision + 1 ||
+				data(runtime.getSession({ sessionId })).revision !== revision
+			)
+				stale();
+			if (preview.persistence.uamFidelity !== 'full') fidelity();
+			const projected = await checkedImpact(project, plan, preview, candidate);
+			if (mode === 'plan') return { plan, changedSources: projected };
+			await current();
+			phase = 'apply';
+			recovery = { id, baseline, request: intent };
+			const applied = data(await runtime.applyTransaction(input));
+			if (applied.revision !== preview.projectedRevision || !applied.dirty) stale();
+			const edited = validatedProject(runtime, sessionId, applied.revision);
+			const after = await projection(edited, fairy);
+			const expected = new Map(source);
+			for (const name of before.keys()) if (!after.has(name)) mismatch();
+			for (const [name, digest] of after) {
+				if (!before.has(name) && source.has(name)) mismatch();
+				expected.set(name, digest);
+			}
+			const changes = [...expected.keys()].filter((name) => expected.get(name) !== source.get(name)).sort();
+			if (!isDeepStrictEqual(changes, projected)) mismatch();
+			for (const change of preview.impact.files)
+				if (change.kind === 'directory' && change.change === 'added') expected.set(change.path, 'directory');
+			phase = 'save';
+			const saved = data(await runtime.saveSession({ sessionId, expectedRevision: applied.revision }));
+			const actual = data(runtime.getSession({ sessionId }));
+			if (
+				saved.revision !== applied.revision ||
+				actual.revision !== saved.revision ||
+				actual.lastSavedRevision !== saved.revision ||
+				actual.dirty
+			)
+				stale();
+			return { plan, expected, edited, changedSources: changes };
+		});
+		const { plan, changedSources } = prepared;
+		const evidence = authorEvidence(plan);
+		if (plan.blockers.length) return { status: 'blocked', blockers: plan.blockers, evidence };
+		await current();
+		if (!plan.operations.length) return { status: 'unchanged', blockers: [], evidence };
+		const manifest = path.join(directory, 'manifest.json');
+		if (mode === 'plan') {
+			await fs.rm(candidate, { recursive: true });
+			await fs.writeFile(
+				manifest,
+				JSON.stringify({ id, baseline, status: 'planned', version, evidence, changedSources }),
+				{ flag: 'wx' },
+			);
+			retained = true;
+			return { status: 'planned', draftId: id, blockers: [], evidence };
+		}
+		phase = 'reopen';
+		if (!prepared.expected || !prepared.edited || !isDeepStrictEqual(await inventory(candidate), prepared.expected))
+			mismatch();
+		const reopened = await withSession(runtime, copy, async (sessionId, revision) =>
+			validatedProject(runtime, sessionId, revision),
+		);
+		if (!isDeepStrictEqual(normalizeUamProject(reopened), normalizeUamProject(prepared.edited))) mismatch();
+		await current();
+		const files = await inventory(candidate);
+		if (!isDeepStrictEqual(files, prepared.expected)) mismatch();
+		const digest = hash(JSON.stringify({ baseline, files: [...files] }));
+		await fs.writeFile(
+			manifest,
+			JSON.stringify({
+				id,
+				status: 'staged',
+				baseline,
+				digest,
+				version,
+				evidence,
+				changedSources,
+				files: [...files],
+			}),
+			{ flag: 'wx' },
+		);
+		retained = true;
+		return { id, baseline, digest, projectPath: copy, plan };
+	} catch (error) {
+		const { code, next } =
+			error instanceof DraftFailure
+				? error
+				: new DraftFailure('authoring_failed', 'Check the project and host storage before retrying.');
+		const result: AuthorResult = {
+			status: 'blocked',
+			blockers: [{ code, target: phase, candidates: [], next }],
+			evidence: [],
+		};
+		if (work && recovery) {
+			retained = true;
+			result.draftId = recovery.id;
+			try {
+				await fs.writeFile(
+					path.join(work, 'manifest.json'),
+					JSON.stringify({ ...recovery, status: 'blocked', phase, code }),
+					{ flag: 'wx' },
+				);
+			} catch {
+				result.evidence.push('recovery_manifest_unavailable');
+			}
+		}
+		return result;
+	} finally {
+		if (work && !retained) await fs.rm(work, { recursive: true, force: true }).catch(() => undefined);
+	}
+}
