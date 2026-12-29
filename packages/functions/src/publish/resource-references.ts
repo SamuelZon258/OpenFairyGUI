@@ -30,6 +30,7 @@ interface ReferenceTransition {
 }
 
 interface ReferenceChild extends HasOptionalFont {
+	propertyType?: string;
 	getPackageId?(): string;
 	getSrc?(): string;
 	getUrl?(): string;
@@ -75,19 +76,33 @@ export interface PackageResourceReferences {
 	packageIds: Set<string>;
 }
 
+// Only these encoded fields can change IDs. Other URLs (gears, overrides,
+// transition values, named URLs, etc.) must already name an emitted destination.
+type ReferenceEncoding = 'literal' | 'local' | 'image';
 interface ReferenceScan extends PackageResourceReferences {
 	packages: Package[];
-	visit?: (packageId: string, resourceId: string) => void;
+	visit?: (packageId: string, resourceId: string, encoding?: ReferenceEncoding) => void;
 }
 
-function addReference(target: ReferenceScan, ownerPackageId: string, packageId: string, resourceId: string): void {
-	target.visit?.(packageId, resourceId);
+function addReference(
+	target: ReferenceScan,
+	ownerPackageId: string,
+	packageId: string,
+	resourceId: string,
+	encoding: ReferenceEncoding = 'literal',
+): void {
+	target.visit?.(packageId, resourceId, encoding);
 	if (!packageId || !resourceId) return;
 	if (packageId === ownerPackageId) target.localResourceIds.add(resourceId);
 	else target.packageIds.add(packageId);
 }
 
-function addUiReference(target: ReferenceScan, ownerPackageId: string, value: string | null | undefined): void {
+function addUiReference(
+	target: ReferenceScan,
+	ownerPackageId: string,
+	value: string | null | undefined,
+	remap = false,
+): void {
 	if (!value?.startsWith('ui://')) return;
 	const reference = value.slice(5);
 	const slashIndex = reference.indexOf('/');
@@ -109,14 +124,19 @@ function addUiReference(target: ReferenceScan, ownerPackageId: string, value: st
 		return;
 	}
 	if (reference.length > 8) {
-		addReference(target, ownerPackageId, reference.slice(0, 8), reference.slice(8));
+		addReference(target, ownerPackageId, reference.slice(0, 8), reference.slice(8), remap ? 'local' : 'literal');
 	} else target.visit?.('', reference);
 }
 
-function addTextReferences(target: ReferenceScan, ownerPackageId: string, value: string | null | undefined): void {
+function addTextReferences(
+	target: ReferenceScan,
+	ownerPackageId: string,
+	value: string | null | undefined,
+	remap = false,
+): void {
 	if (!value) return;
 	for (const match of value.matchAll(/ui:\/\/(?:[0-9a-z_-]+\/[0-9a-z_-]+|[0-9a-z]{9,})/giu)) {
-		addUiReference(target, ownerPackageId, match[0]);
+		addUiReference(target, ownerPackageId, match[0], remap);
 	}
 }
 
@@ -166,12 +186,19 @@ function collectComponentReferences(
 		const sourceId = child.getSrc?.();
 		const sourcePackageId = child.getPackageId?.()?.trim() || ownerPackageId;
 		if (sourceId?.startsWith('ui://')) addUiReference(target, ownerPackageId, sourceId);
-		else if (sourceId) addReference(target, ownerPackageId, sourcePackageId, sourceId);
+		else if (sourceId)
+			addReference(
+				target,
+				ownerPackageId,
+				sourcePackageId,
+				sourceId,
+				child.propertyType === 'GImage' ? 'image' : 'local',
+			);
 		else if (sourcePackageId !== ownerPackageId) target.visit?.(sourcePackageId, '');
 		if (sourcePackageId !== ownerPackageId) target.packageIds.add(sourcePackageId);
 
 		addFontReferences(target, ownerPackageId, child.getFont?.(), doc);
-		if (!child.getAutoClearText?.()) addTextReferences(target, ownerPackageId, child.getText?.());
+		if (!child.getAutoClearText?.()) addTextReferences(target, ownerPackageId, child.getText?.(), true);
 		for (const reference of [
 			child.getClearOnPublish?.() ? undefined : child.getUrl?.(),
 			child.getDefaultItem?.(),
@@ -187,15 +214,15 @@ function collectComponentReferences(
 			child.getHeaderRes?.(),
 			child.getFooterRes?.(),
 		]) {
-			addUiReference(target, ownerPackageId, reference);
+			addUiReference(target, ownerPackageId, reference, true);
 		}
 		for (const item of child.getInstanceAutoClearItems?.() ? [] : (child.getInstanceComboItems?.() ?? [])) {
-			addUiReference(target, ownerPackageId, item.icon);
+			addUiReference(target, ownerPackageId, item.icon, true);
 		}
 		for (const item of child.getAutoClearItems?.() ? [] : (child.getListItems?.() ?? [])) {
-			addUiReference(target, ownerPackageId, item.icon);
-			addUiReference(target, ownerPackageId, item.selectedIcon);
-			addUiReference(target, ownerPackageId, item.url);
+			addUiReference(target, ownerPackageId, item.icon, true);
+			addUiReference(target, ownerPackageId, item.selectedIcon, true);
+			addUiReference(target, ownerPackageId, item.url, true);
 			addOverrideReferences(target, ownerPackageId, item.propertyOverrides);
 		}
 		addOverrideReferences(target, ownerPackageId, child.getPropertyOverrides?.());
@@ -214,9 +241,9 @@ function collectComponentReferences(
 	}
 
 	addFontReferences(target, ownerPackageId, referenceComponent.getFont?.(), doc);
+	addUiReference(target, ownerPackageId, referenceComponent.getAddedToStageSound?.());
+	addUiReference(target, ownerPackageId, referenceComponent.getRemovedFromStageSound?.());
 	for (const reference of [
-		referenceComponent.getAddedToStageSound?.(),
-		referenceComponent.getRemovedFromStageSound?.(),
 		referenceComponent.getDropdown?.(),
 		referenceComponent.getHeaderRes?.(),
 		referenceComponent.getFooterRes?.(),
@@ -224,7 +251,7 @@ function collectComponentReferences(
 		referenceComponent.getHzScrollBarRes?.(),
 		referenceComponent.getSound?.(),
 	]) {
-		addUiReference(target, ownerPackageId, reference);
+		addUiReference(target, ownerPackageId, reference, true);
 	}
 	for (const transition of referenceComponent.listTransitions?.() ?? []) {
 		for (const item of transition.listItems?.() ?? []) {

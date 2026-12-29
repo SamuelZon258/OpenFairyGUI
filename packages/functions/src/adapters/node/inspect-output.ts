@@ -43,6 +43,7 @@ function inspectCode(expected: CodeContract[], artifacts: Artifacts) {
 }
 
 export interface Artifacts {
+	references: Array<{ packageId: string; id: string; foreign: boolean }>;
 	facts: OutputFacts;
 	claim(role: PublishPlan['outputs'][number]['role'], file: string, owner?: string): Buffer;
 }
@@ -79,6 +80,7 @@ async function observe(plan: PublishPlan, run: PublishRun, binding: RunInspectio
 	}
 	// A name decoded from a binary or proposed by a plugin contract never becomes an open path.
 	const artifacts: Artifacts = {
+		references: [],
 		facts,
 		claim(role, file, owner) {
 			const output = plan.outputs.find((o) => o.role === role && o.path === file && o.package === owner);
@@ -93,6 +95,23 @@ async function observe(plan: PublishPlan, run: PublishRun, binding: RunInspectio
 			await inspectPackage(document, pkg, candidate.packages.find((p) => p.id === pkg.getId())!, plan, artifacts);
 		} catch {
 			facts.failures.push(`package:${pkg.getName()}`);
+		}
+	}
+	// A selected package must resolve from independently decoded bytes. A load-only
+	// dependency can establish only an expected exported destination, never ownership.
+	const available = new Map<string, boolean>();
+	for (const pkg of facts.packages)
+		for (const resource of pkg.resources) available.set(`${pkg.id}/${resource.id}`, resource.exported);
+	for (const { packageId, id } of plan.resources) {
+		const name = document.getRoot().getPackageById(packageId)!.getName();
+		if (plan.loadPackages.includes(name) && !plan.publishPackages.includes(name))
+			available.set(`${packageId}/${id}`, true);
+	}
+	for (const { packageId, id, foreign } of artifacts.references) {
+		const exported = available.get(`${packageId}/${id}`);
+		if (exported === undefined || (foreign && !exported)) {
+			facts.failures.push('unresolved_reference');
+			break;
 		}
 	}
 	try {

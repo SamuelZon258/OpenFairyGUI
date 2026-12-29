@@ -107,3 +107,63 @@ export function componentFacts(component: UamComponentModel, expected = false) {
 		})),
 	};
 }
+
+// Apply only mappings implemented by the runtime lane. Named URLs, gear values,
+// property overrides and transition references are not rewritten.
+export function expectedComponent(
+	component: UamComponentModel,
+	owner: string,
+	destinations: ReadonlyMap<string, string>,
+) {
+	const target = (packageId: string, id: string) => destinations.get(`${packageId}/${id}`) ?? id;
+	const prefix = `ui://${owner}`;
+	const url = (value: string) =>
+		value.startsWith(prefix) && !value.startsWith(prefix + '/')
+			? prefix + target(owner, value.slice(prefix.length))
+			: value;
+	const scroll = (
+		value: Pick<UamComponentModel['properties'], 'vtScrollBarRes' | 'hzScrollBarRes' | 'headerRes' | 'footerRes'>,
+	) => {
+		for (const field of ['vtScrollBarRes', 'hzScrollBarRes', 'headerRes', 'footerRes'] as const)
+			value[field] = url(value[field]);
+	};
+	const expected = structuredClone(component);
+	const props = expected.properties;
+	scroll(props);
+	props.sound = url(props.sound);
+	props.dropdown = url(props.dropdown);
+	for (const node of expected.displayList) {
+		if ('resource' in node) {
+			const ref = node.resource;
+			const pkg = ref.packageId || owner;
+			if (pkg === owner || node.kind === 'image') ref.resourceId = target(pkg, ref.resourceId);
+			if (pkg === owner) ref.packageId = '';
+		}
+		if ('src' in node && (!('packageId' in node) || !node.packageId || node.packageId === owner)) {
+			node.src = target(owner, node.src);
+			if ('packageId' in node) node.packageId = '';
+		}
+		if ('text' in node) node.text = node.text.replace(/ui:\/\/[0-9a-z]+/gi, url);
+		if ('url' in node) node.url = url(node.url);
+		if ('sound' in node) node.sound = url(node.sound);
+		if ('icon' in node) node.icon = url(node.icon);
+		if ('selectedIcon' in node) node.selectedIcon = url(node.selectedIcon);
+		if (node.kind === 'comboBox') node.icons = node.icons.map(url);
+		if ('listItems' in node) {
+			scroll(node);
+			node.defaultItem = url(node.defaultItem);
+			for (const item of node.listItems)
+				for (const field of ['url', 'icon', 'selectedIcon'] as const)
+					if (item[field]) item[field] = url(item[field]);
+		}
+		if (node.kind === 'component' && node.instanceProperties) {
+			const instance = node.instanceProperties;
+			if ('sound' in instance) instance.sound = url(instance.sound);
+			if ('icon' in instance) instance.icon = url(instance.icon);
+			if ('selectedIcon' in instance) instance.selectedIcon = url(instance.selectedIcon);
+			if (instance.extensionType === 'ComboBox')
+				for (const item of instance.items) if (item.icon) item.icon = url(item.icon);
+		}
+	}
+	return componentFacts(expected, true);
+}

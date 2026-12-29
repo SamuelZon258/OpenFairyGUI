@@ -99,6 +99,7 @@ function localReferences(item: UamComponentResource) {
 }
 function classify(before: UamProject, after: UamProject) {
 	const changed = new Set<string>();
+	const targets: Array<{ packageId: string; sourceId: string; packageName: string }> = [];
 	ensure(
 		equal({ ...before, packages: [] }, { ...after, packages: [] }) &&
 			before.packages.length === after.packages.length,
@@ -111,27 +112,25 @@ function classify(before: UamProject, after: UamProject) {
 			const previous = resources.get(item.id);
 			resources.delete(item.id);
 			if (equal(previous, item)) continue;
-			if (!previous) {
-				changed.add(pkg.name);
-				continue;
-			}
-			ensure(item.kind === previous.kind);
+			if (previous) ensure(item.kind === previous.kind);
 			let type = false;
-			if (item.kind === 'component' && previous.kind === 'component') {
+			if (item.kind === 'component' && previous?.kind === 'component') {
 				const current = localReferences(item);
 				const original = localReferences(previous);
 				if (equal(current, original)) continue;
 				type = item.exported && !equal(api(current), api(original));
 			}
-			changed.add(`${type ? 'type:' : ''}${pkg.id}/${item.id}`);
+			targets.push({ packageId: pkg.id, sourceId: item.id, packageName: pkg.name });
+			changed.add(!previous ? pkg.name : `${type ? 'type:' : ''}${pkg.id}/${item.id}`);
 		}
 		ensure(!resources.size);
 	}
 	ensure(changed.size);
-	return [...changed].sort();
+	return { changed: [...changed].sort(), targets };
 }
 
 interface Preparation {
+	targets: PublishPlan['resources'];
 	ctx: Context;
 	changed: string[];
 	original?: PublishPlan;
@@ -232,7 +231,12 @@ async function publish(
 	});
 	const observed = await inspectOutput(plan, run);
 	const verified = verifyOutput(plan, run, observed);
-	if (!verified.ok || verified.digest !== sum) {
+	const delivered =
+		unedited ||
+		prepared.targets.every(({ packageId, id }) =>
+			observed.packages.some((pkg) => pkg.id === packageId && pkg.resources.some((item) => item.id === id)),
+		);
+	if (!verified.ok || verified.digest !== sum || !delivered) {
 		workflow.diagnose?.(verified);
 		result.blockers.push(
 			issue(
@@ -341,6 +345,8 @@ export async function runNodeAuthoring(
 			let ctx: Context | undefined;
 			let original: PublishPlan | undefined, projected: PublishPlan | undefined;
 			let changed: string[] = [];
+			let edits: ReturnType<typeof classify>['targets'] = [];
+			const targets: PublishPlan['resources'] = [];
 			if (typeof commit.acquireExclusive !== 'function')
 				blockers.push(issue('exclusive_required', 'authorization', 'Arrange exclusive access before editing.'));
 			if (publishing) {
@@ -358,7 +364,7 @@ export async function runNodeAuthoring(
 					)
 						blockers.push(issue('scope_unknown', 'packages', 'Authorize an exact package selection.'));
 					else changed = selection;
-				} else changed = classify(before, after);
+				} else ({ changed, targets: edits } = classify(before, after));
 				const baseline = await preflightNodePublish(fairyPath, changed, commit.publish, system, {
 					exactSelection: saved,
 				});
@@ -369,6 +375,21 @@ export async function runNodeAuthoring(
 				if (!saved) blockers.push(...publishDecisions(candidate, after));
 				original = baseline.plan;
 				projected = candidate.plan;
+				if (projected)
+					for (const { packageId, sourceId, packageName } of edits) {
+						const target = projected.resources.find(
+							(r) => r.packageId === packageId && r.sourceId === sourceId,
+						);
+						if (target && projected.publishPackages.includes(packageName)) targets.push(target);
+						else
+							blockers.push(
+								issue(
+									'target_unpublished',
+									`${packageId}/${sourceId}`,
+									'Save only, or explicitly export or reference this resource on the selected branch.',
+								),
+							);
+					}
 				if (
 					original &&
 					projected &&
@@ -400,7 +421,7 @@ export async function runNodeAuthoring(
 				}
 				if (ctx.profile.preview !== 'none' && typeof preview !== 'function')
 					blockers.push(issue('preview_required', 'preview', 'Provide the required preview adapter.'));
-				prepared = { ctx, changed, original, projected };
+				prepared = { ctx, changed, original, projected, targets };
 				destinations = await destinationBaseline(prepared, workflow, blockers);
 			} catch {
 				blockers.push(

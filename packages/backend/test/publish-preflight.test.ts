@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Document, ProjectType } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import type { PublishProfile } from '@openfairygui/functions';
-import { runPublisher, type PublisherLease } from '@openfairygui/functions/node';
+import { inspectOutput, verifyOutput, runPublisher, type PublisherLease } from '@openfairygui/functions/node';
 import test, { type ExecutionContext } from 'ava';
 import { preflightPublish, type PublishPreflightHost } from '../src/node.js';
 import { hash, inventory } from '../src/services/authoring-storage.js';
@@ -420,10 +420,12 @@ test.serial('P1-3: font evidence never opens unauthorized packages, hardlinks or
 	}
 });
 
-for (const spelling of ['Publish.json', 'publish.json']) {
+for (const scenario of ['Publish.json', 'publish.json', 'named BMFont override']) {
+	const named = scenario === 'named BMFont override';
+	const spelling = named ? 'Publish.json' : scenario;
 	const noncanonical = spelling === 'publish.json';
 	const handoff = noncanonical && process.platform !== 'win32' ? test.skip : test;
-	handoff(`T2 P1-3: preflightPublish to runPublisher with branch variant and ${spelling}`, async (t) => {
+	handoff(`T2 P1-3: preflightPublish to runPublisher with branch variant and ${scenario}`, async (t) => {
 		const { root, doc, pkg, host, profile, run, save } = await fixture(t);
 		doc.getRoot()
 			.setBranches(['en'])
@@ -438,6 +440,50 @@ for (const spelling of ['Publish.json', 'publish.json']) {
 				.setSize(64, 64)
 				.setExported(true),
 		);
+		if (named) {
+			profile.branch = host.branch = 'en';
+			profile.outputs.push({ role: 'atlas', owner: 'package', template: 'Main_atlas0.png', required: true });
+			for (const branch of ['', 'en']) {
+				const glyph = branch ? 'glyphen1' : 'glyph001';
+				const image = doc
+					.createImageResource('glyph')
+					.setFileName('glyph.png')
+					.setId(glyph)
+					.setPath('/')
+					.setBranch(branch)
+					.setWidth(1)
+					.setHeight(1);
+				image.setSourceData(
+					doc
+						.createBuffer()
+						.setURI('/glyph.png')
+						.setData(
+							Buffer.from(
+								'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+								'base64',
+							),
+						),
+				);
+				const font = doc
+					.createFontResource('Digits')
+					.setId(branch ? 'fonten01' : 'font0001')
+					.setFileName('Digits.fnt')
+					.setPath('/')
+					.setBranch(branch)
+					.setExported(true);
+				font.setSourceData(
+					doc
+						.createBuffer()
+						.setURI('/Digits.fnt')
+						.setData(
+							new TextEncoder().encode(
+								`info creator=UIBuilder\ncommon lineHeight=2\nchar id=${branch ? 66 : 65} img=${glyph} xadvance=11\n`,
+							),
+						),
+				);
+				pkg.addResource(image).addResource(font);
+			}
+		}
 		await save();
 		if (noncanonical)
 			await fs.rename(path.join(root, 'settings/Publish.json'), path.join(root, 'settings', spelling));
@@ -446,7 +492,8 @@ for (const spelling of ['Publish.json', 'publish.json']) {
 		const saved = await io.readProject(host.projectPath);
 		t.is(saved.getRoot().getSettings().publish?.branchProcessing, 1);
 		t.deepEqual(saved.getRoot().getPackage('Main')!.listBranchNames(), ['en']);
-		const changed = ['main0001/panel'];
+		if (named) t.is((await run(['main0001/panel'])).plan, undefined);
+		const changed = [named ? 'main0001/panelen' : 'main0001/panel'];
 		const preflight = await run(changed);
 		t.deepEqual(preflight.blockers, []);
 		t.is(preflight.plan?.scope, 'selection');
@@ -478,6 +525,12 @@ for (const spelling of ['Publish.json', 'publish.json']) {
 			drain: async () => true,
 			release: async () => {},
 		};
+		if (named)
+			lease.inspection = {
+				async acquire() {
+					return { current: () => true, async release() {} };
+				},
+			};
 		const dispatch = () => runPublisher(preflight.plan!, sandbox, { acquire: async () => lease });
 		if (noncanonical) {
 			await t.throwsAsync(dispatch, { message: /invalid candidate/ });
@@ -486,10 +539,26 @@ for (const spelling of ['Publish.json', 'publish.json']) {
 			const result = await dispatch();
 			t.deepEqual(
 				result.files.map((file) => file.path),
-				['Main_fui.bytes'],
+				named ? ['Main_atlas0.png', 'Main_fui.bytes'] : ['Main_fui.bytes'],
 			);
 			const binary = await io.readBinary(path.join(sandbox.resourceRoot, 'Main_fui.bytes'));
 			const main = binary.getRoot().getPackage('Main')!;
+			if (named) {
+				const plan = preflight.plan!;
+				t.deepEqual(plan.atlasInputs, ['main0001/glyphen1']);
+				t.deepEqual(plan.resources, [
+					{ packageId: 'main0001', sourceId: 'fonten01', id: 'font0001' },
+					{ packageId: 'main0001', sourceId: 'glyphen1', id: 'glyph001' },
+					{ packageId: 'main0001', sourceId: 'panelen', id: 'panel' },
+				]);
+				t.is(main.listComponents()[0].getWidth(), 64);
+				const font = main.getResourceById('font0001');
+				if (font?.propertyType !== 'FontResource') throw new Error('font missing');
+				t.is(font.listGlyphs()[0].getCharId(), 66);
+				t.is(font.listGlyphs()[0].getImg(), 'glyph001');
+				const report = verifyOutput(plan, result, await inspectOutput(plan, result));
+				t.true(report.ok, report.failures.join(','));
+			}
 			t.deepEqual(main.listBranchNames(), []);
 			t.deepEqual(
 				main.listComponents().map((component) => component.getId()),

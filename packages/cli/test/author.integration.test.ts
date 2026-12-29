@@ -1038,3 +1038,49 @@ test.serial('final same resource ID in another package is a real retarget', asyn
 	t.is(child.getPackageId(), 'other001');
 	t.is(child.getSrc(), 'card');
 });
+for (const visibility of ['new', 'unreachable', 'referenced', 'exported'])
+	test.serial(`final effective target: ${visibility}`, async (t) => {
+		const { root, host, calls } = await authorFixture(t, 'native', 'none', (doc, profile) => {
+			const pkg = doc.getRoot().getPackage('Bag')!.setGenCode(false);
+			profile.outputs = profile.outputs.slice(0, 1);
+			if (visibility !== 'exported') pkg.listComponents()[0].setExported(false);
+			if (visibility === 'referenced')
+				pkg.addResource(
+					doc
+						.createComponent('Owner')
+						.setId('owner')
+						.setPath('/')
+						.setSize(32, 16)
+						.setExported(true)
+						.addChild(doc.createGComponent('instance').setSrc('panel').setId('inst').setSize(32, 16)),
+				);
+		});
+		const before = await liveTree(root);
+		const result = await runAuthoring(
+			root,
+			visibility === 'new'
+				? {
+						component: 'Bag/NewPanel',
+						create: { size: [120, 80] },
+						children: [{ kind: 'text', name: 'title' }],
+					}
+				: edit,
+			host,
+		);
+		if (visibility === 'new' || visibility === 'unreachable') {
+			t.like(result, { status: 'blocked', blockers: [{ code: 'target_unpublished' }] });
+			t.falsy(result.draftId);
+			t.is(calls.length, 0);
+			t.deepEqual(await liveTree(root), before);
+		} else {
+			t.is(result.status, 'committed', JSON.stringify(result));
+			const decoded = await new NodeIO().readBinary(path.join(root, 'ui/Bag_fui.bytes'));
+			const panel = decoded
+				.getRoot()
+				.getPackage('Bag')!
+				.listComponents()
+				.find((c) => c.getId() === 'panel')!;
+			t.is(panel.getExported(), visibility === 'exported');
+			t.is((panel.listChildren()[0] as ReturnType<Document['createGTextField']>).getText(), 'Reward');
+		}
+	});

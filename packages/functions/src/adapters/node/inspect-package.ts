@@ -12,8 +12,8 @@ import {
 	collectPublishedFiles,
 	getPublishedSkeletonDependencyImageIds,
 } from '../../publish/package-context.js';
-import { collectPackageResourceReferences } from '../../publish/resource-references.js';
-import { componentFacts } from './runtime-component.js';
+import { collectPackageResourceReferences, visitComponentReferences } from '../../publish/resource-references.js';
+import { componentFacts, expectedComponent } from './runtime-component.js';
 import type { Artifacts } from './inspect-output.js';
 import { hash } from './run-publisher.js';
 
@@ -247,6 +247,20 @@ export async function inspectPackage(
 	});
 	const pending = new Map(model.resources.map((r) => [r.id, r]));
 	check(pending.size === model.resources.length);
+	const destinations = new Map(plan.resources.map(({ packageId, sourceId, id }) => [`${packageId}/${sourceId}`, id]));
+	const expected = plan.resources.filter((r) => r.packageId === pkg.getId());
+	check(
+		expected.length === pending.size &&
+			expected.every(({ sourceId, id }) => pending.has(id) && context.effectiveResourceIds.get(sourceId) === id),
+	);
+	for (const resource of model.resources) {
+		for (const [index, id] of resource.branchItemIds.entries())
+			if (id) check(pending.get(id)?.branch === model.branchNames[index] && model.branchNames[index]);
+	}
+	for (const component of actual.listComponents())
+		visitComponentReferences(document, actual, component, (packageId, id) =>
+			artifacts.references.push({ packageId, id, foreign: packageId !== model.id }),
+		);
 	const sprites = new Map<string, Uint8Array>();
 	const inputs = new Set(plan.atlasInputs.filter((key) => key.startsWith(pkg.getId() + '/')));
 	for (const item of source.resources) {
@@ -263,12 +277,18 @@ export async function inspectPackage(
 		);
 		check(
 			output.branch === (selection.includeBranches ? item.branch : '') &&
-				isDeepStrictEqual(output.branchItemIds, selection.includeBranches ? item.branchItemIds : []),
+				isDeepStrictEqual(
+					output.branchItemIds,
+					selection.includeBranches && item.branchItemIds.some(Boolean) ? item.branchItemIds : [],
+				),
 		);
 		if (item.kind === 'component') {
 			check(
 				output.kind === 'component' &&
-					isDeepStrictEqual(componentFacts(item.component, true), componentFacts(output.component)),
+					isDeepStrictEqual(
+						expectedComponent(item.component, pkg.getId(), destinations),
+						componentFacts(output.component),
+					),
 			);
 			continue;
 		}

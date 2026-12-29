@@ -43,6 +43,8 @@ export interface PublishPlan {
 	publishPackages: string[];
 	sharedOutputs: string[];
 	fullProposal: string[];
+	/** Selected outputs and exported load-only destinations. Never evidence of delivery. */
+	resources: Array<{ packageId: string; sourceId: string; id: string }>;
 	/** Source identities, not a prediction of atlas page count. */
 	atlasInputs: string[];
 	/** Declared expectations, not evidence of generation or ownership. */
@@ -99,7 +101,8 @@ function impact(doc: Document, changed: string[], branch: string) {
 	const aliases = new Map<string, string>();
 	const inactive = new Set<string>();
 	const artifacts = new Map<Package, PackageArtifacts>();
-	const available = new Set<string>();
+	const emitted = new Map<string, string>();
+	const mappings = new Map<Package, Map<string, string>>();
 	const foreignImages = new Map<Package, Map<string, string>>();
 	const key = (pkg: Package, id: string) => `${pkg.getId()}/${id}`;
 	for (const pkg of packages) {
@@ -127,14 +130,25 @@ function impact(doc: Document, changed: string[], branch: string) {
 		};
 		const looseImages = getPublishedSkeletonDependencyImageIds(pkg, context.exportedResourceIds);
 		foreignImages.set(pkg, publishedImageIds(pkg, context));
-		for (const [sourceId, publishedId] of context.effectiveResourceIds) {
-			available.add(key(pkg, sourceId));
-			available.add(key(pkg, publishedId));
-		}
 		const excluded = new Set(pkg.getSourceAtlasSettings().excludedResourceIds);
+		mappings.set(pkg, context.effectiveResourceIds);
+		for (const [sourceId, id] of context.effectiveResourceIds) {
+			if (
+				excluded.has(sourceId) ||
+				excluded.has(id) ||
+				emitted.has(key(pkg, id)) ||
+				!pkg.getResourceById(sourceId)
+			)
+				return;
+			emitted.set(key(pkg, id), sourceId);
+		}
+		const branchKeys = new Set<string>();
 		for (const item of pkg.listResources()) {
 			const id = item.getId();
 			const identity = key(pkg, id);
+			const branchKey = JSON.stringify([item.getBranch(), item.propertyType, item.getPath(), item.getName()]);
+			if (branchKeys.has(branchKey)) return;
+			branchKeys.add(branchKey);
 			if (!isPublishSegment(id) || id === 'package.xml' || identities.has(identity)) return;
 			const file = looseOutputName(pkg, item, files, looseImages);
 			if (file !== undefined) loose.push(file);
@@ -148,12 +162,14 @@ function impact(doc: Document, changed: string[], branch: string) {
 			if (!context.includeBranches && item.getBranch() && item.getBranch() !== branch) inactive.add(identity);
 			// With bundled branches the binary retains distinct IDs, but a consumer of the
 			// base resource can still bind any variant selected by the runtime.
+			if (context.includeBranches && item.getBranch() && item.getBranchItemIds().some(Boolean)) return;
 			if (context.includeBranches && !item.getBranch()) {
 				for (const [i, variant] of item.getBranchItemIds().entries()) {
 					if (!variant) continue;
 					const linked = pkg.getResourceById(variant);
 					if (
 						!linked ||
+						(effective && !emitted.has(key(pkg, variant))) ||
 						linked.getBranch() !== pkg.listBranchNames()[i] ||
 						linked.propertyType !== item.propertyType ||
 						linked.getName() !== item.getName() ||
@@ -174,7 +190,9 @@ function impact(doc: Document, changed: string[], branch: string) {
 		for (const [fontId, images] of fonts.images) {
 			if (
 				context.publishedResourceIds.has(fontId) &&
-				images.some((id) => !available.has(key(pkg, id)) || looseImages.has(id))
+				images.some(
+					(id) => !emitted.has(key(pkg, context.effectiveResourceIds.get(id) ?? id)) || looseImages.has(id),
+				)
 			)
 				fonts.issues.push(
 					blocker(
@@ -191,17 +209,20 @@ function impact(doc: Document, changed: string[], branch: string) {
 		for (const component of pkg.listComponents()) {
 			const owner = key(pkg, component.getId());
 			if (!identities.has(owner) || inactive.has(owner)) continue;
-			visitComponentReferences(doc, pkg, component, (packageId, id) => {
+			visitComponentReferences(doc, pkg, component, (packageId, id, encoding) => {
 				const ref = `${packageId}/${id}`;
 				const dependency = identities.get(ref);
 				const item = dependency?.getResourceById(id);
-				if (
-					!dependency ||
-					!item ||
-					!available.has(ref) ||
-					(dependency !== pkg &&
-						(!item.getExported() || (isImageResource(item) && !foreignImages.get(dependency)!.has(id))))
-				)
+				if (!dependency || !item) throw new Error('Unknown source reference');
+				const local = dependency === pkg;
+				const destination =
+					local && encoding !== 'literal'
+						? (mappings.get(pkg)!.get(id) ?? id)
+						: !local && encoding === 'image'
+							? foreignImages.get(dependency)!.get(id)
+							: id;
+				const source = destination && emitted.get(key(dependency, destination));
+				if (!source || (!local && (!item.getExported() || !dependency.getResourceById(source)?.getExported())))
 					throw new Error('Unresolved publish reference');
 				dependencies.get(pkg)!.add(dependency);
 				const target = aliases.get(ref) ?? ref;
@@ -238,7 +259,15 @@ function impact(doc: Document, changed: string[], branch: string) {
 		}
 	const load = new Set(rebuild);
 	for (const pkg of load) for (const dep of dependencies.get(pkg)!) load.add(dep);
-	return { rebuild, load, artifacts };
+	const resources: PublishPlan['resources'] = [];
+	for (const pkg of load)
+		for (const [sourceId, id] of mappings.get(pkg)!) {
+			if (rebuild.has(pkg) || pkg.getResourceById(sourceId)?.getExported())
+				resources.push({ packageId: pkg.getId(), sourceId, id });
+		}
+	const compare = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1);
+	resources.sort((a, b) => compare(a.packageId, b.packageId) || compare(a.sourceId, b.sourceId));
+	return { rebuild, load, artifacts, resources };
 }
 
 function declareOutputs(
@@ -356,6 +385,7 @@ export function planPublish(project: UamProject, changed: string[], profile: Pub
 		sharedOutputs: [],
 		fullProposal: [],
 		outputs: [],
+		resources: [],
 		atlasInputs: [],
 		blockers,
 	};
@@ -399,6 +429,7 @@ export function planPublish(project: UamProject, changed: string[], profile: Pub
 			publishPackages: [],
 			sharedOutputs: [],
 			outputs: [],
+			resources: [],
 			atlasInputs: [],
 			fullProposal: project.packages.map((pkg) => pkg.name).sort(),
 			blockers,
@@ -409,6 +440,7 @@ export function planPublish(project: UamProject, changed: string[], profile: Pub
 		const doc = materializeUamProject(project);
 		const graph = impact(doc, changed, branch);
 		if (!graph) return unknown();
+		plan.resources = graph.resources;
 		plan.scope = changed[0] === '*' ? 'full' : 'selection';
 		plan.publishPackages = [...graph.rebuild].map((pkg) => pkg.getName()).sort();
 		plan.loadPackages = [...graph.load].map((pkg) => pkg.getName()).sort();

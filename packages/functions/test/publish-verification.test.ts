@@ -984,3 +984,117 @@ test('final display alpha rejects the adjacent float32 with an authentic invento
 	t.false(report.ok);
 	t.deepEqual(report.files, []);
 });
+
+for (const scope of ['single', 'multiple', 'dangling', 'load-only dangling'])
+	test(`final merged runtime IDs: local, foreign image and foreign base / ${scope}`, async (t) => {
+		const input = await fixture(t);
+		const { doc, profile, lease } = input;
+		doc.getRoot()
+			.setBranches(['en'])
+			.setSettings({ publish: { path: 'ui', branchProcessing: 1 } });
+		profile.branch = 'en';
+		const bag = doc.getRoot().getPackage('Bag')!.setGenCode(false).setBranchNames(['en']);
+		const other = doc.createPackage('Other').setId('other001').setBranchNames(['en']);
+		const panel = bag.listComponents()[0];
+		for (const branch of ['', 'en']) {
+			bag.addResource(
+				doc
+					.createComponent('Local')
+					.setId(branch ? 'localEN' : 'local')
+					.setPath('/')
+					.setBranch(branch)
+					.setSize(4, 4)
+					.setExported(true),
+			);
+			other.addResource(
+				doc
+					.createComponent('Card')
+					.setId(branch ? 'cardEN' : 'card')
+					.setPath('/')
+					.setBranch(branch)
+					.setSize(4, 4)
+					.setExported(true),
+			);
+			const image = doc
+				.createImageResource('Pic')
+				.setId(branch ? 'picEN' : 'pic')
+				.setFileName('Pic.png')
+				.setPath('/')
+				.setBranch(branch)
+				.setWidth(2)
+				.setHeight(2)
+				.setExported(true);
+			image.setSourceData(
+				doc
+					.createBuffer()
+					.setURI('/Pic.png')
+					.setData(
+						await sharp({
+							create: { width: 2, height: 2, channels: 4, background: branch ? 'green' : 'blue' },
+						})
+							.png()
+							.toBuffer(),
+					),
+			);
+			other.addResource(image);
+		}
+		panel.addChild(doc.createGComponent('localRef').setId('a').setSrc('localEN').setSize(4, 4));
+		panel.addChild(
+			doc.createGComponent('cardRef').setId('b').setSrc('card').setPackageId('other001').setSize(4, 4),
+		);
+		panel.addChild(doc.createGImage('imageRef').setId('c').setSrc('picEN').setPackageId('other001').setSize(2, 2));
+		panel.addChild(doc.createGLoader('loader').setId('d').setUrl('ui://bag00001localEN'));
+		profile.outputs = [
+			{ role: 'resource', owner: 'package', template: '{package}_fui.bytes', required: true },
+			{ role: 'atlas', owner: 'package', template: '{package}_atlas0.png', required: true },
+		];
+		const single = scope === 'single' || scope === 'load-only dangling';
+		lease.changed = single ? ['bag00001/panel'] : ['*'];
+		lease.allowFull = !single;
+		if (lease.allowFull) lease.packages.push('Other');
+		if (scope.endsWith('dangling'))
+			mutateBag(input, (bytes) => {
+				bytes[uniqueBytes(t, bytes, Buffer.from('pic'))]++;
+				return bytes;
+			});
+		const { plan, verify } = await input.publish();
+		t.deepEqual(plan.loadPackages, ['Bag', 'Other']);
+		t.deepEqual(plan.publishPackages, single ? ['Bag'] : ['Bag', 'Other']);
+		const report = await verify();
+		t.is(report.ok, !scope.endsWith('dangling'), report.failures.join(','));
+		if (report.ok) {
+			const decoded = await new NodeIO().readBinary(input.resource('Bag_fui.bytes'));
+			const children = decoded
+				.getRoot()
+				.getPackage('Bag')!
+				.listComponents()
+				.find((c) => c.getId() === 'panel')!
+				.listChildren();
+			t.deepEqual(
+				children.slice(2, 5).map((n) => (n as ReturnType<Document['createGComponent']>).getSrc()),
+				['local', 'card', 'pic'],
+			);
+			t.is((children[5] as ReturnType<Document['createGLoader']>).getUrl(), 'ui://bag00001local');
+		} else {
+			t.deepEqual(report.files, []);
+			t.true(report.failures.includes('unresolved_reference'));
+		}
+	});
+
+test('final bundled runtime IDs: canonical empty slots and retained nonempty index', async (t) => {
+	const input = await fixture(t);
+	const { doc, profile } = input;
+	doc.getRoot().setBranches(['fr', 'en']);
+	const pkg = doc.getRoot().getPackage('Bag')!.setGenCode(false).setBranchNames(['fr', 'en']);
+	pkg.addResource(
+		doc.createComponent('Panel').setPath('/').setBranch('en').setId('variant').setSize(5, 5).setExported(true),
+	);
+	profile.outputs = profile.outputs.slice(0, 2);
+	const { verify } = await input.publish();
+	const decoded = await new NodeIO().readBinary(input.resource('Bag_fui.bytes'));
+	const bag = decoded.getRoot().getPackage('Bag')!;
+	t.deepEqual(bag.getResourceById('red')!.getBranchItemIds(), []);
+	t.deepEqual(bag.getResourceById('panel')!.getBranchItemIds(), ['', 'variant']);
+	const report = await verify();
+	t.true(report.ok, report.failures.join(','));
+});

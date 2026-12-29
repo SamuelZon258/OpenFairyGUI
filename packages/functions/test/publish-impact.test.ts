@@ -446,3 +446,70 @@ test('P1-5: unselected loose outputs are reserved even without applicable rules'
 	for (const rule of profile.outputs) rule.packages = ['Main'];
 	t.true(run().blockers.some((b) => b.code === 'output_collision'));
 });
+
+test('final merged foreign component: variant source is not an emitted destination', (t) => {
+	const { project, profile } = fixture();
+	const [, main, shop] = project.packages;
+	project.branches = ['en'];
+	project.settings.publish = { branchProcessing: 1 };
+	profile.branch = 'en';
+	main.branchNames = ['en'];
+	const base = main.resources[0];
+	base.branchItemIds = ['variant'];
+	main.resources.push({ ...structuredClone(base), branch: 'en', branchItemIds: [], id: 'variant' });
+	const panel = shop.resources[0];
+	if (panel.kind !== 'component') throw new Error('panel');
+	const child = panel.component.displayList[0];
+	if (child.kind !== 'component') throw new Error('instance');
+	for (const changed of [['shop0001/panel'], ['*']]) {
+		child.resource.resourceId = 'button';
+		t.deepEqual(planPublish(project, changed, profile).blockers, []);
+		child.resource.resourceId = 'variant';
+		t.is(planPublish(project, changed, profile).scope, 'unknown');
+	}
+});
+
+for (const excluded of [false, true])
+	test(`final bundled branch slot must be emitted / excluded=${excluded}`, (t) => {
+		const { project, profile } = fixture();
+		const [shared] = project.packages;
+		project.branches = ['en'];
+		shared.branchNames = ['en'];
+		const base = shared.resources[1];
+		shared.resources.push({ ...structuredClone(base), branch: 'en', id: 'variant', exported: excluded });
+		base.branchItemIds = ['variant'];
+		if (excluded) shared.publish!.excludedResourceIds = ['variant'];
+		t.is(planPublish(project, ['Shared'], profile).scope, 'unknown');
+	});
+
+test('final effective IDs: deterministic, no shadowed source, no unhydrated private glyph in load-only package', (t) => {
+	const { project, profile } = fixture();
+	const [shared] = project.packages;
+	project.branches = ['en'];
+	project.settings.publish = { branchProcessing: 1 };
+	profile.branch = 'en';
+	shared.branchNames = ['en'];
+	shared.resources.push({ ...structuredClone(shared.resources[0]), id: 'variant', branch: 'en' });
+	const doc = new Document();
+	const fonts = doc.createPackage('Fonts').setId('fonts001');
+	fonts.addResource(
+		doc.createFontResource('Digits').setId('digits').setExported(true).setPath('/').setFileName('Digits.fnt'),
+	);
+	fonts.addResource(doc.createImageResource('Glyph').setId('glyph').setPath('/').setFileName('Glyph.png'));
+	const [font, glyph] = liftDocumentToUamProject(doc).packages[0].resources;
+	shared.resources.push(font, glyph);
+	const plan = () => planPublish(project, ['main0001/button'], profile);
+	t.deepEqual(plan().blockers, []);
+	const expected = [
+		{ packageId: 'main0001', sourceId: 'button', id: 'button' },
+		{ packageId: 'shared01', sourceId: 'digits', id: 'digits' },
+		{ packageId: 'shared01', sourceId: 'item', id: 'item' },
+		{ packageId: 'shared01', sourceId: 'variant', id: 'icon' },
+	];
+	t.deepEqual(plan().resources, expected);
+	if (font.kind !== 'font') throw new Error('font');
+	font.sourceBytes = new TextEncoder().encode('char id=65 img=glyph');
+	shared.resources.reverse();
+	project.packages.reverse();
+	t.deepEqual(plan().resources, expected);
+});
