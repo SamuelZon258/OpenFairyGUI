@@ -6,12 +6,14 @@ import {
 	applyUamTransaction,
 	Document,
 	GearType,
+	TransitionActionType,
 	liftDocumentToUamProject,
 	materializeUamProject,
 } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import { getFixturePath } from '@openfairygui/test-utils';
 import sharpImplementation from 'sharp';
+import { collectPackageResourceReferences } from '../src/publish/resource-references.js';
 import { publish, type AtlasRasterBackend } from '../src/index.js';
 
 const sharp = sharpImplementation as typeof sharpImplementation & AtlasRasterBackend;
@@ -848,7 +850,7 @@ test('publish: compound Text Gear URLs select local items and foreign dependenci
 	);
 });
 
-for (const owner of ['component', 'list item']) {
+for (const owner of ['component', 'list item', 'transition']) {
 	test(`publish: ${owner} Icon override alone selects the full bracketed resource name`, async (t) => {
 		const doc = new Document();
 		const main = doc.createPackage('Main').setId('main0001');
@@ -871,7 +873,20 @@ for (const owner of ['component', 'list item']) {
 		const host = doc.createComponent('Host').setId('host').setSize(100, 100).setExported(true);
 		main.addResource(host);
 		const propertyOverrides = [{ target: 'icon', propertyId: 1, value: 'ui://Main/icon[1]' }];
-		if (owner === 'component') {
+		if (owner === 'transition') {
+			host.addChild(doc.createGLoader('icon').setId('loader'));
+			host.addTransition(
+				doc
+					.createTransition('show')
+					.addItem(
+						doc
+							.createTransitionItem()
+							.setActionType(TransitionActionType.Icon)
+							.setTargetId('loader')
+							.setStartValue(['ui://Main/icon[1]']),
+					),
+			);
+		} else if (owner === 'component') {
 			host.addChild(
 				doc
 					.createGComponent('instance')
@@ -922,3 +937,52 @@ for (const owner of ['component', 'list item']) {
 		);
 	});
 }
+
+test('publish: transition Sound and Icon preserve exact URL endpoints while Text scans embedded URLs', (t) => {
+	const doc = new Document();
+	const main = doc.createPackage('Main').setId('main0001');
+	const host = doc.createComponent('Host').setId('host').setExported(true);
+	main.addResource(host);
+	for (const [id, name] of [
+		['wrong', 'tap'],
+		['audio', 'tap[1]'],
+	])
+		main.addResource(
+			doc
+				.createSoundResource(name)
+				.setId(id)
+				.setFile(name + '.wav'),
+		);
+	for (const [id, name] of [
+		['prefix', 'icon'],
+		['first', 'icon[1]'],
+		['second', 'icon[2]'],
+		['rich', 'rich'],
+	])
+		main.addResource(doc.createImageResource(name).setId(id));
+	const timeline = doc.createTransition('show');
+	host.addTransition(timeline);
+	timeline.addItem(
+		doc.createTransitionItem().setActionType(TransitionActionType.Sound).setStartValue(['ui://Main/tap[1]', '80']),
+	);
+	timeline.addItem(
+		doc
+			.createTransitionItem()
+			.setActionType(TransitionActionType.Icon)
+			.setTween(true)
+			.setStartValue(['ui://Main/icon[1]'])
+			.setEndValue(['ui://Main/icon[2]']),
+	);
+	timeline.addItem(
+		doc
+			.createTransitionItem()
+			.setActionType(TransitionActionType.Text)
+			.setStartValue(['[img]ui://Main/rich[/img]']),
+	);
+	t.deepEqual([...collectPackageResourceReferences(main, doc).localResourceIds].sort(), [
+		'audio',
+		'first',
+		'rich',
+		'second',
+	]);
+});

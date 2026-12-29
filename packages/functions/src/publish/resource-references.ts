@@ -1,5 +1,6 @@
 import {
 	GearType,
+	TransitionActionType,
 	parseURL,
 	type Component,
 	type Document,
@@ -19,8 +20,9 @@ interface ReferenceItem {
 }
 
 interface ReferenceTransitionItem {
-	getStartValue?(): unknown;
-	getEndValue?(): unknown;
+	getActionType(): number;
+	getStartValue(): unknown[];
+	getEndValue(): unknown[];
 }
 
 interface ReferenceTransition {
@@ -223,8 +225,14 @@ function collectComponentReferences(
 	}
 	for (const transition of referenceComponent.listTransitions?.() ?? []) {
 		for (const item of transition.listItems?.() ?? []) {
-			addUnknownReferences(target, ownerPackageId, item.getStartValue?.());
-			addUnknownReferences(target, ownerPackageId, item.getEndValue?.());
+			const action = item.getActionType();
+			for (const endpoint of [item.getStartValue(), item.getEndValue()]) {
+				// The binary encoder uses only the first field for these URLs; Sound also carries volume.
+				if (action === TransitionActionType.Icon || action === TransitionActionType.Sound) {
+					const url = endpoint[0];
+					if (typeof url === 'string') addUiReference(target, ownerPackageId, url);
+				} else addUnknownReferences(target, ownerPackageId, endpoint);
+			}
 		}
 	}
 }
