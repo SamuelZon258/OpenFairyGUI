@@ -81,6 +81,17 @@ This native-runtime acceptance run checked autoplay completion, these time sampl
 
 B's `pack:check` coverage includes SDK and real MCP queries, previews, save/reread, full UAM/file comparisons, rejection of a repeated task, and published binary dimensions and 0.4-second animation timing. B changes only `assets/Main/RewardPanel.xml`, preserving other file bytes. The FairyGUI screenshot verification above ran separately. The consumer gate's Chromium tests still exercise the OPFS storage page below, not this FairyGUI rendering scenario.
 
+### Separate offline Web smoke (current branch)
+
+After a trusted host preloads `globalThis[Symbol.for('openfairygui.preview-smoke')]`, run `node scripts/consumer/preview-smoke.mjs` from the repository root. It takes no arguments, installs nothing and does not download a browser. Missing authorization or inputs cause a nonzero exit, not a rendering pass. The host supplies:
+
+- `authorized: true`, `consumer` (absolute path to a prepared external `app` with the five current packages, examples, Sharp, Playwright `1.63.0` and matching Chromium) and `results` (absolute path to an existing, isolated private results directory).
+- `laya` (ordered array of LayaAir `3.3.10` scripts), `fairyGUI` (paired global `fgui` script) and `font` (browser font covering the sample text). Each asset is `{ bytes: Uint8Array, sha256: string }` with a host-approved digest. No project scripts, page addresses or arbitrary modules.
+
+`examples/reward-preview/index.mjs` creates only temporary B projects, with and without a transparent interceptor. Each page loads the atlas, Shared and Main in a fresh offline context at 520 × 420, pixel ratio 1. It waits for `intro` to finish (frame 12 at 30 fps), compares component pixels against the empty stage and checks the red icon, button and claimed mark. Real mouse clicks at the button center should yield 0, 1 and 0 responses respectively. The control must record the interceptor receiving the click instead of the button.
+
+Each run under `results` stores PNGs, backgrounds and raw JSON (separate source candidate and ordered asset manifest digests, runtime and font identities, nodes and clicks). This is `web-simulation`, not a Unity run, publication verification or independent visual review. OPFS checks, historical screenshots above and unit tests cannot substitute for a new capture.
+
 ## Generate reward cards from a template
 
 Task C generates three exported components from an existing `Main/RewardCardTemplate`, using stable `0.6.1`. Each new component contains one Label instance referencing the template, with formal instance properties for title and icon. The template's children remain in the original component. Icons reference the Shared package's existing 2 × 2 red and blue PNG test swatches.

@@ -81,6 +81,17 @@ node reward-panel-layout/index.mjs --create
 
 `pack:check` 中的 B 检查覆盖 SDK 与真实 MCP 的查询、预演、保存回读、完整 UAM/文件比较、重复任务拒绝，以及发布二进制中的尺寸和 0.4 秒动画。B 仅改变 `assets/Main/RewardPanel.xml`，其他文件字节不变。上述 FairyGUI 截图验收是单独执行的；消费者门禁中的 Chromium 测试仍是下方 OPFS 存储页面，不能混为一项渲染门禁。
 
+### 独立的离线 Web 冒烟（当前分支）
+
+可信宿主预加载 `globalThis[Symbol.for('openfairygui.preview-smoke')]` 后，从仓库根目录执行 `node scripts/consumer/preview-smoke.mjs`。不接受命令行参数，不安装依赖或下载浏览器。缺少授权或必要输入会以非零状态退出，不算渲染通过。宿主提供：
+
+- `authorized: true`、`consumer`（已准备的仓库外 `app` 绝对路径，含本次五包、示例、Sharp、Playwright `1.63.0` 及配套 Chromium）和 `results`（已存在的独立私有结果目录绝对路径）。
+- `laya`（按加载顺序排列的 LayaAir `3.3.10` 脚本数组）、`fairyGUI`（配套的全局 `fgui` 脚本）和 `font`（覆盖示例文字的浏览器字体）。每项为 `{ bytes: Uint8Array, sha256: string }`，摘要由宿主预先核准。不得传项目脚本、页面地址或任意模块。
+
+`examples/reward-preview/index.mjs` 仅临时生成 B 和带透明拦截层的对照工程。每页在独立离线环境加载图集、Shared 和 Main，按 520 × 420、像素比 1 等待 `intro` 完成（30 fps，第 12 帧），核对组件区域与空舞台的像素差异、红色图标、按钮和领取标记。真实鼠标点击按钮中心，正常三页应分别响应 0、1、0 次；对照必须记录拦截层收到点击且按钮未响应。
+
+`results` 下的独立目录保存 PNG、背景和原始 JSON（源候选与有序资源清单的独立摘要、运行库与字体标识、节点和点击记录）。这是 `web-simulation`，不是 Unity 实测、发布验收或独立看图结论。既有 OPFS 检查、上方历史截图和单元测试都不能替代本次采集。
+
 ## 从模板生成奖励卡片
 
 任务 C 从已有 `Main/RewardCardTemplate` 生成三个导出的组件，稳定版 `0.6.1` 即可运行。每个新组件只有一个引用模板的 Label 实例，以正式实例属性设置标题与图标；模板的子节点保持在原组件中。图标引用现有 Shared 包的两张 2 × 2 红蓝 PNG，它们是用于验证资源复用的色块。

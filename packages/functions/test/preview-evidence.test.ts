@@ -1,0 +1,229 @@
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'ava';
+import sharp from 'sharp';
+import { GGraph } from '@openfairygui/core';
+import { NodeIO } from '@openfairygui/core/node';
+import { captureWeb, previewManifestDigest, type WebPreviewHost } from '../src/node.js';
+import { visiblePixels } from '../src/adapters/node/web-preview.js';
+
+const example = () => import(new URL('../../../examples/reward-preview/index.mjs', import.meta.url).href);
+const viewport: [number, number] = [520, 420];
+const pages = ['Locked', 'Claimable', 'Claimed'].map((rewardState) => ({ rewardState }));
+const spec = { component: 'Main/RewardPanel', pages, viewports: [viewport], frames: [12], transition: 'intro' };
+const digest = 'a'.repeat(64);
+const manifestDigest = 'b'.repeat(64);
+
+// Generated pixels and event records below exercise rejection logic only, never visual evidence.
+test('visible pages require pixels in the component and known feature region', async (t) => {
+	const raster = (background: string) => sharp({ create: { width: 520, height: 420, channels: 4, background } });
+	const background = await raster('#202020').png().toBuffer();
+	const icon = await sharp({ create: { width: 32, height: 32, channels: 4, background: '#ff0000' } })
+		.png()
+		.toBuffer();
+	const withIcon = (left: number) =>
+		raster('#f3f6f4')
+			.composite([{ input: icon, left, top: 160 }])
+			.png()
+			.toBuffer();
+	const accepted = (png: Buffer, blank = background) =>
+		visiblePixels(
+			png,
+			blank,
+			viewport,
+			[
+				{ name: spec.component, x: 50, y: 50, width: 420, height: 320 },
+				{ name: 'rewardIcon', x: 228, y: 154, width: 64, height: 64 },
+			],
+			[{ node: 'rewardIcon', rgb: [255, 0, 0], minimum: 512 }],
+		);
+	t.false(await accepted(await raster('transparent').png().toBuffer()));
+	t.false(await accepted(background));
+	t.false(await accepted(await raster('#f3f6f4').png().toBuffer()));
+	t.false(await accepted(await raster('#ff0000').png().toBuffer()));
+	t.false(await accepted(icon));
+	t.false(await accepted(await withIcon(0)));
+	const pixels = await withIcon(240);
+	t.false(await accepted(pixels, pixels));
+	t.true(await accepted(pixels));
+});
+
+test('only claimable takes a real click: predicate rejects interception and stale evidence', async (t) => {
+	const { checkRewardState } = await example();
+	const frames = pages.map((page, index) => ({
+		mode: 'web-simulation',
+		digest,
+		manifestDigest,
+		component: spec.component,
+		viewport,
+		page,
+		transition: 'intro',
+		frame: 12,
+		nodes: [
+			{
+				name: 'claimButton',
+				title: ['未达成', '领取奖励', '已领取'][index],
+				visible: true,
+				touchable: index === 1,
+				grayed: index !== 1,
+			},
+			{ name: 'claimedMark', visible: index === 2 },
+		],
+		click: {
+			target: 'claimButton',
+			trusted: true,
+			receivers: [index === 1 ? 'claimButton' : 'stage'],
+			count: index === 1 ? 1 : 0,
+		},
+	}));
+	const check = () => checkRewardState(frames, { digest, manifestDigest });
+	t.notThrows(check);
+	frames[1].digest = manifestDigest;
+	t.throws(check);
+	frames[1].digest = digest;
+	frames[1].manifestDigest = digest;
+	t.throws(check);
+	frames[1].manifestDigest = manifestDigest;
+	frames[1].click.trusted = false;
+	t.throws(check);
+	frames[1].click.trusted = true;
+	frames[1].click.receivers = ['interceptor'];
+	t.throws(check);
+	frames[1].click.count = 0;
+	t.throws(check, { message: /click counts/ });
+});
+
+test('temporary reward candidates bind distinct source and ordered package bytes, including the interceptor', async (t) => {
+	const { prepareRewardPreview } = await example();
+	const plain = await prepareRewardPreview(false);
+	const covered = await prepareRewardPreview(true);
+	t.not(plain.digest, covered.digest);
+	t.not(plain.manifestDigest, covered.manifestDigest);
+	for (const input of [plain, covered]) {
+		t.regex(input.digest, /^[a-f0-9]{64}$/);
+		t.not(input.digest, input.manifestDigest);
+		t.is(previewManifestDigest(input.assets), input.manifestDigest);
+		t.deepEqual(
+			input.assets.map(({ name }: { name: string }) => name),
+			['Shared.fui', 'Main.fui', 'Shared_atlas0.png'],
+		);
+		const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-check-preview-'));
+		t.teardown(() => fs.rm(dir, { recursive: true, force: true }));
+		const file = path.join(dir, 'Main.fui');
+		await fs.writeFile(file, input.assets[1].bytes);
+		const panel = (await new NodeIO().readBinary(file)).getRoot().getPackage('Main')!.getComponent('RewardPanel')!;
+		t.deepEqual(
+			panel
+				.listControllers()[0]
+				.listPages()
+				.map((p) => p.getName()),
+			['Locked', 'Claimable', 'Claimed'],
+		);
+		t.is(panel.listTransitions()[0].getName(), 'intro');
+		const overlay = panel.getChild('interceptor');
+		t.is(Boolean(overlay), input === covered);
+		if (overlay) {
+			if (!(overlay instanceof GGraph)) throw new Error('graph expected');
+			t.true(overlay.getTouchable());
+			t.is(overlay.getAlpha(), 0);
+		}
+	}
+});
+
+test('candidate/manifest mismatch, project scripts, page URLs and alias paths fail before browser use', async (t) => {
+	const bytes = Buffer.from('FGUI');
+	const assets = [{ name: 'Main.fui', bytes }];
+	const input = { digest, assets, manifestDigest: previewManifestDigest(assets) };
+	const host = { digest, manifestDigest: input.manifestDigest, viewports: [viewport] } as WebPreviewHost;
+	for (const name of ['Main.fui', 'main.fui', '../Shared.fui', 'Main.js', 'https://other/Main.fui', 'Main.fui?x'])
+		t.throws(() => previewManifestDigest([...assets, { name, bytes }]), { message: /asset/ });
+	await t.throwsAsync(captureWeb({ ...input, digest: manifestDigest }, spec, host), { message: /digest/ });
+	await t.throwsAsync(captureWeb(input, { ...spec, url: 'https://other' } as typeof spec, host), { message: /spec/ });
+	await t.throwsAsync(captureWeb(input, { ...spec, viewports: [[10, 10]] }, host), { message: /viewport/ });
+	await t.throwsAsync(captureWeb(input, { ...spec, frames: [6] }, host), { message: /frame/ });
+	await t.throwsAsync(captureWeb(input, spec, host), { message: /unavailable/ });
+	bytes[0]++;
+	await t.throwsAsync(captureWeb(input, spec, host), { message: /digest/ });
+	let observed = false;
+	const untrusted = {
+		...input,
+		get assets() {
+			observed = true;
+			return assets;
+		},
+	};
+	await t.throwsAsync(captureWeb(untrusted, spec, host), { message: /invalid input/ });
+	t.false(observed);
+});
+
+test('host pins and offline request boundary: copied bytes only, no script from assets, cleanup on failure', async (t) => {
+	const results = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-preview-route-'));
+	t.teardown(() => fs.rm(results, { recursive: true, force: true }));
+	const bytes = Buffer.from('FGUI');
+	const assets = [{ name: 'Main.fui', bytes }];
+	const input = { digest, assets, manifestDigest: previewManifestDigest(assets) };
+	const pin = { bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
+	let closed = false,
+		opened = false;
+	const host: WebPreviewHost = {
+		digest,
+		manifestDigest: input.manifestDigest,
+		viewports: [viewport],
+		results,
+		clickTarget: 'claimButton',
+		features: () => [],
+		laya: [pin],
+		fairyGUI: pin,
+		font: pin,
+		browser: {
+			version: () => 'not a browser',
+			async newContext(options) {
+				opened = true;
+				t.deepEqual(options, {
+					viewport: { width: 520, height: 420 },
+					deviceScaleFactor: 1,
+					offline: true,
+					serviceWorkers: 'block',
+				});
+				return {
+					async route(_, handler) {
+						for (const [url, type, allowed] of [
+							['https://preview.invalid/Main.fui', 'fetch', true],
+							['https://preview.invalid/Main.fui', 'script', false],
+							['https://other/', 'fetch', false],
+						] as const) {
+							let served = false;
+							await handler({
+								request: () => ({ method: () => 'GET', url: () => url, resourceType: () => type }),
+								async abort() {
+									t.false(allowed);
+								},
+								async fulfill({ body }) {
+									served = true;
+									t.is(body.toString(), 'FGUI');
+								},
+							});
+							t.is(served, allowed);
+						}
+					},
+					async newPage() {
+						throw new Error('stop before page');
+					},
+					async close() {
+						closed = true;
+					},
+				};
+			},
+		},
+	};
+	await t.throwsAsync(captureWeb(input, spec, { ...host, font: { ...pin, sha256: digest } }), {
+		message: /pin mismatch/,
+	});
+	t.false(opened);
+	const pending = captureWeb(input, spec, host);
+	bytes.fill(0);
+	await t.throwsAsync(pending, { message: /stop before page/ });
+	t.true(closed);
+});

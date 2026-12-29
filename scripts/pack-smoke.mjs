@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { isMain, pnpmInvocation, readJson, ROOT, runCommand } from './repo-utils.mjs';
+import { PREVIEW_PLAYWRIGHT_VERSION } from './consumer/preview-smoke.mjs';
 
 export const PACKAGES = ['core', 'functions', 'backend', 'cli', 'mcp'];
 
@@ -90,6 +91,7 @@ export function preparePackedConsumer({ artifacts } = {}) {
 			'authoring-eval.mjs',
 			'artifact-eval.mjs',
 			'browser-check.mjs',
+			'preview-smoke.mjs',
 		])
 			cpSync(path.join(ROOT, 'scripts/consumer', name), path.join(consumer, name));
 		cpSync(path.join(ROOT, 'scripts/agent-eval-checks.mjs'), path.join(consumer, 'agent-eval-checks.mjs'));
@@ -131,7 +133,7 @@ export function packSmoke({ artifacts, keep = false, 'browser-deps': browserDeps
 				'zod/package.json',
 			).version,
 			esbuild: viteRequire('esbuild/package.json').version,
-			playwright: '1.63.0',
+			playwright: PREVIEW_PLAYWRIGHT_VERSION,
 		};
 		const manifest = readJson(path.join(consumer, 'package.json'));
 		json(path.join(consumer, 'package.json'), { ...manifest, devDependencies });
@@ -149,6 +151,7 @@ export function packSmoke({ artifacts, keep = false, 'browser-deps': browserDeps
 			...(browserDeps && process.platform === 'linux' ? ['--with-deps'] : []),
 		]);
 		console.log(command(consumer, process.execPath, ['browser-check.mjs']).trim());
+		console.log('[consumer] FairyGUI Web preview: NOT RUN (separate authorized preview-smoke.mjs)');
 		console.log(
 			'[consumer] PASS: five tarballs, Node ESM/CJS, types, real Chromium storage, CLI, MCP, examples and deterministic evaluation checks',
 		);

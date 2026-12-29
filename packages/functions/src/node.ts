@@ -28,3 +28,5 @@ export {
 	type Verification,
 	type CodeSymbols,
 } from './publish/verify-output.js';
+export type { PreviewSpec, PreviewInput, FrameEvidence, PreviewNode } from './preview/contracts.js';
+export { captureWeb, previewManifestDigest, type WebPreviewHost } from './adapters/node/web-preview.js';
