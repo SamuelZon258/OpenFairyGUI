@@ -20,6 +20,8 @@ ofgui docs cat skill
 
 Read `openfairygui://docs/index` in MCP, then follow its content URIs. Operations retain `openfairygui://contracts/operations/{kind}`; methods use `openfairygui://docs/methods/{method}`. See [diagnostic URIs](./diagnostics.md). The index identifies the Backend documentation package version; compare it with the installation in use. Custom MCP server branding/version does not change the corpus version.
 
+Read `ofgui docs cat workflow` before publishing. With a verified host, use `ofgui publish <project> --json` without overrides. A project with `openfairygui.json` requires the host. The result is an `AuthorResult`, not the legacy absolute-path file manifest; exit 3 means validation is incomplete. See [verified authoring](../editor-publish-settings.md#verified-authoring-host).
+
 ## Product doctor
 
 ```bash

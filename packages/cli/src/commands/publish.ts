@@ -25,7 +25,10 @@ export function registerPublishCommand(program: Command): void {
 		.command('publish')
 		.description('Publish saved sources; profiled projects require a trusted host and forbid overrides')
 		.argument('<project-dir>', 'Project root directory or .fairy file')
-		.option('--json', 'Print one JSON result or error (exit 0: success, 1: workflow failure, 2: invalid arguments)')
+		.option(
+			'--json',
+			'Print one JSON result or error (exit 0: success, 1: workflow failure, 2: invalid arguments, 3: incomplete validation in verified mode)',
+		)
 		.option('-o, --output <dir>', 'Override project or package publish output directory')
 		.option('-c, --compressed', 'Compress binary data (overrides project setting)')
 		.option('-p, --packages <a,b,c>', 'Only publish specific packages (comma-separated)')

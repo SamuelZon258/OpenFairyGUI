@@ -1190,3 +1190,17 @@ for (const [setting, value] of [
 		t.is(calls.length, 0);
 		t.deepEqual(await liveTree(root), before);
 	});
+
+test.serial('verified saved publish returns exit 3 and a blocked AuthorResult on incomplete validation', async (t) => {
+	const { root, base } = await authorFixture(t);
+	await fs.writeFile(path.join(root, 'assets/Bag/Panel.xml'), '<component');
+	const before = await liveTree(root);
+	const response = await profileCli(base, 'publish');
+	t.like(response, {
+		status: 3,
+		success: false,
+		error: { code: 'validation_incomplete' },
+		result: { status: 'blocked', blockers: [{ code: 'validation_incomplete' }] },
+	});
+	t.deepEqual(await liveTree(root), before);
+});

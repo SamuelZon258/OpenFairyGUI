@@ -159,3 +159,18 @@ test('product doctor reports missing native images without requiring a project',
 	t.is(envelope.result.checks[0].status, 'incomplete');
 	t.true(envelope.result.checks[0].message.includes('Native image probe blocked for test'));
 });
+
+test('installed workflow and CLI help distinguish verified publish from the legacy manifest', async (t) => {
+	const help = await cli(['publish', '--help']);
+	t.is(help.code, 0);
+	t.regex(help.stdout, /3:\s+incomplete\s+validation/);
+	const guide = JSON.parse((await cli(['docs', 'cat', 'workflow', '--json'])).stdout).result.text;
+	for (const term of [
+		'openfairygui.json',
+		'AuthorResult',
+		'validation_incomplete',
+		'recovery_required',
+		'publishNode()',
+	])
+		t.true(guide.includes(term), term);
+});

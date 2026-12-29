@@ -20,6 +20,8 @@ ofgui docs cat skill
 
 MCP 读取 `openfairygui://docs/index` 后按条目 URI 读取同一份正文。操作 URI 仍是 `openfairygui://contracts/operations/{kind}`，方法 URI 为 `openfairygui://docs/methods/{method}`，诊断 URI 见[诊断与恢复](./diagnostics.md)。索引标识 Backend 文档包版本，应与所使用的安装版本核对；自定义 MCP server 名称/版本不改变语料版本。
 
+发布前阅读 `ofgui docs cat workflow`。有验收宿主时使用 `ofgui publish <project> --json`，不传覆盖选项。含 `openfairygui.json` 的工程必须使用该宿主。返回 `AuthorResult`，不是旧模式的绝对路径文件清单；退出码 3 表示验证不完整。参见[验收发布的创作宿主](../editor-publish-settings.md#验收发布的创作宿主)。
+
 ## 产品 doctor
 
 ```bash
