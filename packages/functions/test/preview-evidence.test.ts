@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { GGraph } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import { captureWeb, previewManifestDigest, type WebPreviewHost } from '../src/node.js';
-import { visiblePixels } from '../src/adapters/node/web-preview.js';
+import { showPanel, visiblePixels } from '../src/adapters/node/web-preview.js';
 
 const example = () => import(new URL('../../../examples/reward-preview/index.mjs', import.meta.url).href);
 const viewport: [number, number] = [520, 420];
@@ -226,4 +226,139 @@ test('host pins and offline request boundary: copied bytes only, no script from 
 	bytes.fill(0);
 	await t.throwsAsync(pending, { message: /stop before page/ });
 	t.true(closed);
+});
+
+// Exercise the actual page.evaluate callback only. No renderer, mouse or FrameEvidence is produced.
+const selectors = ['package item', 'controller', 'page', 'transition'] as const;
+async function inspectPanel(calls: string[], fault?: (typeof selectors)[number], matches = 1) {
+	const named = (kind: typeof fault, name: string) =>
+		Array.from({ length: kind === fault ? matches : 1 }, (_, i) => ({ name, id: `${kind}-${i}` }));
+	const items = named('package item', 'RewardPanel');
+	const states = [{ name: 'Locked', id: 'locked' }, ...named('page', 'Claimable')];
+	const controllers = named('controller', 'rewardState').map((identity) => ({
+		...identity,
+		pageCount: states.length,
+		getPageName: (index: number) => states[index].name,
+		index: 0,
+		get selectedIndex() {
+			return this.index;
+		},
+		set selectedIndex(value: number) {
+			calls.push(`select:${value}`);
+			this.index = value;
+		},
+		get selectedPage() {
+			return states[this.selectedIndex].name;
+		},
+		set selectedPage(name: string) {
+			this.selectedIndex = Math.max(
+				0,
+				states.findIndex((state) => state.name === name),
+			);
+		},
+	}));
+	const transitions = named('transition', 'intro').map((identity) => ({
+		...identity,
+		totalDuration: 0.4,
+		setAutoPlay() {},
+		play(done: () => void) {
+			calls.push('play');
+			done();
+		},
+	}));
+	const child = {
+		name: 'claimButton',
+		visible: true,
+		onStage: true,
+		internalVisible: true,
+		internalVisible2: true,
+		localToGlobalRect: () => ({ x: 0, y: 0, width: 100, height: 40 }),
+		onClick() {},
+	};
+	// GObject.internalVisible2 includes group visibility. A hidden group does not clear the member's local flag.
+	const group = { internalVisible2: false };
+	const children = [
+		child,
+		{
+			...child,
+			name: 'grouped',
+			get internalVisible2(): boolean {
+				return this.visible && group.internalVisible2;
+			},
+		},
+		{ ...child, name: 'displayGearOff', internalVisible: false },
+		{ ...child, name: 'detached', onStage: false },
+	];
+	const panel = {
+		...child,
+		controllers,
+		_transitions: transitions,
+		setXY() {},
+		numChildren: children.length,
+		getChildAt: (i: number) => children[i],
+		getController: () => controllers[0],
+		getTransition: () => transitions[0],
+	};
+	const globals = {
+		fgui: {
+			UIPackage: {
+				getByName: () => ({ getItems: () => items }),
+				createObject: () => {
+					calls.push('create');
+					return panel;
+				},
+			},
+			GRoot: {
+				inst: {
+					addChild() {
+						calls.push('attach');
+					},
+				},
+			},
+		},
+		Laya: { stage: { on() {} }, Event: { CLICK: 'click' } },
+		document: new EventTarget(),
+		requestAnimationFrame: (cb: () => void) => cb(),
+		click: undefined,
+	};
+	for (const key of Object.keys(globals))
+		if (Object.hasOwn(globalThis, key)) throw new Error(`Unexpected global ${key}`);
+	Object.assign(globalThis, globals);
+	try {
+		return await showPanel({
+			component: spec.component,
+			viewport,
+			page: pages[1],
+			transition: 'intro',
+			clickTarget: 'claimButton',
+		});
+	} finally {
+		for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key);
+	}
+}
+
+for (const kind of selectors)
+	for (const matches of [0, 2])
+		test.serial(`showPanel rejects ${matches ? 'duplicate' : 'missing'} ${kind} names before use`, async (t) => {
+			const calls: string[] = [];
+			await t.throwsAsync(inspectPanel(calls, kind, matches), {
+				message: new RegExp(`Ambiguous or missing ${kind}`),
+			});
+			t.deepEqual(calls, kind === 'package item' ? [] : ['create']);
+		});
+
+test.serial('showPanel uses group visibility, display membership and stage attachment', async (t) => {
+	const calls: string[] = [];
+	const { nodes } = await inspectPanel(calls);
+	t.deepEqual(calls, ['create', 'select:1', 'attach', 'play']);
+	t.deepEqual(
+		nodes.map(({ name, visible }) => [name, visible]),
+		[
+			[spec.component, true],
+			['claimButton', true],
+			['grouped', false],
+			['displayGearOff', false],
+			['detached', false],
+		],
+	);
 });

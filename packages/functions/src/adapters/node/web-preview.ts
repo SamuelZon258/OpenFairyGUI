@@ -174,7 +174,8 @@ export async function visiblePixels(
 interface RuntimeObject {
 	name: string;
 	onStage: boolean;
-	visible: boolean;
+	internalVisible: boolean;
+	internalVisible2: boolean;
 	touchable: boolean;
 	grayed: boolean;
 	alpha: number;
@@ -211,6 +212,7 @@ interface Runtime {
 				key: string,
 				bytes: ArrayBuffer,
 			): { name: string; id: string; _dependencies: { name: string; id: string }[] };
+			getByName(name: string): { getItems(): readonly { name: string }[] } | null;
 			createObject(
 				pkg: string,
 				component: string,
@@ -218,12 +220,19 @@ interface Runtime {
 				setXY(x: number, y: number): void;
 				numChildren: number;
 				getChildAt(index: number): RuntimeObject;
-				getController(name: string): { selectedPage: string };
-				_transitions: { setAutoPlay(value: boolean): void }[];
-				getTransition(name: string): {
+				controllers: {
+					name: string;
+					pageCount: number;
+					getPageName(index: number): string;
+					selectedIndex: number;
+					selectedPage: string;
+				}[];
+				_transitions: {
+					name: string;
 					totalDuration: number;
+					setAutoPlay(value: boolean): void;
 					play(done: () => void, times: number): void;
-				};
+				}[];
 			};
 		};
 	};
@@ -265,7 +274,7 @@ async function initialize({ viewport, files }: { viewport: [number, number]; fil
 	return Laya.LayaEnv.version;
 }
 
-async function showPanel({
+export async function showPanel({
 	component,
 	viewport,
 	page,
@@ -275,25 +284,40 @@ async function showPanel({
 	const runtime = globalThis as unknown as Runtime;
 	const { Laya, fgui } = runtime;
 	const [pkg, name] = component.split('/');
+	// Runtime name lookups can return the first/last match or silently fall back to page zero.
+	if (
+		fgui.UIPackage.getByName(pkg)
+			?.getItems()
+			.filter((item) => item.name === name).length !== 1
+	)
+		throw new Error('Ambiguous or missing package item');
 	const panel = fgui.UIPackage.createObject(pkg, name);
+	const selections = Object.entries(page).map(([key, value]) => {
+		const matches = panel.controllers.filter((item) => item.name === key);
+		if (matches.length !== 1) throw new Error('Ambiguous or missing controller');
+		const controller = matches[0];
+		const indices: number[] = [];
+		for (let i = 0; i < controller.pageCount; i++) if (controller.getPageName(i) === value) indices.push(i);
+		if (indices.length !== 1) throw new Error('Ambiguous or missing page');
+		return { controller, index: indices[0], value };
+	});
+	const animations = panel._transitions.filter((item) => item.name === transition);
+	if (transition && animations.length !== 1) throw new Error('Ambiguous or missing transition');
 	panel.setXY((viewport[0] - panel.width) / 2, (viewport[1] - panel.height) / 2);
-	for (const [controller, value] of Object.entries(page)) panel.getController(controller).selectedPage = value;
+	for (const { controller, index } of selections) controller.selectedIndex = index;
 	// Do not let attaching to the stage start a second, uncontrolled transition.
 	for (const item of panel._transitions) item.setAutoPlay(false);
 	fgui.GRoot.inst.addChild(panel);
 	if (transition) {
-		const animation = panel.getTransition(transition);
-		if (
-			!animation ||
-			!Number.isFinite(animation.totalDuration) ||
-			Math.abs(animation.totalDuration - 12 / 30) > 0.00001
-		)
+		const animation = animations[0];
+		if (!Number.isFinite(animation.totalDuration) || Math.abs(animation.totalDuration - 12 / 30) > 0.00001)
 			throw new Error('Expected a 12-frame transition at 30 fps');
 		await new Promise<void>((resolve) => animation.play(resolve, 1));
 	}
 	await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-	for (const [controller, value] of Object.entries(page))
-		if (panel.getController(controller).selectedPage !== value) throw new Error('Controller mismatch');
+	for (const { controller, index, value } of selections)
+		if (controller.selectedIndex !== index || controller.selectedPage !== value)
+			throw new Error('Controller mismatch');
 	const children = Array.from({ length: panel.numChildren }, (_, index) => panel.getChildAt(index));
 	const nodes: PreviewNode[] = [panel, ...children].map((child, index) => {
 		const { alpha, touchable, grayed, title, text } = child;
@@ -305,7 +329,8 @@ async function showPanel({
 			width,
 			height,
 			alpha,
-			visible: child.visible && child.onStage,
+			// Layabox separates display-gear membership from local/group visibility.
+			visible: child.internalVisible && child.internalVisible2 && child.onStage,
 			touchable,
 			grayed,
 			title,
