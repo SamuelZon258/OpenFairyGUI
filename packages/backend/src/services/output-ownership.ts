@@ -52,7 +52,7 @@ interface Input {
 	system: BackendFileSystem;
 }
 
-function key(entry: OutputEntry) {
+function key(entry: Pick<OutputEntry, 'root' | 'path'>) {
 	return `${entry.root}/${entry.path}`;
 }
 function target(ctx: Context, entry: OutputEntry) {
@@ -60,7 +60,7 @@ function target(ctx: Context, entry: OutputEntry) {
 	ensure(root);
 	return `${root}/${entry.path}`;
 }
-function sameOwner(a: OutputEntry, b: OutputEntry) {
+function sameOwner(a: OutputEntry, b: Pick<OutputEntry, 'role' | 'package'>) {
 	return a.role === b.role && a.package === b.package;
 }
 
@@ -126,6 +126,35 @@ function current(input: Input) {
 async function previousOwnership(ctx: Context, state: Awaited<ReturnType<typeof readJournal>>): Promise<Manifest> {
 	const last = state.done.at(-1);
 	return last ? (await readTransaction(ctx, last)).ownership : { packages: [], shared: false, files: [] };
+}
+
+function outputConflict(target: string): Blocker {
+	return {
+		code: 'output_conflict',
+		target,
+		candidates: [],
+		next: 'Resolve ownership or choose a separate destination.',
+	};
+}
+
+/** Reject known conflicts against the very bytes pinned for this run. This grants no first adoption. */
+export async function ownedOutputConflicts(
+	ctx: Context,
+	state: Awaited<ReturnType<typeof readJournal>>,
+	plan: PublishPlan,
+	files: ReadonlyMap<string, string | null>,
+) {
+	const previous = await previousOwnership(ctx, state);
+	const owned = new Map(previous.files.map((entry) => [key(entry), entry]));
+	const blockers: Blocker[] = [];
+	for (const output of plan.outputs) {
+		if (!output.required) continue;
+		const id = key(output);
+		const prior = owned.get(id);
+		if (prior && (!sameOwner(prior, output) || prior.digest !== files.get(target(ctx, prior))))
+			blockers.push(outputConflict(id));
+	}
+	return blockers;
 }
 
 /** Advisory only. prepare() rechecks actual ownership against the journal under the commit lease. */
@@ -252,13 +281,6 @@ async function prepare(input: Input) {
 			const next = fresh.get(id);
 			if (!next && !obsolete(entry)) continue;
 			const dest = target(ctx, entry);
-			const conflict = () =>
-				changes.blockers.push({
-					code: 'output_conflict',
-					target: id,
-					candidates: [],
-					next: 'Resolve ownership or choose a separate destination.',
-				});
 			try {
 				const live = await readEntry(ctx.root, dest, ctx.dev);
 				ensure(live !== 'directory');
@@ -279,7 +301,7 @@ async function prepare(input: Input) {
 				const bytes = next ? (root === 'code' && live ? generated(next.bytes, live) : next.bytes) : null;
 				await change(root, entry.path, entry.role, dest, live, bytes);
 			} catch {
-				conflict();
+				changes.blockers.push(outputConflict(id));
 			}
 		}
 	const ownership: Ownership = { files: [...owned.values()] };

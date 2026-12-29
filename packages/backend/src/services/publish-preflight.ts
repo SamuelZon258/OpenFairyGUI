@@ -240,7 +240,7 @@ export async function preflightNodePublish(
 	changed: string[],
 	host: PublishPreflightHost,
 	fileSystem: BackendFileSystem,
-	projected?: UamProject,
+	{ projected, exactSelection }: { projected?: UamProject; exactSelection?: boolean } = {},
 ): Promise<PublishPreflight> {
 	const result: PublishPreflight = { blockers: [], fullProposal: [] };
 	const report: Report = (code, target, next) => {
@@ -302,6 +302,14 @@ export async function preflightNodePublish(
 	if (host.branch !== '' && project.branches.filter((b) => b === host.branch).length !== 1)
 		report('branch_ambiguous', 'branch', 'Grant a unique saved branch.');
 	function checkScope(plan: PublishPlan) {
+		// A saved publication may not expand its fixed selection, even when another check also denies execution.
+		if (
+			exactSelection &&
+			plan.scope === 'selection' &&
+			(plan.publishPackages.length !== changed.length ||
+				plan.publishPackages.some((name) => !changed.includes(name)))
+		)
+			report('scope_unknown', 'packages', 'Authorize an exact selection including all required consumers.');
 		if (plan.scope === 'full' && host.allowFull !== true)
 			report('full_not_allowed', 'packages', 'Grant an explicit full publish.');
 		for (const name of plan.publishPackages)

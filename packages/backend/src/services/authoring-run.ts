@@ -24,12 +24,13 @@ import {
 } from './commit-storage.js';
 import {
 	needsUneditedPublication,
+	ownedOutputConflicts,
 	planCommit,
 	planSourceCommit,
 	prepareNodeOwnership,
 	type VerifiedPublication,
 } from './output-ownership.js';
-import { preflightNodePublish } from './publish-preflight.js';
+import { preflightNodePublish, type PublishPreflight } from './publish-preflight.js';
 
 function issue(code: string, target: string, next: string): Blocker {
 	return { code, target, next, candidates: [] };
@@ -39,12 +40,25 @@ function blocked(...blockers: Blocker[]): AuthorResult {
 }
 function decisions(blockers: Blocker[]) {
 	const seen = new Set<string>();
-	return blockers.filter(({ code, target }) => {
-		const key = JSON.stringify([code, target]);
+	return blockers.filter(({ code, target, next, candidates }) => {
+		const key = JSON.stringify(code === 'scope_unknown' ? [code, target, next, candidates] : [code, target]);
 		if (seen.has(key)) return false;
 		seen.add(key);
 		return true;
 	});
+}
+
+// Never present a partial list or a path-like name as a full-scope alternative.
+function publishDecisions({ blockers, fullProposal }: PublishPreflight, project: UamProject) {
+	if (
+		!fullProposal.length ||
+		!equal(fullProposal, project.packages.map((pkg) => pkg.name).sort()) ||
+		!fullProposal.every((name) => isPublishPath(name) && !name.includes('/') && !name.startsWith('-'))
+	)
+		return blockers;
+	return blockers.map((blocker) =>
+		blocker.code === 'scope_unknown' ? { ...blocker, candidates: [...fullProposal] } : blocker,
+	);
 }
 
 // Only proven presentation edits can skip reverse API consumers. A new ID has no baseline identity.
@@ -69,7 +83,9 @@ function api(resource: UamComponentResource) {
 			),
 		),
 	);
-	return { ...metadata, component: { ...component, displayList } };
+	// Bindings expose transition names and indices, not tween timing, paths or endpoints.
+	const transitions = component.transitions.map((transition) => transition.name);
+	return { ...metadata, component: { ...component, displayList, transitions } };
 }
 function classify(before: UamProject, after: UamProject) {
 	const changed = new Set<string>();
@@ -111,7 +127,11 @@ interface Preparation {
 }
 
 /** Pin even absent destinations. The exclusive T4 recheck protects the interval after planning. */
-async function destinationBaseline({ ctx, original, projected }: Preparation, workflow: AuthorWorkflow) {
+async function destinationBaseline(
+	{ ctx, original, projected }: Preparation,
+	workflow: AuthorWorkflow,
+	blockers?: Blocker[],
+) {
 	const names = new Set<string>();
 	if (projected)
 		for (const entry of [...projected.outputs, ...(original?.outputs ?? []), ...(workflow.commit.obsolete ?? [])]) {
@@ -120,9 +140,11 @@ async function destinationBaseline({ ctx, original, projected }: Preparation, wo
 			ensure(root);
 			names.add(`${root}/${entry.path}`);
 		}
-	const files = [];
-	for (const name of names) files.push([name, fingerprint(await readEntry(ctx.root, name, ctx.dev))]);
-	return digest({ state: await readJournal(ctx), files });
+	const files = new Map<string, string | null>();
+	for (const name of names) files.set(name, fingerprint(await readEntry(ctx.root, name, ctx.dev)));
+	const state = await readJournal(ctx);
+	if (blockers && projected) blockers.push(...(await ownedOutputConflicts(ctx, state, projected, files)));
+	return digest({ state, files: [...files] });
 }
 
 async function publish(
@@ -325,26 +347,28 @@ export async function runNodeAuthoring(
 						blockers.push(issue('scope_unknown', 'packages', 'Authorize an exact package selection.'));
 					else changed = selection;
 				} else changed = classify(before, after);
-				const baseline = await preflightNodePublish(fairyPath, changed, commit.publish, system);
+				const baseline = await preflightNodePublish(fairyPath, changed, commit.publish, system, {
+					exactSelection: saved,
+				});
 				const candidate = saved
 					? baseline
-					: await preflightNodePublish(fairyPath, changed, commit.publish, system, after);
-				blockers.push(...baseline.blockers, ...candidate.blockers);
+					: await preflightNodePublish(fairyPath, changed, commit.publish, system, { projected: after });
+				blockers.push(...publishDecisions(baseline, before));
+				if (!saved) blockers.push(...publishDecisions(candidate, after));
 				original = baseline.plan;
 				projected = candidate.plan;
 				if (
-					!original ||
-					!projected ||
-					original.scope === 'none' ||
-					!equal(original.publishPackages, projected.publishPackages) ||
-					original.scope !== projected.scope ||
-					(saved && projected.scope === 'selection' && !equal(projected.publishPackages, [...changed].sort()))
-				) {
-					if (!blockers.length)
-						blockers.push(
-							issue('scope_unknown', 'packages', 'Resolve the saved and projected publication scope.'),
-						);
-				}
+					original &&
+					projected &&
+					changed.length &&
+					(original.scope === 'none' ||
+						!equal(original.publishPackages, projected.publishPackages) ||
+						original.scope !== projected.scope)
+				)
+					blockers.push(
+						issue('scope_unknown', 'packages', 'Resolve the saved and projected publication scope.'),
+					);
+				ensure(blockers.length || (original && projected && changed.length));
 			}
 			try {
 				ensure(fairyPath === commit.publish.projectPath && grant === grants(commit));
@@ -365,7 +389,7 @@ export async function runNodeAuthoring(
 				if (ctx.profile.preview !== 'none' && typeof preview !== 'function')
 					blockers.push(issue('preview_required', 'preview', 'Provide the required preview adapter.'));
 				prepared = { ctx, changed, original, projected };
-				destinations = await destinationBaseline(prepared, workflow);
+				destinations = await destinationBaseline(prepared, workflow, blockers);
 			} catch {
 				blockers.push(
 					issue(

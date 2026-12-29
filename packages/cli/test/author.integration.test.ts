@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { mock } from 'node:test';
-import { Document, writeProjectFromUam } from '@openfairygui/core';
+import { Document, TransitionActionType, writeProjectFromUam } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import {
 	createNodeBackendRuntime,
@@ -494,13 +494,38 @@ test.serial(
 		const code = path.join(root, 'code/Bag/UI_Panel.cs');
 		const bytes = await fs.readFile(code);
 		await fs.appendFile(code, '// human\n');
+		const binary = path.join(root, 'ui/Bag_fui.bytes');
+		const originalBinary = await fs.readFile(binary);
+		await fs.unlink(binary);
+		let applies = 0;
+		host.createRuntime = (options) => {
+			const runtime = createNodeBackendRuntime(options);
+			const apply = runtime.applyTransaction.bind(runtime);
+			runtime.applyTransaction = (input) => {
+				applies++;
+				return apply(input);
+			};
+			return runtime;
+		};
 		const manual = await liveTree(root);
 		const denied = await runAuthoring(root, edit, host);
-		t.like(denied, { status: 'blocked', blockers: [{ code: 'output_conflict' }] });
-		t.truthy(denied.draftId);
-		t.is(calls.length, 3);
+		t.is(denied.status, 'blocked');
+		t.falsy(denied.draftId);
+		t.is(applies, 0);
+		t.is(calls.length, 2);
+		t.deepEqual(
+			denied.blockers
+				.filter((b) => b.code === 'output_conflict')
+				.map((b) => b.target)
+				.sort(),
+			['code/Bag/UI_Panel.cs', 'resource/Bag_fui.bytes'],
+		);
+		const independent = await runSavedPublish(root, host);
+		t.deepEqual(independent.blockers, denied.blockers);
+		t.is(calls.length, 2);
 		t.deepEqual(await liveTree(root), manual);
 		await fs.writeFile(code, bytes);
+		await fs.writeFile(binary, originalBinary);
 		await recover(first.commitId, 'undo', commit);
 		t.deepEqual(await liveTree(root), pristine);
 	},
@@ -668,3 +693,142 @@ for (const boundary of ['first verify', 'second verify', 'dispatch', 'job guard'
 		t.deepEqual(await liveTree(root), before);
 	});
 }
+
+function consumerFixture(t: ExecutionContext) {
+	return authorFixture(t, 'native', 'none', (doc, profile) => {
+		profile.outputs[0].template = '{package}_fui.bytes';
+		for (const rule of profile.outputs.slice(1)) rule.packages = ['Bag'];
+		const panel = doc.getRoot().getPackage('Bag')!.listComponents()[0];
+		panel.addTransition(
+			doc
+				.createTransition('intro')
+				.addItem(
+					doc
+						.createTransitionItem()
+						.setTargetId('txt')
+						.setActionType(TransitionActionType.Alpha)
+						.setDuration(12)
+						.setTween(true)
+						.setStartValue(['0'])
+						.setEndValue(['1']),
+				),
+		);
+		const shop = doc.createPackage('Shop').setId('shop0001').setGenCode(false);
+		const owner = doc.createComponent('Store').setId('shop').setPath('/').setSize(32, 16).setExported(true);
+		owner.addChild(
+			doc.createGComponent('purchase').setId('buy').setPackageId('bag00001').setSrc('panel').setSize(32, 16),
+		);
+		shop.addResource(owner);
+	});
+}
+
+test.serial('T5 P1 API: retiming an exported transition rebuilds its owner only', async (t) => {
+	const { host, root, calls } = await consumerFixture(t);
+	const result = await runAuthoring(
+		root,
+		{
+			component: edit.component,
+			transitions: { intro: { target: 'title', duration: '0.6s', ease: 'QuadOut', alpha: [0, 0.75] } },
+		},
+		host,
+	);
+	t.is(result.status, 'committed', JSON.stringify(result));
+	t.deepEqual(calls, [['bag00001/panel'], ['bag00001/panel']]);
+	t.deepEqual(await fs.readdir(path.join(root, 'ui')), ['Bag_fui.bytes']);
+});
+
+test.serial('T5 P1 API: adding a named transition member still rebuilds exported consumers', async (t) => {
+	const { host, root, calls, commit } = await consumerFixture(t);
+	commit.publish.packages.push('Shop');
+	const result = await runAuthoring(
+		root,
+		{
+			component: edit.component,
+			transitions: { outro: { target: 'title', duration: '0.6s', ease: 'QuadOut', alpha: [1, 0] } },
+		},
+		host,
+	);
+	t.is(result.status, 'committed', JSON.stringify(result));
+	t.deepEqual(calls, [['type:bag00001/panel'], ['type:bag00001/panel']]);
+	t.deepEqual((await fs.readdir(path.join(root, 'ui'))).sort(), ['Bag_fui.bytes', 'Shop_fui.bytes']);
+});
+
+test.serial('T5 P1 scope: missing publisher and saved selection expansion are independent decisions', async (t) => {
+	const { host, root, calls, commit } = await consumerFixture(t);
+	commit.publish.packages.push('Shop');
+	delete host.workflow!.job;
+	const before = await liveTree(root);
+	const result = await runSavedPublish(root, host);
+	t.is(result.status, 'blocked');
+	t.deepEqual(
+		result.blockers.map((b) => b.code).sort(),
+		['publisher_required', 'scope_unknown'],
+		JSON.stringify(result),
+	);
+	t.is(calls.length, 0);
+	t.deepEqual(await liveTree(root), before);
+});
+
+test.serial('T5 P1 scope: unknown scope carries the safe full proposal only as candidates', async (t) => {
+	const { host, root, calls, commit } = await authorFixture(t, 'native', 'none', (doc) => {
+		doc.getRoot().getPackage('Bag')!.setPublishName('not,portable');
+	});
+	commit.publish.allowFull = true;
+	const before = await liveTree(root);
+	const result = await runAuthoring(root, edit, host);
+	t.is(result.status, 'blocked');
+	t.deepEqual(
+		result.blockers.filter((b) => b.code === 'scope_unknown').map((b) => b.candidates),
+		[['Bag']],
+		JSON.stringify(result),
+	);
+	t.falsy(result.draftId);
+	t.is(calls.length, 0);
+	t.deepEqual(await liveTree(root), before);
+});
+
+test.serial('T5 P1 scope: a T1 isolation denial does not hide a calculable selection expansion', async (t) => {
+	const { host, root, calls, commit } = await consumerFixture(t);
+	commit.publish.packages.push('Shop');
+	commit.publish.isolation.delayedWrites = false;
+	const result = await runSavedPublish(root, host);
+	t.is(result.status, 'blocked');
+	t.deepEqual(result.blockers.map((b) => b.code).sort(), ['isolation_required', 'scope_unknown']);
+	t.is(calls.length, 0);
+});
+
+test.serial('T5 P1 scope: do not return a partial full proposal with unsafe package names', async (t) => {
+	const { host, root, calls } = await authorFixture(t, 'native', 'none', (doc) => {
+		doc.createPackage('-bad').setId('other001');
+	});
+	const result = await runAuthoring(root, edit, host);
+	t.is(result.status, 'blocked');
+	t.deepEqual(
+		result.blockers.filter((b) => b.code === 'scope_unknown').map((b) => b.candidates),
+		[[]],
+		JSON.stringify(result),
+	);
+	t.is(calls.length, 0);
+});
+
+test.serial('T5 P1 ownership: late changes still stop promotion under the exclusive recheck', async (t) => {
+	const { root, host, commit, calls } = await authorFixture(t);
+	const adopted = await runSavedPublish(root, host);
+	t.is(adopted.status, 'committed');
+	const manual = path.join(root, 'code/Bag/UI_Panel.cs');
+	const before = await liveTree(root);
+	const acquire = commit.acquireExclusive;
+	commit.acquireExclusive = async (id, action) => {
+		await fs.appendFile(manual, '// concurrent edit\n');
+		return acquire(id, action);
+	};
+	const result = await runAuthoring(root, edit, host);
+	t.is(result.status, 'blocked');
+	t.truthy(result.draftId);
+	t.is(calls.length, 2);
+	const key = path.relative(root, manual);
+	before[key] = Buffer.from(Buffer.from(before[key], 'base64').toString() + '// concurrent edit\n').toString(
+		'base64',
+	);
+	t.deepEqual(await liveTree(root), before);
+});

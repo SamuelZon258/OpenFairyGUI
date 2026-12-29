@@ -27,6 +27,7 @@ export async function authorFixture(
 	t: ExecutionContext,
 	publisher: PublishProfile['publisher'] = 'native',
 	preview: PublishProfile['preview'] = 'none',
+	configure?: (doc: Document, profile: PublishProfile) => void,
 ) {
 	const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-workflow-')));
 	t.teardown(() => fs.rm(base, { recursive: true, force: true }));
@@ -46,7 +47,7 @@ export async function authorFixture(
 	const panel = doc.createComponent('Panel').setId('panel').setPath('/').setSize(32, 16).setExported(true);
 	pkg.addResource(panel);
 	panel.addChild(doc.createGTextField('title').setId('txt').setText('Hello').setSize(32, 16));
-	await new NodeIO().writeProject(doc, path.join(root, 'Game.fairy'));
+
 	const profile: PublishProfile = {
 		publisher,
 		preview,
@@ -60,6 +61,8 @@ export async function authorFixture(
 			{ role: 'code', owner: 'package', template: 'Bag/{component}.cs', required: true },
 			{ role: 'binder', owner: 'package', template: 'Bag/BagBinder.cs', required: true },
 		);
+	configure?.(doc, profile);
+	await new NodeIO().writeProject(doc, path.join(root, 'Game.fairy'));
 	await fs.writeFile(path.join(root, 'openfairygui.json'), JSON.stringify(profile));
 	return { base, root, ...(await authorTestHost(base)) };
 }
@@ -133,7 +136,7 @@ export async function authorTestHost(base: string) {
 				profile,
 				allowFull: false,
 				toolchainId: commit.toolchainId,
-				packages: ['Bag'],
+				packages: [...commit.publish.packages],
 				plugins,
 				timeoutMs: 8000,
 				async verify() {
