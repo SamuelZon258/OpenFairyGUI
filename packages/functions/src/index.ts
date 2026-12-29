@@ -79,3 +79,6 @@ export type {
 	RootProjectSettings,
 	CliCodeGenerationSettings,
 } from './shared-types.js';
+export { compileIntent } from './authoring/compile.js';
+export { resolveNode } from './authoring/resolve.js';
+export type { AuthorRequest, Blocker, Child, EditPlan, Layout, Patch, States, Transitions } from './authoring/types.js';
