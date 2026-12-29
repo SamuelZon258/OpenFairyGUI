@@ -37,7 +37,7 @@ function createCapabilityUnavailableError(message: string): BackendCapabilityUna
 function createUamFidelityUnsupportedError(session: BackendSessionState): UamFidelityUnsupportedError {
 	return {
 		code: 'uam_fidelity_unsupported',
-		message: 'The current UAM cannot guarantee lossless writeback of this source project.',
+		message: 'The source project contains formal properties that the current UAM cannot preserve.',
 		sessionId: session.sessionId,
 		canonicalPathKey: session.canonicalPathKey,
 	};
@@ -152,6 +152,21 @@ export class PersistenceService {
 		});
 	}
 
+	private rejectResourceAttributeLoss(
+		session: BackendSessionState,
+		expectedRevision: number | undefined,
+		startedAt: number,
+	) {
+		const error =
+			expectedRevision !== undefined && expectedRevision !== session.revision
+				? createStaleWriteError(session, expectedRevision)
+				: createUamFidelityUnsupportedError(session);
+		return failure('authoring', startedAt, error, toSessionSnapshot(session, this.context.capabilities), {
+			sessionId: session.sessionId,
+			revision: session.revision,
+		});
+	}
+
 	private async saveSessionExclusive(
 		input: SaveSessionInput,
 	): Promise<
@@ -173,37 +188,27 @@ export class PersistenceService {
 		if (!session || session.closed) {
 			return failure('authoring', startedAt, createSessionNotFoundError(input.sessionId));
 		}
-		if (input.expectedRevision !== undefined && input.expectedRevision !== session.revision) {
-			return failure(
-				'authoring',
-				startedAt,
-				createStaleWriteError(session, input.expectedRevision),
-				toSessionSnapshot(session, this.context.capabilities),
-				{
-					sessionId: session.sessionId,
-					revision: session.revision,
-				},
-			);
+		if (session.project.unsupportedResourceAttributes?.length) {
+			return this.rejectResourceAttributeLoss(session, input.expectedRevision, startedAt);
 		}
-		if (session.uamFidelity === 'unsupported') {
-			return failure(
-				'authoring',
-				startedAt,
-				createUamFidelityUnsupportedError(session),
-				toSessionSnapshot(session, this.context.capabilities),
-				{
-					sessionId: session.sessionId,
-					revision: session.revision,
-				},
-			);
-		}
-
 		const fileSystem = session.fileSystem ?? input.fileSystem;
 		if (!fileSystem) {
 			return failure(
 				'authoring',
 				startedAt,
 				createCapabilityUnavailableError('saveSession requires an injected BackendFileSystem adapter.'),
+				toSessionSnapshot(session, this.context.capabilities),
+				{
+					sessionId: session.sessionId,
+					revision: session.revision,
+				},
+			);
+		}
+		if (input.expectedRevision !== undefined && input.expectedRevision !== session.revision) {
+			return failure(
+				'authoring',
+				startedAt,
+				createStaleWriteError(session, input.expectedRevision),
 				toSessionSnapshot(session, this.context.capabilities),
 				{
 					sessionId: session.sessionId,
@@ -229,6 +234,18 @@ export class PersistenceService {
 				sessionId: session.sessionId,
 				revision: session.revision,
 			});
+		}
+		if (session.uamFidelity === 'unsupported') {
+			return failure(
+				'authoring',
+				startedAt,
+				createUamFidelityUnsupportedError(session),
+				toSessionSnapshot(session, this.context.capabilities),
+				{
+					sessionId: session.sessionId,
+					revision: session.revision,
+				},
+			);
 		}
 
 		const committedPaths: string[] = [];
@@ -335,24 +352,14 @@ export class PersistenceService {
 		if (!session || session.closed) {
 			return failure('authoring', startedAt, createSessionNotFoundError(input.sessionId));
 		}
+		if (session.project.unsupportedResourceAttributes?.length) {
+			return this.rejectResourceAttributeLoss(session, input.expectedRevision, startedAt);
+		}
 		if (input.expectedRevision !== undefined && input.expectedRevision !== session.revision) {
 			return failure(
 				'authoring',
 				startedAt,
 				createStaleWriteError(session, input.expectedRevision),
-				toSessionSnapshot(session, this.context.capabilities),
-				{
-					sessionId: session.sessionId,
-					revision: session.revision,
-				},
-			);
-		}
-
-		if (session.uamFidelity === 'unsupported') {
-			return failure(
-				'authoring',
-				startedAt,
-				createUamFidelityUnsupportedError(session),
 				toSessionSnapshot(session, this.context.capabilities),
 				{
 					sessionId: session.sessionId,
@@ -405,6 +412,19 @@ export class PersistenceService {
 				'authoring',
 				startedAt,
 				targetViolation,
+				toSessionSnapshot(session, this.context.capabilities),
+				{
+					sessionId: session.sessionId,
+					revision: session.revision,
+				},
+			);
+		}
+
+		if (session.uamFidelity === 'unsupported') {
+			return failure(
+				'authoring',
+				startedAt,
+				createUamFidelityUnsupportedError(session),
 				toSessionSnapshot(session, this.context.capabilities),
 				{
 					sessionId: session.sessionId,

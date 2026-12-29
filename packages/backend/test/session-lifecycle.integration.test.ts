@@ -21,12 +21,49 @@ test('an unreadable asset directory cannot become a writable empty session', asy
 	const opened = await runtime.openSession({ projectPath: fixture.fairyPath });
 	t.true(opened.ok);
 	if (!opened.ok) return;
+	const { sessionId } = opened.data;
+	t.teardown(async () => {
+		await runtime.closeSession({ sessionId });
+	});
 	t.is(opened.data.uamFidelity, 'unsupported');
-	const saved = await runtime.materializeSession({ sessionId: opened.data.sessionId });
+	const input = { sessionId, expectedRevision: 0 };
+	const wrongTarget = { ...input, targetPath: path.join(fixture.rootDir, 'other.fairy') };
+	const noOp = await runtime.saveSession({ ...input, targetPath: fixture.fairyPath });
+	const deniedSave = await runtime.saveSession(wrongTarget);
+	const deniedMaterialize = await runtime.materializeSession(wrongTarget);
+	t.deepEqual(
+		[noOp, deniedSave, deniedMaterialize].map((result) => (result.ok ? 'ok' : result.error.code)),
+		['ok', 'path_policy_violation', 'path_policy_violation'],
+	);
+	if (noOp.ok) t.like(noOp.data, { dirty: false, revision: 0, lastSavedRevision: 0 });
+	const saved = await runtime.materializeSession(input);
 	t.false(saved.ok);
 	if (!saved.ok) t.is(saved.error.code, 'uam_fidelity_unsupported');
+	const draft = await runtime.applyTransaction({ ...input, operations: [{ kind: 'addBranch', branch: 'night' }] });
+	t.true(draft.ok);
+	const dirty = await runtime.saveSession({ sessionId, expectedRevision: 1 });
+	t.false(dirty.ok);
+	if (!dirty.ok) t.is(dirty.error.code, 'uam_fidelity_unsupported');
 	t.true((await fs.stat(path.join(fixture.rootDir, 'assets', 'Main', 'MainView.xml'))).isFile());
-	await runtime.closeSession({ sessionId: opened.data.sessionId });
+	await t.throwsAsync(fs.stat(path.join(fixture.rootDir, 'assets_night')), { code: 'ENOENT' });
+});
+
+test('unmarked memory sessions preserve adapter and revision error precedence', async (t) => {
+	const runtime = createBackendRuntime();
+	const opened = runtime.openProjectSession({ project: createBackendFixtureProject() });
+	if (!opened.ok) throw new Error(opened.error.message);
+	const { sessionId } = opened.data;
+	try {
+		const stale = { sessionId, expectedRevision: 1 };
+		const saved = await runtime.saveSession(stale);
+		const materialized = await runtime.materializeSession(stale);
+		t.false(saved.ok);
+		if (!saved.ok) t.is(saved.error.code, 'capability_unavailable');
+		t.false(materialized.ok);
+		if (!materialized.ok) t.is(materialized.error.code, 'stale_write');
+	} finally {
+		await runtime.closeSession({ sessionId });
+	}
 });
 
 test.serial('Node lock read failures keep the session retryable and block a second owner', async (t) => {

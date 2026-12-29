@@ -245,9 +245,16 @@ test('unrepresented resource attributes allow inspection but block clean, dirty 
 		t.false(validation.data.complete);
 		t.is(validation.data.status, 'incomplete');
 		t.is(validation.data.diagnostics.length, 4);
-		const clean = await runtime.saveSession({ sessionId, expectedRevision: 0 });
+		targetProbes = 0;
+		const clean = await runtime.saveSession({ sessionId, expectedRevision: 0, targetPath: fairyPath });
 		assert(!clean.ok);
 		t.is(clean.error.code, 'uam_fidelity_unsupported');
+		const stale = { sessionId, expectedRevision: 1, targetPath: copy };
+		for (const result of [await runtime.saveSession(stale), await runtime.materializeSession(stale)]) {
+			assert(!result.ok);
+			t.is(result.error.code, 'stale_write');
+		}
+		t.is(targetProbes, 0);
 		const draft = await runtime.applyTransaction({
 			sessionId,
 			expectedRevision: 0,
@@ -291,6 +298,9 @@ test('unrepresented resource attributes allow inspection but block clean, dirty 
 		t.false(state.data.readComplete);
 		t.is(state.data.project.unsupportedResourceAttributes?.length, 4);
 		t.is(state.data.readDiagnostics.length, 4);
+		const stale = await runtime.saveSession({ sessionId, expectedRevision: 1 });
+		assert(!stale.ok);
+		t.is(stale.error.code, 'stale_write');
 		const refused = await runtime.saveSession({ sessionId, expectedRevision: 0 });
 		assert(!refused.ok);
 		t.is(refused.error.code, 'uam_fidelity_unsupported');
