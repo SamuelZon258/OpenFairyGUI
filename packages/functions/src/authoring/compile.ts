@@ -1,14 +1,26 @@
+import { OverflowType, ScrollBarDisplayType, ScrollType } from '@openfairygui/core';
 import {
 	UAM_SUPPORTED_TRANSACTION_SCOPE,
 	validateTransactionSupport,
 	type AddComponentOperation,
 	type UamTransactionSupportIssue,
 	type UamComponentResource,
+	type UamComponentProperties,
+	type UamComponentPropertyOverride,
+	type UamListProperties,
 	type UamComponentSelector,
 	type UamProject,
 	type UamDisplayNode,
 } from '@openfairygui/core/uam';
-import { blocker, resolveLocalNode, resolveResource, finishBehaviors, type ResourceMatch } from './resolve.js';
+import {
+	blocker,
+	nativeMember,
+	componentDefinition,
+	resolveLocalNode,
+	resolveResource,
+	finishBehaviors,
+	type ResourceMatch,
+} from './resolve.js';
 import { newPanel, childNames, editChildren } from './children.js';
 import { appendImages } from './images.js';
 import { pixel } from './layout.js';
@@ -154,22 +166,104 @@ function componentDependencies(project: UamProject, scope: UamComponentSelector)
 		const result = resolveResource(project, url);
 		if ('code' in result) {
 			if (result.code === 'ambiguous') ambiguous.set(parent, result);
-		} else if (result.resource.kind === 'component') link(parent, key(result.pkg.id, result.resource.id));
+		} else if (result.resource.kind === 'component') {
+			link(parent, key(result.pkg.id, result.resource.id));
+			return result;
+		}
+	}
+	function linkPane(parent: string, pane: UamComponentProperties | UamListProperties) {
+		if (pane.overflow !== OverflowType.Scroll) return;
+		linkUrl(parent, pane.headerRes);
+		linkUrl(parent, pane.footerRes);
+		if (pane.scrollBarDisplay === ScrollBarDisplayType.Hidden) return;
+		if (pane.scrollType !== ScrollType.Horizontal) linkUrl(parent, pane.vtScrollBarRes);
+		if (pane.scrollType !== ScrollType.Vertical) linkUrl(parent, pane.hzScrollBarRes);
+	}
+	function linkIcon(parent: string, source: ResourceMatch | undefined, url?: string | null) {
+		if (!url?.startsWith('ui://')) return;
+		const forwards = nativeMember(project, source, 'icon');
+		if (forwards === true) linkUrl(parent, url);
+		else if (forwards) ambiguous.set(parent, forwards);
+	}
+	function linkOverrides(
+		parent: string,
+		source: ResourceMatch | undefined,
+		overrides?: UamComponentPropertyOverride[],
+	) {
+		for (const { target, propertyId, value } of overrides ?? []) {
+			if (propertyId !== 1 || !value.startsWith('ui://')) continue;
+			let current = source;
+			const path = target.split('.');
+			for (const [index, name] of path.entries()) {
+				if (current?.resource.kind !== 'component') break;
+				const matches = current.resource.component.displayList.filter((n) => n.name === name);
+				if (matches.length > 1) {
+					ambiguous.set(
+						parent,
+						blocker(
+							'ambiguous',
+							target,
+							'Use a unique Icon override target.',
+							matches.map((n) => `#${n.id} (${n.kind})`),
+						),
+					);
+					break;
+				}
+				const child = matches[0];
+				if (!child) break;
+				current = componentDefinition(project, current.pkg.id, child);
+				if (index === path.length - 1) {
+					if (child.kind === 'loader') linkUrl(parent, value);
+					else linkIcon(parent, current, value);
+				}
+			}
+		}
 	}
 	for (const pkg of project.packages) {
 		for (const resource of pkg.resources) {
 			if (resource.kind !== 'component') continue;
 			const parent = key(pkg.id, resource.id);
-			const { properties, displayList } = resource.component;
+			const { properties, displayList, controllers } = resource.component;
+			linkPane(parent, properties);
 			if (properties.extensionType === 'ComboBox') linkUrl(parent, properties.dropdown);
 			for (const node of displayList) {
 				if (node.kind === 'component')
 					link(parent, key(node.resource.packageId || pkg.id, node.resource.resourceId));
 				else if ('src' in node && 'packageId' in node) link(parent, key(node.packageId || pkg.id, node.src));
-				else if (node.kind === 'loader' || node.kind === 'loader3D') linkUrl(parent, node.url);
-				else if ((node.kind === 'list' || node.kind === 'tree') && !node.autoClearItems) {
-					// Only encoded items instantiate a child; Unity falls back to the default for a null or empty URL.
-					for (const item of node.listItems) linkUrl(parent, item.url || node.defaultItem);
+				else if ((node.kind === 'loader' || node.kind === 'loader3D') && !node.clearOnPublish)
+					linkUrl(parent, node.url);
+				else if (node.kind === 'list' || node.kind === 'tree') {
+					linkPane(parent, node);
+					if (!node.autoClearItems)
+						for (const item of node.listItems) {
+							const source = linkUrl(parent, item.url || node.defaultItem);
+							linkOverrides(parent, source, item.propertyOverrides);
+							linkIcon(parent, source, item.icon);
+							if (
+								source?.resource.kind === 'component' &&
+								source.resource.component.properties.extensionType === 'Button'
+							)
+								linkIcon(parent, source, item.selectedIcon);
+						}
+				}
+				const source = componentDefinition(project, pkg.id, node);
+				if (node.kind === 'component') linkOverrides(parent, source, node.propertyOverrides);
+				const overlay = node.kind === 'component' ? node.instanceProperties : node;
+				if (overlay && 'icon' in overlay) {
+					linkIcon(parent, source, overlay.icon);
+					if ('selectedIcon' in overlay) linkIcon(parent, source, overlay.selectedIcon);
+				}
+				// Controller application and instance overrides can select any declared page, even on a cleared Loader.
+				for (const gear of node.gears) {
+					if (gear.kind !== 'icon') continue;
+					const pages = controllers.find((c) => c.name === gear.controllerName)?.pages ?? [];
+					const values = new Map(gear.states.map((s) => [s.pageId, s.value]));
+					for (const page of pages) {
+						const icon = (values.get(page.id) ?? gear.defaultValue)?.icon;
+						if (!icon) continue;
+						if (node.kind === 'loader') linkUrl(parent, icon);
+						else linkIcon(parent, source, icon);
+					}
 				}
 			}
 		}

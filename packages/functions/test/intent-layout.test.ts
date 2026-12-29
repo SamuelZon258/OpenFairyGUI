@@ -871,3 +871,133 @@ test('ambiguous ComboBox dropdown blocks only candidate definitions and their co
 	const result = apply(t, project, { component: 'Main/ClaimButton', patch });
 	t.is(definition(result, 'ClaimButton').displayList.at(-1)!.name, 'other');
 });
+
+for (const owner of ['component', 'list', 'tree'] as const)
+	test(`recursive scroll resources respect active ${owner} pane and axes`, (t) => {
+		const project = fixture(true);
+		const body = definition(project, 'Cell');
+		if (owner !== 'component') collection(project, 'Cell', owner, '', [], true);
+		const pane = owner === 'component' ? body.properties : body.displayList[0];
+		if (!('overflow' in pane)) throw new Error('Missing pane');
+		const url = 'ui://Main/Panel';
+		pane.headerRes = url;
+		replay(t, apply(t, project, row), row);
+		pane.overflow = 2;
+		pane.scrollBarDisplay = 3;
+		refuse(t, project, row, 'cycle');
+		pane.headerRes = '';
+		pane.footerRes = url;
+		refuse(t, project, row, 'cycle');
+		pane.footerRes = '';
+		pane.vtScrollBarRes = url;
+		pane.scrollType = 1;
+		replay(t, apply(t, project, row), row);
+		pane.scrollBarDisplay = 1;
+		refuse(t, project, row, 'cycle');
+		pane.scrollType = 0;
+		replay(t, apply(t, project, row), row);
+		pane.vtScrollBarRes = '';
+		pane.hzScrollBarRes = url;
+		refuse(t, project, row, 'cycle');
+		pane.scrollType = 1;
+		replay(t, apply(t, project, row), row);
+		pane.scrollType = 2;
+		refuse(t, project, row, 'cycle');
+	});
+
+function loaderProject(t: ExecutionContext, owner = 'Cell') {
+	const project = apply(t, fixture(true), {
+		component: 'Main/' + owner,
+		children: [{ kind: 'loader', name: 'icon' }],
+		states: { mode: { initial: {}, later: {} } },
+	});
+	const loader = definition(project, owner).displayList.at(-1)!;
+	if (loader.kind !== 'loader') throw new Error('Missing Loader');
+	return { project, loader };
+}
+
+test('recursive Loader base is cleared independently of selectable Icon Gear pages and fallback', (t) => {
+	const { project, loader } = loaderProject(t);
+	const url = 'ui://main0001panel';
+	loader.url = url;
+	refuse(t, project, row, 'cycle');
+	loader.clearOnPublish = true;
+	replay(t, apply(t, project, row), row);
+});
+for (const pageId of ['0', '1', 'default'])
+	test(`recursive Loader Icon Gear ${pageId} survives clearOnPublish; unused default does not load`, (t) => {
+		const { project, loader } = loaderProject(t);
+		const icon = 'ui://Main/Panel';
+		loader.clearOnPublish = true;
+		loader.gears.push({
+			kind: 'icon',
+			name: '',
+			controllerName: 'mode',
+			states: pageId === 'default' ? [] : [{ pageId, value: { icon } }],
+			defaultValue: pageId === 'default' ? { icon } : null,
+			condition: '',
+			positionsInPercent: false,
+			tween: false,
+			tweenDuration: 0.3,
+			tweenDelay: 0,
+			easeType: 5,
+			customEasePath: '',
+		});
+		refuse(t, project, row, 'cycle');
+		const gear = loader.gears[0];
+		if (gear.kind !== 'icon') throw new Error('Missing Gear');
+		gear.defaultValue = { icon };
+		gear.states = ['0', '1'].map((pageId) => ({ pageId, value: { icon: '' } }));
+		replay(t, apply(t, project, row), row);
+		gear.states[1].value = null;
+		refuse(t, project, row, 'cycle');
+	});
+
+test('recursive nested Icon overrides target actual Loaders, including cleared ones and forwarding Buttons', (t) => {
+	const { project, loader } = loaderProject(t, 'ClaimButton');
+	loader.clearOnPublish = true;
+	const nested = apply(t, project, {
+		component: 'Main/Cell',
+		children: [{ name: 'button', kind: 'component', resource: 'Main/ClaimButton' }],
+	});
+	const instance = definition(nested, 'Cell').displayList[0];
+	if (instance.kind !== 'component' || instance.instanceProperties?.extensionType !== 'Button')
+		throw new Error('Missing button');
+	const value = 'ui://Main/Panel';
+	instance.propertyOverrides = [{ target: 'icon', propertyId: 1, value }];
+	refuse(t, nested, row, 'cycle');
+	instance.propertyOverrides = [{ target: 'title', propertyId: 0, value }];
+	replay(t, apply(t, nested, row), row);
+	instance.instanceProperties.icon = value;
+	refuse(t, nested, row, 'cycle');
+});
+
+test('recursive transitive list override follows the component path but ignores cleared items', (t) => {
+	const { project } = loaderProject(t, 'ClaimButton');
+	const nested = apply(t, project, {
+		component: 'Main/Cell',
+		children: [{ name: 'button', kind: 'component', resource: 'Main/ClaimButton' }],
+	});
+	const doc = new Document();
+	doc.createPackage('Main').addResource(doc.createComponent('Host').setId('host').setPath('/'));
+	nested.packages[0].resources.push(liftDocumentToUamProject(doc).packages[0].resources[0]);
+	collection(nested, 'Host', 'list', 'ui://Main/Cell', [null]);
+	const list = definition(nested, 'Host').displayList[0];
+	if (list.kind !== 'list') throw new Error('Missing list');
+	list.listItems[0].propertyOverrides = [{ target: 'button.icon', propertyId: 1, value: 'ui://Main/Panel' }];
+	const input: AuthorRequest = { component, children: [{ name: 'host', kind: 'component', resource: 'Main/Host' }] };
+	refuse(t, nested, input, 'cycle');
+	list.autoClearItems = true;
+	replay(t, apply(t, nested, input), input);
+});
+
+test('recursive scroll header on a transitive dependency blocks only its consumers', (t) => {
+	const project = fixture(true);
+	collection(project, 'Cell', 'list', 'ui://Main/ClaimButton', [null]);
+	const pane = definition(project, 'ClaimButton').properties;
+	pane.overflow = 2;
+	pane.headerRes = 'ui://Main/Panel';
+	refuse(t, project, row, 'cycle');
+	pane.overflow = 1;
+	replay(t, apply(t, project, row), row);
+});
