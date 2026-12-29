@@ -4446,3 +4446,51 @@ test('missing imported component cannot claim a case-distinct canonical output',
 	});
 	t.deepEqual(storage.snapshot(), before);
 });
+
+test('locked browser storage saves a rename and addition only to confirmed empty paths', async (t) => {
+	const storage = new MemoryBrowserStorage();
+	const fileSystem = createBackendStorageFileSystem(storage);
+	const runtime = new BackendRuntime({ fileSystem });
+	const projectPath = '/project/Test.fairy';
+	const source = '/project/assets/Main';
+	await storage.writeFile(projectPath, '<projectDescription id="test" type="Unity" version="3.0"/>');
+	await storage.writeFile(
+		`${source}/package.xml`,
+		'<packageDescription id="main0001"><resources><component id="panel" name="Panel.xml" path="/" exported="true"/></resources></packageDescription>',
+	);
+	await storage.writeFile(`${source}/Panel.xml`, '<component size="8,8"><displayList/></component>');
+	const opened = await runtime.openSession({ projectPath });
+	if (!opened.ok) throw new Error(opened.error.message);
+	const { sessionId } = opened.data;
+	t.teardown(() => runtime.closeSession({ sessionId }));
+	const selector = { packageId: 'main0001' };
+	const operations: UamTransactionOperation[] = [
+		{ kind: 'renameResource', selector: { ...selector, resourceId: 'panel' }, newName: 'Other' },
+		{ kind: 'addComponent', selector, component: createLifecycleComponent(), atIndex: 1 },
+	];
+	for (const [expectedRevision, operation] of operations.entries()) {
+		const applied = await runtime.applyTransaction({ sessionId, expectedRevision, operations: [operation] });
+		if (!applied.ok) throw new Error(applied.error.message);
+	}
+	const saved = await runtime.saveSession({ sessionId, expectedRevision: 2 });
+	if (!saved.ok) throw new Error(saved.error.message);
+	t.regex(await storage.readFile(`${source}/Other.xml`), /<component/);
+	t.regex(await storage.readFile(`${source}/Popup.xml`), /<component/);
+});
+
+test('browser storage refuses uncertain stat failures instead of reporting absence', async (t) => {
+	const storage: BackendAsyncStorageAdapter = new MemoryBrowserStorage();
+	const fileSystem = createBackendStorageFileSystem(storage);
+	await storage.writeFile('Other.xml', 'existing');
+	storage.stat = async () => {
+		throw new Error('unreadable');
+	};
+	await t.throwsAsync(fileSystem.stat('Other.xml'), { message: 'unreadable' });
+	storage.exists = undefined;
+	await t.throwsAsync(fileSystem.stat('Other.xml'), { message: 'unreadable' });
+	storage.stat = undefined;
+	storage.readFileRaw = async () => {
+		throw new Error('unreadable');
+	};
+	await t.throwsAsync(fileSystem.stat('Other.xml'), { message: 'unreadable' });
+});

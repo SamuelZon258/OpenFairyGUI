@@ -136,8 +136,19 @@ function statFromLike(stat: BackendStorageStatLike): BackendFileStat {
 }
 
 async function inferStat(storage: BackendAsyncStorageAdapter, filePath: string): Promise<BackendFileStat> {
-	if (storage.stat) return statFromLike(await storage.stat(filePath));
+	try {
+		if (storage.stat) return statFromLike(await storage.stat(filePath));
+		return await probeStat(storage, filePath);
+	} catch (error) {
+		// Browser adapters may use plain errors for missing paths. Never infer absence from failed reads alone.
+		if (error instanceof Error && !('code' in error) && (await storage.exists?.(filePath)) === false) {
+			throw createPathError('ENOENT', `Storage path not found: ${filePath}`);
+		}
+		throw error;
+	}
+}
 
+async function probeStat(storage: BackendAsyncStorageAdapter, filePath: string): Promise<BackendFileStat> {
 	try {
 		await storage.readdir(filePath);
 		return new StorageFileStat('directory');
@@ -149,12 +160,8 @@ async function inferStat(storage: BackendAsyncStorageAdapter, filePath: string):
 		await storage.readFileRaw(filePath);
 		return new StorageFileStat('file');
 	} catch {
-		try {
-			await storage.readFile(filePath);
-			return new StorageFileStat('file');
-		} catch {
-			throw createPathError('ENOENT', `Storage path not found: ${filePath}`);
-		}
+		await storage.readFile(filePath);
+		return new StorageFileStat('file');
 	}
 }
 
