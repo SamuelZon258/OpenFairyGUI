@@ -59,7 +59,11 @@ async function checkPath(file: string, kind: 'file' | 'directory' | 'output') {
 		throw new Error('Unexpected path alias.');
 }
 
-async function environment(host: PublishPreflightHost, profile: PublishProfile | undefined, report: Report) {
+export async function checkPublishEnvironment(
+	host: PublishPreflightHost,
+	profile: PublishProfile | undefined,
+	report: Report,
+) {
 	const publisher = profile?.publisher ?? host.publisher;
 	if (!host.permissionId?.trim() || publisher !== host.publisher || (profile && host.target !== profile.target))
 		report('publisher_not_allowed', 'publisher', 'Grant the exact project publisher and target.');
@@ -220,6 +224,16 @@ async function hydrateBitmapFonts(project: UamProject, plan: PublishPlan, root: 
 	return true;
 }
 
+export function readPolicyData(raw: string) {
+	const value = JSON.parse(raw);
+	// JSON.parse keeps the last duplicate, including escaped spellings. Count member
+	// separators outside strings before and after parsing to reject ambiguous grants.
+	const members = (text: string) => text.replace(/"(?:[^"\\]|\\.)*"/g, '').match(/:/g)?.length ?? 0;
+	if (members(raw) !== members(JSON.stringify(value))) throw new SyntaxError('Duplicate policy field.');
+
+	return value;
+}
+
 /** Read only the explicitly selected source and policy. No session, launch, plugin load, probe or mkdir. */
 export async function preflightNodePublish(
 	projectPath: string,
@@ -262,11 +276,7 @@ export async function preflightNodePublish(
 		await checkPath(host.profilePath, 'file');
 		await assertProjectPathContained(fileSystem, root, host.profilePath);
 		const raw = await fs.readFile(host.profilePath, 'utf8');
-		const value = JSON.parse(raw);
-		// JSON.parse keeps the last duplicate, including escaped spellings. Count member
-		// separators outside strings before and after parsing to reject ambiguous grants.
-		const members = (text: string) => text.replace(/"(?:[^"\\]|\\.)*"/g, '').match(/:/g)?.length ?? 0;
-		if (members(raw) !== members(JSON.stringify(value))) throw new SyntaxError('Duplicate policy field.');
+		const value = readPolicyData(raw);
 		const parsed = parsePublishProfile(value);
 		profile = parsed.profile;
 		result.blockers.push(...parsed.blockers);
@@ -287,7 +297,7 @@ export async function preflightNodePublish(
 			'Explicitly select a readable root project profile.',
 		);
 	}
-	await environment(host, profile, report);
+	await checkPublishEnvironment(host, profile, report);
 	if (host.branch !== '' && project.branches.filter((b) => b === host.branch).length !== 1)
 		report('branch_ambiguous', 'branch', 'Grant a unique saved branch.');
 	function checkScope(plan: PublishPlan) {

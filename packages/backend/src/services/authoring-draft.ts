@@ -173,6 +173,21 @@ export function authorEvidence(plan: EditPlan) {
 	return [...plan.affected, ...plan.warnings];
 }
 
+interface DraftOrigin {
+	draft: Draft;
+	scope: Awaited<ReturnType<typeof authorize>>;
+	source: Map<string, string>;
+	files: Map<string, string>;
+}
+const origins = new WeakMap<Draft, DraftOrigin>();
+
+/** A staged manifest or caller-provided draft path cannot authorize source changes. */
+export function draftOrigin(draft: Draft) {
+	const origin = origins.get(draft);
+	if (!origin || !isDeepStrictEqual(draft, origin.draft)) stale();
+	return origin;
+}
+
 export async function stageNodeDraft(
 	projectPath: string,
 	request: AuthorRequest,
@@ -325,7 +340,9 @@ export async function stageNodeDraft(
 			}),
 			{ flag: 'wx' },
 		);
-		return { id, baseline, digest, projectPath: copy, plan };
+		const draft = { id, baseline, digest, projectPath: copy, plan };
+		origins.set(draft, { draft: structuredClone(draft), scope, source, files });
+		return draft;
 	} catch (error) {
 		const { code, next } =
 			error instanceof DraftFailure

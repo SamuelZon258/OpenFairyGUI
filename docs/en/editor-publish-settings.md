@@ -251,6 +251,24 @@ const report = verifyOutput(plan, run, facts);
 
 Only an authorized Windows host can preload `globalThis[Symbol.for('openfairygui.official-smoke')]` and invoke `node scripts/consumer/official-smoke.mjs --profile <trusted-id>`. The argument is not a path or module. The host handles authorization, independent copies, confined fault injection, protected-directory digests and private archiving outside the project. Record single, multiple, full and four failure cases separately for public samples and project plugins. Unauthorized or unexecuted runs do not count as passing. Public tests use simulated evidence, not a real editor.
 
+## Node commit and recovery
+
+This is a trusted host API in `@openfairygui/backend/node`, not automatic publishing. Use the original `Draft` from `stageAuthoring`. Run and verify the candidate on a separate copy. For first adoption of a package or shared output, also run and verify the **unedited saved sources** in another empty job with the same draft baseline, package selection, profile and approved toolchain. Each publication is `{ plan, verified }`. Set the same host-pinned `toolchainId` on both publisher leases and the commit host; change it for any publisher, plugin or dependency build change. Pin the raw SHA-256 of the selected policy as `profileDigest` before editing. The host supplies the authoring and publishing grants, never the request.
+
+```ts
+const ownership = await prepareOwnership(draft, candidate, host, unedited);
+const changes = planCommit(draft, candidate.verified, ownership);
+if (!changes.blockers.length) {
+  const id = await commitChanges(changes, host);
+  // Retain the opaque id for undo/redo.
+}
+```
+
+- Do not serialize authority. `recheckVerifiedOutput` reopens only the original verified job. Adoption requires the exact relative destination, owner, role and bytes. Uniform CRLF/LF differences in generated UTF-8 code are allowed only for adoption; replacement preserves the existing style. All later comparisons use raw bytes. Resolve all conflicting paths before retrying. No directory mirroring, extension-based ownership or deletion by absence: removal requires an owned obsolete package output explicitly listed in `host.obsolete` and a verified rebuild of its owner. No removal of shared or unselected outputs.
+- The host must provide a dedicated, private, persistent `journalRoot` outside the project and draft store, on the same device, and protect it against modification, replacement or rollback. `acquireExclusive(id, action)` must independently reauthorize the exact operation and exclude all other writers to inputs, jobs, targets and journal through release, including during compensation. If that cannot be guaranteed, do not grant the lease. `current()` must track revocation. Normal failures reverse applied steps; losing exclusivity stops writes until reacquisition.
+- After interruption, get the ID via `pendingCommit(host)`. Use `recover(id, 'resume', host)` or `'rollback'`; an interrupted rollback must finish with `'rollback'`. Only the current history entry can be undone or redone with `'undo'` / `'redo'`. Recovery rechecks the grants, inventory, backups and actual before/after bytes. Resuming a commit also requires the original retained draft to match. On conflict retain the draft and private transaction directory named by the ID; `CommitInterruptedError.unrecovered` lists unresolved relative paths. Never overwrite newer edits. The host manages retention.
+- File data and journal snapshots are flushed before promotion, with directory sync on non-Windows hosts. Windows Node does not provide directory sync here. This supports process restart, not simultaneous cross-directory visibility or guaranteed power-loss durability. The contract covers file contents and names, not ACLs or timestamps.
+
 ## Current publish output-path resolution
 
 An explicitly supplied output directory takes priority over settings. Without one, the current selection order is:

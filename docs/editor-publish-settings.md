@@ -257,6 +257,24 @@ const report = verifyOutput(plan, run, facts);
 
 仅授权的 Windows 宿主可预加载 `globalThis[Symbol.for('openfairygui.official-smoke')]`，再以 `node scripts/consumer/official-smoke.mjs --profile <受信ID>` 调用。参数不是模块或路径。宿主负责授权、每例独立副本和隔离故障注入、保护目录摘要及工程外私有归档。公开样例和项目插件分别记录单包、多包、全量和四种失败；未授权或未执行不算通过。公开测试使用模拟证据，不验证真实编辑器。
 
+## Node 提交与恢复
+
+这是 `@openfairygui/backend/node` 的可信宿主 API，不会自动发布。使用 `stageAuthoring` 返回的原始 `Draft`，另建副本发布并验收候选。首次接管某包或共享产物时，还要用**未编辑的已保存源文件**在另一空作业中重发并验收，草稿基线、包选择、配置和获准工具链必须相同。两次发布各传 `{ plan, verified }`。两个发布租约和提交宿主使用同一个宿主固定的 `toolchainId`；发布器、插件或依赖的构建变化时必须更新。编辑前锁定所选策略原始字节的 SHA-256 为 `profileDigest`。创作和发布授权由宿主提供，不来自请求。
+
+```ts
+const ownership = await prepareOwnership(draft, candidate, host, unedited);
+const changes = planCommit(draft, candidate.verified, ownership);
+if (!changes.blockers.length) {
+  const id = await commitChanges(changes, host);
+  // 保存不透明 ID，供撤销和重做使用。
+}
+```
+
+- 不序列化权限。`recheckVerifiedOutput` 只重读原验收作业。接管要求相对目标、归属、角色和字节一致；只有首次接管 UTF-8 生成代码时可容许统一 CRLF/LF 差异，替换保留原风格。后续检查一律比较原始字节。集中处理全部冲突后再重试。不镜像目录、不按扩展名认领、不因缺少产物而删除：只有宿主在 `host.obsolete` 逐项确认已过期、能证明归属且本次验收重建了所属包的产物才可移除。不删除共享或未选包的产物。
+- 宿主须在工程和草稿存储之外、目标同一设备上提供专用、私有、持久的 `journalRoot`，防止篡改、替换和倒退。`acquireExclusive(id, action)` 要独立复核该操作的授权，直至释放都须排除输入、作业、目标、日志的其他写入者，包括回滚期间。不能保证时不授予租约。`current()` 必须跟踪撤权。普通失败逆序恢复；失去独占则停止写入，等待重新授权。
+- 中断后用 `pendingCommit(host)` 取 ID，调用 `recover(id, 'resume', host)` 或 `'rollback'`；回滚中断后只能以 `'rollback'` 完成。仅当前历史项能用 `'undo'` / `'redo'` 撤销或重做。恢复复核授权、文件集合、备份和实际前后字节；继续中断的提交还须核对保留的原草稿。冲突时保留草稿及私有日志下以 ID 命名的事务目录；`CommitInterruptedError.unrecovered` 列出未恢复的相对路径。不覆盖后续人工修改。保留期由宿主管理。
+- 提交前刷新文件数据和日志快照，非 Windows 宿主另同步目录；Windows Node 此处不提供目录同步。支持进程重启，不承诺跨目录瞬时原子性或断电持久性。覆盖文件内容和名称，不保证 ACL、时间戳。
+
 ## 当前发布输出路径解析
 
 发布时显式传入的输出目录优先于设置文件。未传入时，当前选择顺序如下：

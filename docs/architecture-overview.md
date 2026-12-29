@@ -46,6 +46,8 @@ Functions 仅在 Node 入口提供独立的 `runPublisher`。可信宿主先提�
 
 验收同样只在 Functions Node 入口。宿主在执行租约上预先提供 `inspection`；`inspectOutput` 在重新授权的只读隔离期内核对原始清单、重读候选、回读二进制并比较图集像素和生成 API。`verifyOutput` 只消费一次同一进程内的原始证据，同时核对发布器事件与完整交付清单；失败不授予任何文件归属。即使验收成功也没有正式目录写权限。
 
+只有 Backend Node 入口可以把原始草稿和已验收的发布结果组合成[逐文件提交](./editor-publish-settings.md#node-提交与恢复)。宿主提供实时授权、独占期和目标卷上的唯一私有日志。会话队列串行化本地调用，不能排除外部写入者。每一步先记录意图再改文件，最终结果和归属一起推进。未恢复的操作阻止新提交。此能力独立于普通会话保存、浏览器 API 和 CLI/MCP 创作模式。
+
 发布由 Functions 的 Node/Web 宿主执行。写入前，Functions 按目标包的分支计划解析跨包图片 ID，并将映射交给 Core 编码图片子节点。MCP 默认不开启发布；显式注入的 publish 回调拥有路径授权、输出范围与插件策略，不改变 Backend 方法集合。CLI tx 每次打开新会话，在同一锁内预演、提交、验证、保存并关闭；跨进程预演不保留会话 revision。
 
 事务预校验先由 `preflight/operation-shape.ts` 检查操作外形及 selector 字面量；外形表受正式事务类型约束。`payload-schema.ts` 按生成的 `uam/generated/operation-payload-schema.ts` 逐字段检查快照载荷的类型、必填与未声明字段、有限数值、固定长度数组、字节和循环引用，报告具体字段路径及所属领域诊断码，不引入 MCP 传输上限。任一结构错误停止后续领域语义检查。诊断文本通过 `describeValue` 避免转换调用方对象，执行中的意外异常转为 `execution_failure`。

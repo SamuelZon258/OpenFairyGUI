@@ -128,7 +128,17 @@ export async function inspectOutput(plan: PublishPlan, run: PublishRun): Promise
 			await lease.release();
 		}
 		if (!current(plan, run)) throw new Error('expired');
-		return bindObservation(facts, { current, plugins: binding.snapshot.plugins.map((plugin) => plugin.name) });
+		return bindObservation(facts, {
+			current,
+			plugins: binding.snapshot.plugins.map((plugin) => plugin.name),
+			async recheck() {
+				const { snapshot } = binding;
+				const actual = await inventory(snapshot.sandbox, snapshot.baseline, binding.plan);
+				if (!isDeepStrictEqual(actual.files, run.files) || !isDeepStrictEqual(actual.log, run.log))
+					throw new Error('Stale output.');
+				return structuredClone(snapshot);
+			},
+		});
 	} catch {
 		facts.failures.push('inspection_failed');
 		return facts;

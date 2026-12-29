@@ -1,5 +1,5 @@
 import { array, record } from '../authoring/types.js';
-import type { PublishRun } from '../adapters/node/run-publisher.js';
+import type { PublishRun, RunInspection } from '../adapters/node/run-publisher.js';
 import type { PublishPlan } from './impact.js';
 
 export interface OwnedFile {
@@ -45,6 +45,7 @@ export interface OutputFacts {
 }
 
 interface Binding {
+	recheck(): Promise<RunInspection['snapshot']>;
 	current(plan: PublishPlan, run?: PublishRun): boolean;
 	plugins: string[];
 }
@@ -140,6 +141,14 @@ export function verifyOutput(plan: PublishPlan, run: PublishRun, observed: Outpu
 	} catch {
 		return failed('invalid_evidence');
 	}
+}
+
+/** Renew evidence from the original private job, never a supplied sandbox path. */
+export async function recheckVerifiedOutput(report: Verification, plan: PublishPlan, digest: string) {
+	if (!isVerifiedOutput(report, plan, digest)) throw new Error('Unverified publication.');
+	const snapshot = await verified.get(report)!.recheck();
+	if (!snapshot.toolchainId?.trim() || !isVerifiedOutput(report, plan, digest)) throw new Error('Stale publication.');
+	return snapshot;
 }
 
 /** Same-process authenticity check only. Commit must still recheck grants and raw bytes. */

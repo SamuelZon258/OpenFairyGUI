@@ -21,6 +21,7 @@ export { inspectOutput, type OutputInspection } from './adapters/node/inspect-ou
 export {
 	verifyOutput,
 	isVerifiedOutput,
+	recheckVerifiedOutput,
 	type OutputFacts,
 	type OfficialEvent,
 	type OwnedFile,

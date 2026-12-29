@@ -2,6 +2,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { AuthorHost, AuthorRequest, AuthorResult, Draft } from './runtime/authoring.js';
+import { prepareNodeOwnership, type VerifiedPublication } from './services/output-ownership.js';
+import type { CommitHost, RecoveryAction } from './services/commit-storage.js';
+import { pendingNodeCommit, recoverNode } from './services/commit-journal.js';
 import { authorEvidence, stageNodeDraft } from './services/authoring-draft.js';
 import {
 	preflightNodePublish,
@@ -372,4 +375,23 @@ export function preflightPublish(
 	host: PublishPreflightHost,
 ): Promise<PublishPreflight> {
 	return preflightNodePublish(projectPath, changed, host, createNodeBackendFileSystem());
+}
+
+export type { CommitHost, RecoveryAction, VerifiedPublication };
+export { planCommit, type Ownership, type ChangeSet } from './services/output-ownership.js';
+export { commitChanges, CommitInterruptedError } from './services/commit-journal.js';
+export function prepareOwnership(
+	draft: Draft,
+	candidate: VerifiedPublication,
+	host: CommitHost,
+	unedited?: VerifiedPublication,
+) {
+	return prepareNodeOwnership(draft, candidate, host, unedited, createNodeBackendFileSystem());
+}
+/** Read-only discovery after process loss. Recovery still requires a fresh exclusive grant. */
+export function pendingCommit(host: CommitHost) {
+	return pendingNodeCommit(host, createNodeBackendFileSystem());
+}
+export function recover(id: string, action: RecoveryAction, host: CommitHost) {
+	return recoverNode(id, action, host, createNodeBackendFileSystem());
 }

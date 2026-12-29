@@ -32,6 +32,8 @@ export interface PublisherHost {
 export interface PublisherLease {
 	sandbox: PublishSandbox;
 	baseline: string;
+	/** Pinned publisher and plugin builds. Required for formal commit, not execution alone. */
+	toolchainId?: string;
 	profile: PublishProfile;
 	changed: string[];
 	packages: string[];
@@ -401,6 +403,7 @@ function grants(lease: PublisherLease) {
 		changed,
 		packages,
 		allowFull,
+		toolchainId: lease.toolchainId,
 		timeoutMs: lease.timeoutMs,
 		plugins: plugins.map(({ name, publisher, allowed, dependencies }) => ({
 			name,

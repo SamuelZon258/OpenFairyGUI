@@ -1,0 +1,641 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { mock } from 'node:test';
+import { Document, ProjectType } from '@openfairygui/core';
+import { NodeIO } from '@openfairygui/core/node';
+import { liftDocumentToUamProject } from '@openfairygui/core/uam';
+import { planPublish, type PublishProfile } from '@openfairygui/functions';
+import { inspectOutput, runPublisher, verifyOutput, type PublisherLease } from '@openfairygui/functions/node';
+import test, { type ExecutionContext } from 'ava';
+import {
+	commitChanges,
+	pendingCommit,
+	planCommit,
+	prepareOwnership,
+	recover,
+	stageAuthoring,
+	type CommitHost,
+} from '../src/node.js';
+
+const hash = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+const xml = 'assets/Bag/Panel.xml';
+const binary = 'ui/Bag_fui.bytes';
+const code = 'code/Bag/UI_Panel.cs';
+const binder = 'code/Bag/BagBinder.cs';
+
+async function snapshot(root: string) {
+	const files: Record<string, string> = {};
+	async function visit(dir: string) {
+		for (const name of (await fs.readdir(path.join(root, dir))).sort()) {
+			const key = path.posix.join(dir, name);
+			const file = path.join(root, key);
+			if ((await fs.lstat(file)).isDirectory()) {
+				files[key] = 'directory';
+				await visit(key);
+			} else files[key] = hash(await fs.readFile(file));
+		}
+	}
+	await visit('');
+	return files;
+}
+
+async function fixture(t: ExecutionContext) {
+	const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-journal-')));
+	t.teardown(() => fs.rm(base, { recursive: true, force: true }));
+	const live = path.join(base, 'saved');
+	const file = (name: string) => path.join(live, name);
+	const fairy = file('Game.fairy');
+	const io = new NodeIO();
+	const doc = new Document();
+	doc.getRoot()
+		.setProjectType(ProjectType.Unity)
+		.setVersion('3.0')
+		.setProjectId('example')
+		.setSettings({ common: {}, adaptation: {}, publish: { path: 'ui', codeGeneration: { codePath: 'code' } } });
+	const pkg = doc.createPackage('Bag').setId('bag00001').setGenCode(true);
+	const panel = doc.createComponent('Panel').setId('panel').setPath('/').setSize(32, 16).setExported(true);
+	pkg.addResource(panel);
+	panel.addChild(doc.createGTextField('title').setId('txt').setText('Hello').setSize(32, 16));
+	await fs.mkdir(live);
+	await io.writeProject(doc, fairy);
+	const profile: PublishProfile = {
+		publisher: 'native',
+		target: 'Unity',
+		branch: '',
+		preview: 'none',
+		requiredPlugins: [],
+		outputs: [
+			{ role: 'resource', owner: 'package', template: 'Bag_fui.bytes', required: true },
+			{ role: 'code', owner: 'package', template: 'Bag/{component}.cs', required: true },
+			{ role: 'binder', owner: 'package', template: 'Bag/BagBinder.cs', required: true },
+		],
+	};
+	const profilePath = file('openfairygui.json');
+	await fs.writeFile(profilePath, JSON.stringify(profile));
+	let exclusive = true;
+	const host: CommitHost = {
+		author: { allowedProjectRoots: [live], permissionId: 'test', privateRoot: path.join(base, 'drafts') },
+		publish: {
+			projectPath: fairy,
+			projectRoot: live,
+			profilePath,
+			permissionId: 'test',
+			publisher: 'native',
+			target: 'Unity',
+			branch: '',
+			plugins: [],
+			allowFull: false,
+			packages: ['Bag'],
+			outputRoots: { resource: file('ui'), code: file('code') },
+			isolation: { project: true, outputs: true, globalPlugins: true, delayedWrites: true },
+		},
+		profileDigest: hash(JSON.stringify(profile)),
+		toolchainId: 'pinned-native',
+		journalRoot: path.join(base, 'journal'),
+		async acquireExclusive() {
+			return { current: () => exclusive, async release() {} };
+		},
+	};
+	await fs.mkdir(host.journalRoot, { mode: 0o700 });
+	async function stage(name: string) {
+		const draft = await stageAuthoring(
+			fairy,
+			{
+				mode: 'draft',
+				component: 'Bag/Panel',
+				patch: [{ kind: 'insert', target: 'title', child: { kind: 'text', name } }],
+			},
+			host.author,
+		);
+		assert('id' in draft, JSON.stringify(draft));
+		return draft;
+	}
+	const draft = await stage('count');
+	async function publish(source: string, baseline = draft.baseline, toolchainId = host.toolchainId) {
+		const job = await fs.mkdtemp(path.join(base, 'job-'));
+		const dir = path.join(job, 'project');
+		await fs.mkdir(dir);
+		for (const entry of ['Game.fairy', 'settings', 'assets'])
+			await fs.cp(path.join(source, entry), path.join(dir, entry), { recursive: true });
+		const files = Object.entries(await snapshot(dir));
+		const sandbox = {
+			projectPath: path.join(dir, 'Game.fairy'),
+			codeRoot: path.join(dir, 'code'),
+			resourceRoot: path.join(dir, 'ui'),
+			logPath: path.join(job, 'run.log'),
+			digest: hash(JSON.stringify({ baseline, files })),
+		};
+		await fs.mkdir(sandbox.codeRoot);
+		await fs.mkdir(sandbox.resourceRoot);
+		const lease: PublisherLease = {
+			sandbox,
+			baseline,
+			toolchainId,
+			profile,
+			changed: ['Bag'],
+			packages: ['Bag'],
+			allowFull: false,
+			plugins: [],
+			timeoutMs: 8000,
+			async verify() {
+				return true;
+			},
+			async drain() {
+				return true;
+			},
+			async release() {},
+			inspection: {
+				async acquire() {
+					return { current: () => true, async release() {} };
+				},
+			},
+		};
+		const plan = planPublish(
+			liftDocumentToUamProject(await io.readProject(sandbox.projectPath)),
+			lease.changed,
+			profile,
+		);
+		t.deepEqual(plan.blockers, []);
+		const run = await runPublisher(plan, sandbox, {
+			async acquire() {
+				return lease;
+			},
+		});
+		const verified = verifyOutput(plan, run, await inspectOutput(plan, run));
+		t.true(verified.ok, verified.failures.join(','));
+		return { plan, verified, dir, lease };
+	}
+	const baseline = await publish(live);
+	const candidate = await publish(path.dirname(draft.projectPath));
+	t.is(candidate.verified.digest, draft.digest);
+	await fs.mkdir(file('code/Bag'), { recursive: true });
+	await fs.mkdir(file('ui'));
+	for (const name of [binary, code, binder]) await fs.copyFile(path.join(baseline.dir, name), file(name));
+	const read = (name: string) => fs.readFile(file(name), 'utf8');
+	await fs.writeFile(file(code), (await read(code)).replace(/\r?\n/g, '\r\n'));
+	const protectedNames = [
+		'ui/Bag.meta',
+		'ui/Other.bytes',
+		'code/Bag/Game.asmdef',
+		'code/Bag/Behavior.cs',
+		'code/Bag/Theme.mat',
+	];
+	for (const name of protectedNames) await fs.writeFile(file(name), 'preserve');
+	const protectedFiles = () => Promise.all(protectedNames.map(read));
+	async function plan() {
+		return planCommit(draft, candidate.verified, await prepareOwnership(draft, candidate, host, baseline));
+	}
+	return {
+		live,
+		host,
+		file,
+		read,
+		plan,
+		draft,
+		baseline,
+		candidate,
+		protectedFiles,
+		stage,
+		publish,
+		exclusive(value: boolean) {
+			exclusive = value;
+		},
+	};
+}
+
+test.serial(
+	'adopt baseline only: conflicts include even a manual file matching the candidate; preserve CRLF and extensions',
+	async (t) => {
+		const f = await fixture(t);
+		const { live, host, file, read, plan } = f;
+		const protectedBefore = await f.protectedFiles();
+		const original = await read(code);
+		await fs.copyFile(path.join(f.candidate.dir, code), file(code));
+		await fs.writeFile(file(binary), 'manual');
+		const before = await snapshot(live);
+		const blocked = await plan();
+		t.deepEqual(blocked.blockers.map((b) => b.target).sort(), ['code/Bag/UI_Panel.cs', 'resource/Bag_fui.bytes']);
+		await t.throwsAsync(commitChanges(blocked, host));
+		t.deepEqual(await snapshot(live), before);
+		await fs.writeFile(file(code), original);
+		await fs.copyFile(path.join(f.baseline.dir, binary), file(binary));
+		const changes = await plan();
+		t.deepEqual(changes.blockers, []);
+		await commitChanges(changes, host);
+		t.true((await read(code)).includes('m_count'));
+		t.false(/(^|[^\r])\n/.test(await read(code)));
+		const protectedAfter = await f.protectedFiles();
+		t.deepEqual(protectedAfter, protectedBefore);
+	},
+);
+
+async function interrupt(t: ExecutionContext, f: Awaited<ReturnType<typeof fixture>>, crash = true) {
+	const changes = await f.plan();
+	const rename = fs.rename;
+	const hook = mock.method(fs, 'rename', async (from: string, to: string) => {
+		if (!crash && to === f.file(code)) throw new Error('injected IO failure');
+		await rename(from, to);
+		if (crash && to === f.file(binary)) f.exclusive(false);
+	});
+	try {
+		return await t.throwsAsync(commitChanges(changes, f.host));
+	} finally {
+		hook.mock.restore();
+	}
+}
+
+test.serial(
+	'interrupted commit: restart after resource rename before code, pending blocks competitors, rollback restores exact tree',
+	async (t) => {
+		const f = await fixture(t);
+		const before = await snapshot(f.live);
+		const other = await f.plan();
+		const error = await interrupt(t, f);
+		assert(error && 'id' in error && typeof error.id === 'string');
+		const half = await snapshot(f.live);
+		t.not(half[binary], before[binary]);
+		t.is(half[code], before[code]);
+		f.exclusive(true);
+		const fresh = { ...f.host };
+		t.is(await pendingCommit(fresh), error.id);
+		await t.throwsAsync(commitChanges(other, f.host), { message: /Recovery required/ });
+		await recover(error.id, 'rollback', fresh);
+		await recover(error.id, 'rollback', fresh);
+		t.is(await pendingCommit(fresh), undefined);
+		t.deepEqual(await snapshot(f.live), before);
+	},
+);
+
+test.serial('interrupted commit: resume and idempotent undo/redo, never overwrite intervening edits', async (t) => {
+	const f = await fixture(t);
+	const before = await snapshot(f.live);
+	const error = await interrupt(t, f);
+	assert(error && 'id' in error && typeof error.id === 'string');
+	const id = error.id;
+	const host = { ...f.host };
+	f.exclusive(true);
+	await recover(id, 'resume', host);
+	await recover(id, 'resume', host);
+	const after = await snapshot(f.live);
+	t.not(before[code], after[code]);
+	t.not(before[xml], after[xml]);
+	await recover(id, 'undo', host);
+	await recover(id, 'undo', host);
+	t.deepEqual(await snapshot(f.live), before);
+	await recover(id, 'redo', host);
+	await recover(id, 'redo', host);
+	t.deepEqual(await snapshot(f.live), after);
+	await fs.writeFile(f.file(binary), 'later');
+	const edited = await snapshot(f.live);
+	await t.throwsAsync(recover(id, 'undo', host));
+	t.deepEqual(await snapshot(f.live), edited);
+});
+
+test.serial('I/O failure rolls back in reverse; no exclusive lease means zero writes', async (t) => {
+	const f = await fixture(t);
+	const before = await snapshot(f.live);
+	const changes = await f.plan();
+	f.exclusive(false);
+	await t.throwsAsync(commitChanges(changes, f.host));
+	t.deepEqual(await snapshot(f.live), before);
+	t.deepEqual(await fs.readdir(f.host.journalRoot), []);
+	f.exclusive(true);
+	await interrupt(t, f, false);
+	t.deepEqual(await snapshot(f.live), before);
+});
+
+test.serial(
+	'source, candidate, raw baseline, output and authority drift fail closed before any promotion',
+	async (t) => {
+		const f = await fixture(t);
+		const { host, candidate, baseline, draft } = f;
+		const changes = await f.plan();
+		await t.throwsAsync(prepareOwnership(structuredClone(draft), candidate, host, baseline));
+		await t.throwsAsync(
+			prepareOwnership(
+				draft,
+				structuredClone({ plan: candidate.plan, verified: candidate.verified }),
+				host,
+				baseline,
+			),
+		);
+		await t.throwsAsync(prepareOwnership(draft, candidate, host, candidate));
+		await t.throwsAsync(
+			prepareOwnership(draft, candidate, host, await f.publish(f.live, draft.baseline, 'different')),
+		);
+		await t.throwsAsync(commitChanges(structuredClone(changes), host));
+		for (const file of [
+			f.file(xml),
+			host.publish.profilePath,
+			f.file(code),
+			path.join(path.dirname(draft.projectPath), xml),
+			path.join(candidate.dir, binary),
+			path.join(baseline.dir, code),
+		]) {
+			const bytes = await fs.readFile(file);
+			await fs.appendFile(file, ' ');
+			const before = await snapshot(f.live);
+			await t.throwsAsync(commitChanges(changes, host));
+			t.deepEqual(await snapshot(f.live), before);
+			await fs.writeFile(file, bytes);
+		}
+		const before = await snapshot(f.live);
+		host.publish.packages = [];
+		await t.throwsAsync(commitChanges(changes, host));
+		host.publish.packages = ['Bag'];
+		candidate.lease.toolchainId = 'revoked';
+		await t.throwsAsync(commitChanges(changes, host));
+		t.deepEqual(await snapshot(f.live), before);
+	},
+);
+
+test.serial('pending conflict, backup corruption or stale recovery grant never permit blind replay', async (t) => {
+	const f = await fixture(t);
+	const before = await snapshot(f.live);
+	const error = await interrupt(t, f);
+	assert(error && 'id' in error && typeof error.id === 'string');
+	const { id } = error;
+	f.exclusive(true);
+	const dir = path.join(f.host.journalRoot, id);
+	const backup = path.join(dir, before[binary]);
+	const original = await fs.readFile(backup);
+	const half = await snapshot(f.live);
+	await fs.appendFile(backup, 'corrupt');
+	const corrupt = await t.throwsAsync(recover(id, 'resume', f.host));
+	assert(corrupt && 'unrecovered' in corrupt);
+	t.deepEqual(corrupt.unrecovered, [xml, binary]);
+	t.deepEqual(await snapshot(f.live), half);
+	await fs.writeFile(backup, original);
+	await t.throwsAsync(recover(id, 'rollback', { ...f.host, toolchainId: 'expired' }));
+	await t.throwsAsync(recover('../' + id, 'resume', f.host));
+	const saved = await fs.readFile(f.file(binary));
+	await fs.writeFile(f.file(binary), 'someone else');
+	const manual = await snapshot(f.live);
+	for (const action of ['resume', 'rollback'] as const) {
+		const conflict = await t.throwsAsync(recover(id, action, f.host));
+		assert(conflict && 'unrecovered' in conflict);
+		t.deepEqual(conflict.unrecovered, [xml, binary]);
+		t.deepEqual(await snapshot(f.live), manual);
+	}
+	t.deepEqual(await fs.readFile(backup), original);
+	await fs.writeFile(f.file(binary), saved);
+	await recover(id, 'rollback', f.host);
+	await t.throwsAsync(recover(id, 'resume', f.host));
+	t.deepEqual(await snapshot(f.live), before);
+});
+
+test.serial(
+	'new directories and outputs: undo removes only journaled creations; intervening files block before mutation',
+	async (t) => {
+		const f = await fixture(t);
+		for (const name of ['ui', 'code']) await fs.rename(f.file(name), f.file('other-' + name));
+		const before = await snapshot(f.live);
+		const changes = await f.plan();
+		t.is(changes.changes.filter((c) => c.kind === 'create').length, 3);
+		const id = await commitChanges(changes, f.host);
+		const after = await snapshot(f.live);
+		const extension = f.file('code/Bag/User.cs');
+		await fs.writeFile(extension, 'personal');
+		const modified = await snapshot(f.live);
+		await t.throwsAsync(recover(id, 'undo', f.host));
+		t.deepEqual(await snapshot(f.live), modified);
+		await fs.unlink(extension);
+		await recover(id, 'undo', f.host);
+		t.deepEqual(await snapshot(f.live), before);
+		await recover(id, 'redo', f.host);
+		t.deepEqual(await snapshot(f.live), after);
+	},
+);
+
+test.serial(
+	'owned revisions: no readoption after manual EOL changes; delete only exact obsolete package output',
+	async (t) => {
+		const f = await fixture(t);
+		const protectedBefore = await f.protectedFiles();
+		const { host } = f;
+		const first = await commitChanges(await f.plan(), host);
+		const io = new NodeIO();
+		const saved = await io.readProject(host.publish.projectPath);
+		const settings = saved.getRoot().getSettings();
+		assert(settings.publish?.codeGeneration);
+		settings.publish.codeGeneration.classNamePrefix = 'New_';
+		saved.getRoot().setSettings(settings);
+		await io.writeProject(saved, host.publish.projectPath);
+		const second = await f.stage('badge');
+		const candidate = await f.publish(path.dirname(second.projectPath), second.baseline);
+		host.obsolete = [
+			{ root: 'code', path: 'Bag/UI_Panel.cs', role: 'code', package: 'Bag' },
+			{ root: 'code', path: 'Bag/Behavior.cs', role: 'code', package: 'Bag' },
+			{ root: 'resource', path: 'Other.bytes', role: 'resource', package: 'Other' },
+		];
+		const plan = async () =>
+			planCommit(second, candidate.verified, await prepareOwnership(second, candidate, host));
+		const original = await f.read(code);
+		await fs.writeFile(f.file(code), original.replaceAll('\r\n', '\n'));
+		t.is((await plan()).blockers[0]?.target, code);
+		await fs.writeFile(f.file(code), original);
+		const before = await snapshot(f.live);
+		const changes = await plan();
+		t.deepEqual(
+			changes.changes.filter((c) => c.kind === 'delete').map((c) => c.path),
+			['Bag/UI_Panel.cs'],
+		);
+		const id = await commitChanges(changes, host);
+		const after = await snapshot(f.live);
+		t.false(code in after);
+		t.true('code/Bag/New_Panel.cs' in after);
+		t.deepEqual(await f.protectedFiles(), protectedBefore);
+		await t.throwsAsync(recover(first, 'undo', host));
+		await recover(id, 'undo', host);
+		t.deepEqual(await snapshot(f.live), before);
+		t.deepEqual((await plan()).blockers, []);
+		await recover(id, 'redo', host);
+		t.deepEqual(await snapshot(f.live), after);
+	},
+);
+
+test.serial('exact names and link-free output ancestors, no unverified fallback', async (t) => {
+	const f = await fixture(t);
+	const { host, candidate, draft, baseline } = f;
+	await t.throwsAsync(prepareOwnership(draft, candidate, host));
+	const noTool = await f.publish(f.live, draft.baseline, '');
+	await t.throwsAsync(prepareOwnership(draft, candidate, host, noTool));
+	const changes = await f.plan();
+	const old = f.file('old');
+	await fs.rename(f.file('code/Bag'), old);
+	await fs.symlink(old, f.file('code/Bag'), process.platform === 'win32' ? 'junction' : 'dir');
+	await t.throwsAsync(commitChanges(changes, host));
+	await fs.unlink(f.file('code/Bag'));
+	await fs.rename(old, f.file('code/bag'));
+	await t.throwsAsync(commitChanges(changes, host));
+	await fs.rename(f.file('code/bag'), old);
+	await fs.rename(old, f.file('code/Bag'));
+	await fs.link(f.file(code), f.file('other-link'));
+	await t.throwsAsync(commitChanges(changes, host));
+	await fs.unlink(f.file('other-link'));
+	const before = await snapshot(f.live);
+	const ownership = await prepareOwnership(draft, candidate, host, baseline);
+	t.throws(() => planCommit(draft, candidate.verified, structuredClone(ownership)));
+	changes.changes.length = 0;
+	await t.throwsAsync(commitChanges(changes, host));
+	t.deepEqual(await snapshot(f.live), before);
+});
+
+test.serial('missing plan authority never acquires a write lease; incomplete grants cannot start', async (t) => {
+	const f = await fixture(t);
+	const changes = await f.plan();
+	const acquire = f.host.acquireExclusive;
+	let calls = 0;
+	f.host.acquireExclusive = (...args) => {
+		calls++;
+		return acquire(...args);
+	};
+	await t.throwsAsync(commitChanges(structuredClone(changes), f.host));
+	t.is(calls, 0);
+	f.host.publish.packages = [];
+	await t.throwsAsync(commitChanges(changes, f.host));
+	t.is(calls, 0);
+});
+
+test.serial('raw output readback after staging catches late draft and publication drift', async (t) => {
+	const f = await fixture(t);
+	const before = await snapshot(f.live);
+	const changes = await f.plan();
+	const write = fs.writeFile;
+	const candidateFile = path.join(f.candidate.dir, code);
+	const hook = mock.method(fs, 'writeFile', async (...args: Parameters<typeof write>) => {
+		await write(...args);
+		if (path.basename(String(args[0])) === 'transaction.json') await fs.appendFile(candidateFile, 'drift');
+	});
+	try {
+		await t.throwsAsync(commitChanges(changes, f.host));
+	} finally {
+		hook.mock.restore();
+	}
+	t.deepEqual(await snapshot(f.live), before);
+});
+
+test.serial('each mutation has prior intent; interrupted reverse recovery may only finish rollback', async (t) => {
+	const f = await fixture(t);
+	const before = await snapshot(f.live);
+	const changes = await f.plan();
+	const rename = fs.rename;
+	const steps: string[] = [];
+	const hook = mock.method(fs, 'rename', async (from: string, to: string) => {
+		if (!to.startsWith(f.live + path.sep)) return rename(from, to);
+		const {
+			state: { pending },
+		} = JSON.parse(await fs.readFile(path.join(f.host.journalRoot, 'state.json'), 'utf8'));
+		t.true(pending.inFlight);
+		const tx = JSON.parse(
+			await fs.readFile(path.join(f.host.journalRoot, pending.ref.id, 'transaction.json'), 'utf8'),
+		);
+		const step = tx.steps[pending.reverting ? pending.count - 1 : pending.count];
+		t.is(to, f.file(step.target));
+		t.is(hash(await fs.readFile(from)), pending.reverting ? step.before : step.after);
+		steps.push(step.target);
+		if (to === f.file(code)) throw new Error('injected');
+		await rename(from, to);
+		if (pending.reverting) f.exclusive(false);
+	});
+	const fault = await t.throwsAsync(commitChanges(changes, f.host)).finally(() => hook.mock.restore());
+	assert(fault && 'id' in fault && typeof fault.id === 'string');
+	t.deepEqual(steps, [xml, binary, code, binary]);
+	f.exclusive(true);
+	const half = await snapshot(f.live);
+	t.not(before[xml], half[xml]);
+	t.is(before[binary], half[binary]);
+	await t.throwsAsync(recover(fault.id, 'resume', f.host));
+	t.deepEqual(await snapshot(f.live), half);
+	await recover(fault.id, 'rollback', f.host);
+	t.deepEqual(await snapshot(f.live), before);
+});
+
+test.serial(
+	'concurrent plans serialize; original journal and inputs remain required across undo and redo',
+	async (t) => {
+		const f = await fixture(t);
+		const before = await snapshot(f.live);
+		const a = await f.plan(),
+			b = await f.plan();
+		const results = await Promise.allSettled([commitChanges(a, f.host), commitChanges(b, f.host)]);
+		t.deepEqual(
+			results.map((item) => item.status),
+			['fulfilled', 'rejected'],
+		);
+		const [first] = results;
+		assert(first.status === 'fulfilled');
+		await recover(first.value, 'undo', f.host);
+		t.deepEqual(await snapshot(f.live), before);
+		await t.throwsAsync(commitChanges(b, f.host));
+		const extra = f.file('assets/Bag/unowned.bin');
+		await fs.writeFile(extra, 'external');
+		const edited = await snapshot(f.live);
+		await t.throwsAsync(recover(first.value, 'redo', f.host));
+		t.deepEqual(await snapshot(f.live), edited);
+		await fs.unlink(extra);
+		await recover(first.value, 'redo', f.host);
+		t.true((await f.read(code)).includes('m_count'));
+	},
+);
+
+test.serial('device mismatch rejects before staging; corrupt staged bytes never reach a live target', async (t) => {
+	const f = await fixture(t);
+	const changes = await f.plan();
+	const before = await snapshot(f.live);
+	const stat = fs.stat;
+	let inspected = false;
+	const otherDevice = mock.method(fs, 'stat', async (name: string, options: { bigint: true }) => {
+		const info = await stat(name, options);
+		if (name === f.host.journalRoot && options?.bigint) {
+			inspected = true;
+			info.dev += 1n;
+		}
+		return info;
+	});
+	try {
+		await t.throwsAsync(commitChanges(changes, f.host));
+	} finally {
+		otherDevice.mock.restore();
+	}
+	t.true(inspected);
+	t.deepEqual(await fs.readdir(f.host.journalRoot), []);
+	const sum = changes.changes.find((item) => item.root === 'resource')!.after;
+	const write = fs.writeFile;
+	let altered = false;
+	const corruption = mock.method(fs, 'writeFile', async (...args: Parameters<typeof write>) => {
+		await write(...args);
+		if (path.basename(String(args[0])) === sum) {
+			altered = true;
+			await fs.appendFile(String(args[0]), 'corrupt');
+		}
+	});
+	try {
+		await t.throwsAsync(commitChanges(changes, f.host), { message: /stale backup/ });
+	} finally {
+		corruption.mock.restore();
+	}
+	t.true(altered);
+	t.deepEqual(await snapshot(f.live), before);
+	t.is(await pendingCommit(f.host), undefined);
+});
+
+test.serial(
+	'restart refuses a changed retained draft for forward commit but still permits exact rollback',
+	async (t) => {
+		const f = await fixture(t);
+		const before = await snapshot(f.live);
+		const fault = await interrupt(t, f);
+		assert(fault && 'id' in fault && typeof fault.id === 'string');
+		f.exclusive(true);
+		const half = await snapshot(f.live);
+		await fs.appendFile(path.join(path.dirname(f.draft.projectPath), xml), 'drift');
+		await t.throwsAsync(recover(fault.id, 'resume', f.host));
+		t.deepEqual(await snapshot(f.live), half);
+		await recover(fault.id, 'rollback', f.host);
+		t.deepEqual(await snapshot(f.live), before);
+	},
+);
