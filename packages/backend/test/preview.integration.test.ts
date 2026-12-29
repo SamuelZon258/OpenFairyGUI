@@ -15,7 +15,15 @@ import { previewControl, rewardControl, spec } from './preview-control.js';
 import assert from 'node:assert/strict';
 import { cp, rm, rename, readFile, appendFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { runPublisher, inspectOutput, verifyOutput } from '@openfairygui/functions/node';
+import {
+	captureWeb,
+	collectWebObservations,
+	type WebPreviewHost,
+	type PreviewQuad,
+	runPublisher,
+	inspectOutput,
+	verifyOutput,
+} from '@openfairygui/functions/node';
 import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
 import {
 	bindPreview,
@@ -66,6 +74,8 @@ for (const fault of [
 	'nonfinite click',
 	'outside viewport',
 	'blank',
+	'excluded pixels',
+	'partially clipped pixels',
 	'revocation',
 ] as const)
 	test(`${fault} cannot pass the preview gate`, async (t) => {
@@ -78,6 +88,7 @@ for (const fault of [
 			return acquire(...args);
 		};
 		const control = await previewControl();
+		if (fault === 'excluded pixels') control.host.allowedClips = ['title'];
 		const capture = control.host.capture;
 		control.host.capture = async (input) => {
 			const frames = await capture(input);
@@ -147,6 +158,13 @@ for (const fault of [
 				case 'missing metrics':
 					delete frame.nodes[1].measurement;
 					break;
+				case 'excluded pixels':
+				case 'partially clipped pixels': {
+					// Preserve the click center (16,8), but leave zero or only 24 of the 64 red pixels.
+					const left = fault === 'excluded pixels' ? 13 : 9;
+					frame.nodes[1].clips = [rect(left, 0, 32, 16)];
+					break;
+				}
 				case 'blank':
 					record.background = record.png;
 					break;
@@ -182,6 +200,10 @@ for (const fault of [
 				observed: false,
 				expected: true,
 			});
+		if (fault === 'excluded pixels' || fault === 'partially clipped pixels') {
+			t.like(result.preview?.issues[0], { image: 0, code: 'pixel_mismatch' });
+			t.deepEqual(result.evidence, []);
+		}
 		if (fault === 'wrong state' || fault === 'blank') {
 			t.like(
 				result.preview?.issues[0],
@@ -197,6 +219,126 @@ for (const fault of [
 		const blocked = await runAuthoring(root, edit, host);
 		t.is(blocked.status, 'blocked');
 		t.is(commits, 0);
+		t.is(calls.length, 0);
+		t.deepEqual(await liveTree(root), before);
+	});
+
+// Only replace the external Playwright port. Real conversion, capture persistence, reread and gate checks.
+for (const fault of ['blank', 'untrusted', 'invisible'] as const)
+	test(`bound Web observations retain attributable ${fault} diagnostics, never approval`, async (t) => {
+		const { root, base, host, calls } = await authorFixture(t, 'native', 'web');
+		const before = await liveTree(root);
+		const control = await previewControl();
+		const bytes = Buffer.from('synthetic pin');
+		const pin = { bytes, sha256: createHash('sha256').update(bytes).digest('hex') };
+		control.host.runtime = {
+			laya: '3.3.10',
+			scripts: [pin.sha256],
+			fairyGUI: pin.sha256,
+			font: pin.sha256,
+			chromium: 'fixture',
+			pixelRatio: 1,
+		};
+		const sample = control.host.capture;
+		const results = new Map<string, string>();
+		control.host.capture = async ({ captureId, spec, ...input }) => {
+			const [{ nodes, click }] = await sample({ captureId, spec, ...input });
+			const { background, png } = control.records.at(-1)!;
+			if (fault === 'untrusted') click.trusted = false;
+			if (fault === 'invisible') nodes[0].alpha = 0;
+			let incomplete: 'input' | 'png' | 'runtime' | 'geometry' | undefined;
+			const web: WebPreviewHost & { captureId: string } = {
+				captureId,
+				digest: input.digest,
+				manifestDigest: input.manifestDigest,
+				viewports: spec.viewports,
+				clickTarget: 'title',
+				features: (page) => control.host.expect(page, 0).features,
+				results: base,
+				laya: [pin],
+				fairyGUI: pin,
+				font: pin,
+				browser: {
+					version: () => 'fixture',
+					async newContext() {
+						return {
+							async route() {},
+							async close() {},
+							async newPage() {
+								const evaluations = [
+									incomplete === 'runtime' ? undefined : '3.3.10',
+									{
+										nodes:
+											incomplete === 'geometry'
+												? [{ ...nodes[0], width: undefined }, nodes[1]]
+												: nodes,
+										x: 16,
+										y: 8,
+										offsetX: 0,
+										offsetY: 0,
+									},
+									incomplete === 'input' ? undefined : click,
+								];
+								const images = [
+									background,
+									incomplete === 'png' ? Buffer.alloc(0) : fault === 'blank' ? background : png,
+								];
+								return {
+									on() {},
+									async goto() {},
+									mouse: { async click() {} },
+									async evaluate<T>() {
+										return evaluations.shift() as T;
+									},
+									async screenshot() {
+										return Buffer.from(images.shift()!);
+									},
+								};
+							},
+						};
+					},
+				},
+			};
+			await t.throwsAsync(captureWeb(input, spec, web), {
+				message: fault === 'untrusted' ? /trusted input/ : /pixel mismatch/,
+			});
+			if (fault === 'blank') {
+				await t.throwsAsync(collectWebObservations(input, spec, { ...web, captureId: '' }), {
+					message: /capture ID/,
+				});
+				for (incomplete of ['input', 'png', 'runtime', 'geometry'] as const)
+					await t.throwsAsync(collectWebObservations(input, spec, web));
+				incomplete = undefined;
+			}
+			const frames = await collectWebObservations(input, spec, web);
+			results.set(captureId, path.dirname(frames[0].png));
+			return frames;
+		};
+		control.host.read = async (captureId, index) => {
+			const prefix = path.join(results.get(captureId)!, String(index));
+			return {
+				captureId,
+				frame: JSON.parse(await readFile(`${prefix}.json`, 'utf8')),
+				png: await readFile(`${prefix}.png`),
+				background: await readFile(`${prefix}.background.png`),
+				glyphs: true,
+				materials: true,
+			};
+		};
+		const draft = await stageAuthoring(root, { ...edit, mode: 'draft' }, host);
+		assert('digest' in draft);
+		const report = await verifyPreview(draft, spec, control.host);
+		t.false(report.ok);
+		t.deepEqual(report.evidence, []);
+		t.is(report.preview?.images.length, 1, JSON.stringify(report.blockers));
+		const code = fault === 'blank' ? 'pixel_mismatch' : fault === 'untrusted' ? 'hit_unverified' : 'state_mismatch';
+		t.like(report.preview?.issues[0], { image: 0, code });
+		host.preview = control.bind();
+		const result = await runAuthoring(root, edit, host);
+		t.is(result.status, 'blocked');
+		t.like(result.preview?.issues[0], { image: 0, code });
+		t.not(result.preview?.images[0].id, report.preview?.images[0].id);
+		t.false(result.evidence.includes(result.preview!.images[0].id));
 		t.is(calls.length, 0);
 		t.deepEqual(await liveTree(root), before);
 	});
@@ -353,6 +495,49 @@ test('only an already verified Unity job for the exact projection permits previe
 	t.false((await verifyPreview(draft, spec, control.host)).ok);
 });
 
+test('save-only Unity loses target inspection after exclusive preview renewal, before source mutation', async (t) => {
+	const { root, host, commit, calls } = await authorFixture(t, 'native', 'unity');
+	const before = await liveTree(root);
+	const draft = await stageAuthoring(root, { ...edit, mode: 'draft' }, host);
+	assert('digest' in draft);
+	const changed = ['bag00001/panel'];
+	const { plan } = await preflightPublish(commit.publish.projectPath, changed, commit.publish);
+	assert(plan);
+	const job = await host.workflow!.job!({ ...draft, plan, changed });
+	let inspection = true;
+	const acquire = job.host.acquire;
+	job.host.acquire = async () => {
+		const lease = await acquire();
+		lease.inspection!.acquire = async () => ({ current: () => inspection, async release() {} });
+		return lease;
+	};
+	const run = await runPublisher(plan, job.sandbox, job.host);
+	const verified = verifyOutput(plan, run, await inspectOutput(plan, run));
+	assert(verified.ok);
+	const control = await previewControl('unity');
+	control.host.target = { plan, verified };
+	host.preview = control.bind();
+	delete host.workflow!.job;
+	let guards = 0,
+		released = false;
+	commit.acquireExclusive = async () => ({
+		current() {
+			if (++guards === 2) inspection = false;
+			return true;
+		},
+		async release() {
+			released = true;
+		},
+	});
+	const result = await runAuthoring(root, { ...edit, mode: 'save' }, host);
+	t.false(inspection);
+	t.true(released);
+	t.true(control.host.authorized());
+	t.is(result.status, 'blocked');
+	t.is(calls.length, 1);
+	t.deepEqual(await liveTree(root), before);
+});
+
 test('the public reward draft actually converts the paired package graph and atlas in memory', async (t) => {
 	const { base } = await authorFixture(t);
 	const project = await createRewardPanelProject(base);
@@ -389,6 +574,78 @@ test('the public reward draft actually converts the paired package graph and atl
 	t.true(Buffer.from(control.captures[0].assets[1].bytes).includes('领取奖励'));
 	t.deepEqual(await liveTree(root), before);
 });
+
+function rect(left: number, top: number, right: number, bottom: number): PreviewQuad {
+	return [
+		[left, top],
+		[right, top],
+		[right, bottom],
+		[left, bottom],
+	];
+}
+
+for (const fault of [
+	'missing',
+	'degenerate',
+	'duplicate corner',
+	'empty text',
+	'clipped',
+	'outside owner',
+	'zero alpha',
+	'partial',
+] as const)
+	test(`reward button label: ${fault}`, async (t) => {
+		const { base } = await authorFixture(t);
+		const file = await createRewardPanelProject(base),
+			root = path.dirname(file);
+		const before = await liveTree(root);
+		const draft = await stageAuthoring(file, rewardPanelRequest, {
+			allowedProjectRoots: [root],
+			permissionId: 'test',
+			privateRoot: path.join(base, 'drafts'),
+		});
+		assert('digest' in draft);
+		const control = await rewardControl('web');
+		control.host.allowedClips = ['claimButton'];
+		const capture = control.host.capture;
+		control.host.capture = async (input) => {
+			const frames = await capture(input);
+			const button = frames[5].nodes[1],
+				label = button.measurement!.label!;
+			if (fault === 'missing') delete button.measurement!.label;
+			if (fault === 'degenerate') label.quad = rect(0, 0, 0, 14);
+			if (fault === 'duplicate corner')
+				label.quad = [
+					[0, 0],
+					[32, 0],
+					[32, 20],
+					[32, 20],
+				];
+			if (fault === 'empty text') button.measurement!.textWidth = 0;
+			if (fault === 'clipped') label.clips = [rect(33, 0, 48, 20)];
+			if (fault === 'outside owner') {
+				button.height = 16;
+				button.quad = rect(0, 0, 32, 16);
+				frames[5].click.y = 8;
+				label.quad = rect(0, 16, 32, 20);
+			}
+			if (fault === 'zero alpha') button.alpha = 0;
+			if (fault === 'partial') label.clips = [rect(1, 0, 32, 20)];
+			control.records[5].frame = structuredClone(frames[5]);
+			return frames;
+		};
+		const result = await verifyPreview(draft, control.request, control.host);
+		t.is(result.ok, fault === 'partial', JSON.stringify(result.blockers));
+		if (fault !== 'partial') {
+			t.deepEqual(result.evidence, []);
+			t.true(
+				result.preview?.issues.some(
+					(issue) => issue.image === 5 && issue.node === 1 && issue.severity === 'error',
+				) ?? false,
+			);
+		}
+		t.deepEqual(await liveTree(root), before);
+	});
 
 const resize = (width: number): AuthorRequest => ({
 	component: edit.component,

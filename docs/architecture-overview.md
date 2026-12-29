@@ -46,7 +46,7 @@ Functions 仅在 Node 入口提供独立的 `runPublisher`。可信宿主先提�
 
 验收同样只在 Functions Node 入口。宿主在执行租约上预先提供 `inspection`；`inspectOutput` 在重新授权的只读隔离期内核对原始清单、重读候选、回读二进制并比较图集像素和生成 API。`verifyOutput` 只消费一次同一进程内的原始证据，同时核对发布器事件与完整交付清单；失败不授予任何文件归属。即使验收成功也没有正式目录写权限。
 
-Functions Node 的 `captureWeb` 独立于发布器和提交流程。宿主绑定只读候选摘要和临时 Web 资源清单摘要，提供受限浏览器和固定运行库。适配器复制并核对字节，只向独立结果目录写入[Web 模拟证据](./guide/examples.md)，不授予发布或提交权限。
+Functions Node 区分独立严格冒烟 `captureWeb` 与供 Backend 绑定预览使用的 `collectWebObservations`。后者保留完整的失败样本供独立核验和诊断，采集不代表验收。宿主绑定只读候选摘要和临时 Web 资源清单摘要，提供受限浏览器和固定运行库。适配器复制并核对字节，只向独立结果目录写入[Web 模拟证据](./guide/examples.md)，不授予发布或提交权限。
 
 Backend Node 的 `bindPreview` 绑定预览规格和可信采集器。`verifyPreview` 核对暂存清单、Functions 内存 Web 转换或已验证的 Unity 资源，以及本次运行时日志、像素、输入和布局。要求精确 Unity 的发布先验收隔离候选，再预览并复用它提交。公开结果只包含图像索引和结构化诊断，不含私有路径或原始帧。 仅供加载的 Unity 依赖来自同一候选的独立验收任务，提交时复核，但不扩大发布写入范围。
 

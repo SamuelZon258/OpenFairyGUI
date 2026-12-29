@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { array, name, record, tuple } from '../../authoring/types.js';
 import type { FrameEvidence, PreviewInput, PreviewNode, PreviewQuad, PreviewSpec } from '../../preview/contracts.js';
+import { measuredLabel, visiblePolygon } from '../../preview/diagnose.js';
 import { isPublishSegment } from '../../publish/profile.js';
 import { hash } from './run-publisher.js';
 
@@ -30,6 +31,8 @@ interface PinnedBytes {
 }
 interface PixelFeature {
 	node: string;
+	/** Restrict title pixels to the independently measured nested label. */
+	part?: 'label';
 	rgb: [number, number, number];
 	minimum: number;
 	/** Trusted solid patch directly over the empty stage, in pixels from this node's top left. */
@@ -130,14 +133,19 @@ function validate(spec: PreviewSpec, host: WebPreviewHost) {
 	return structuredClone(spec);
 }
 
-export async function visiblePixels(
-	png: Buffer,
-	background: Buffer,
-	[width, height]: [number, number],
-	nodes: Pick<PreviewNode, 'name' | 'x' | 'y' | 'width' | 'height'>[],
-	features: PixelFeature[],
-	alpha = 1,
-) {
+// visiblePolygon keeps the viewport's positive winding even for mirrored nodes.
+function containsPixel(polygon: PreviewQuad[number][], x: number, y: number) {
+	if (!polygon.length) return false;
+	let [a, b] = polygon[polygon.length - 1];
+	for (const [u, v] of polygon) {
+		if ((u - a) * (y + 0.5 - b) < (v - b) * (x + 0.5 - a)) return false;
+		a = u;
+		b = v;
+	}
+	return true;
+}
+
+async function decodeImages(png: Buffer, background: Buffer, [width, height]: [number, number]) {
 	const { default: sharp } = await import('sharp');
 	const decode = async (bytes: Buffer) => {
 		const image = sharp(bytes, { failOn: 'warning' });
@@ -145,34 +153,57 @@ export async function visiblePixels(
 		if (meta.format !== 'png' || meta.width !== width || meta.height !== height) return;
 		return image.toColourspace('srgb').ensureAlpha().raw().toBuffer();
 	};
-	const [pixels, blank] = await Promise.all([decode(png), decode(background)]);
+	return Promise.all([decode(png), decode(background)]);
+}
+
+export async function visiblePixels(
+	png: Buffer,
+	background: Buffer,
+	[width, height]: [number, number],
+	nodes: Pick<PreviewNode, 'name' | 'x' | 'y' | 'width' | 'height' | 'quad' | 'clips' | 'measurement'>[],
+	features: PixelFeature[],
+	alpha = 1,
+) {
+	const [pixels, blank] = await decodeImages(png, background, [width, height]);
 	if (!pixels || !blank || !features.length || !nodes.length) return false;
 	if (!Number.isFinite(alpha) || alpha < 0 || alpha > 1) return false;
-	if (alpha === 0) return pixels.equals(blank) && pixels.every((v, i) => i % 4 !== 3 || v === 255);
+	if (alpha === 0)
+		return (
+			pixels.equals(blank) &&
+			pixels.every((v, i) => i % 4 !== 3 || v === 255) &&
+			features.every(
+				({ node, part }) =>
+					part === undefined ||
+					(part === 'label' && !!measuredLabel(nodes.find((item) => item.name === node)?.measurement)),
+			)
+		);
 	if (alpha < 1 && !features.some((feature) => feature.stageAnchor)) return false;
 	const panel = nodes[0];
-	const left = Math.max(0, Math.ceil(panel.x)),
-		top = Math.max(0, Math.ceil(panel.y));
+	const panelRegion = visiblePolygon([width, height], panel);
+	const left = Math.max(0, Math.floor(panel.x)),
+		top = Math.max(0, Math.floor(panel.y));
 	const right = Math.min(width, panel.x + panel.width),
 		bottom = Math.min(height, panel.y + panel.height);
 	// A flat fill in the expected feature colour is still just a background.
-	const first = (top * width + left) * 4;
+	let first: number | undefined;
 	let varied = false;
 	for (let y = top; y < bottom && !varied; y++)
 		for (let x = left; x < right; x++) {
+			if (!containsPixel(panelRegion, x, y)) continue;
 			const i = (y * width + x) * 4;
+			if (pixels[i + 3] !== 255) continue;
+			first ??= i;
 			if (
-				pixels[i + 3] === 255 &&
-				(Math.abs(pixels[i] - pixels[first]) > 16 ||
-					Math.abs(pixels[i + 1] - pixels[first + 1]) > 16 ||
-					Math.abs(pixels[i + 2] - pixels[first + 2]) > 16)
+				Math.abs(pixels[i] - pixels[first]) > 16 ||
+				Math.abs(pixels[i + 1] - pixels[first + 1]) > 16 ||
+				Math.abs(pixels[i + 2] - pixels[first + 2]) > 16
 			) {
 				varied = true;
 				break;
 			}
 		}
 	if (!varied) return false;
-	return features.every(({ node, rgb, minimum, stageAnchor }) => {
+	return features.every(({ node, rgb, minimum, stageAnchor, part }) => {
 		const box = nodes.find((item) => item.name === node);
 		if (!box || !Number.isSafeInteger(minimum) || minimum < 1 || !tuple(rgb, 3)) return false;
 		const region = stageAnchor ?? { x: 0, y: 0, width: box.width, height: box.height };
@@ -185,11 +216,18 @@ export async function visiblePixels(
 				region.y + region.height > box.height)
 		)
 			return false;
+		const label = part === 'label' ? measuredLabel(box.measurement) : undefined;
+		if (part !== undefined && !label) return false;
+		const polygon = label
+			? visiblePolygon([width, height], panel, box, label)
+			: visiblePolygon([width, height], panel, box);
+		if (!polygon.length) return false;
 		const x0 = box.x + region.x,
 			y0 = box.y + region.y;
 		let count = 0;
-		for (let y = Math.max(top, Math.ceil(y0)); y < Math.min(bottom, y0 + region.height); y++)
-			for (let x = Math.max(left, Math.ceil(x0)); x < Math.min(right, x0 + region.width); x++) {
+		for (let y = Math.max(top, Math.ceil(y0 - 0.5)); y < Math.min(bottom, y0 + region.height - 0.5); y++)
+			for (let x = Math.max(left, Math.ceil(x0 - 0.5)); x < Math.min(right, x0 + region.width - 0.5); x++) {
+				if (!containsPixel(polygon, x, y)) continue;
 				const i = (y * width + x) * 4;
 				if (pixels[i + 3] !== 255 || !rgb.some((_, j) => Math.abs(pixels[i + j] - blank[i + j]) > 16)) continue;
 				if (stageAnchor && alpha < 1) {
@@ -258,6 +296,7 @@ interface RuntimeObject {
 	_gears: { _tweenConfig?: { tween: boolean } }[];
 	_transitions?: RuntimeTransition[];
 	controllers?: RuntimeController[];
+	scrollPane?: object | null;
 	numChildren?: number;
 	getChildAt?(index: number): RuntimeObject;
 	onClick(owner: unknown, handler: () => void): void;
@@ -407,25 +446,24 @@ export async function showPanel({
 	const animations = panel._transitions.filter((item) => item.name === transition);
 	if (transition && animations.length !== 1) throw new Error('Ambiguous or missing transition');
 	const animation = transition ? animations[0] : undefined;
+	// ScrollPane can attach clock-bearing scrollbars outside the ordinary child list.
+	const checkStatic = (object: RuntimeObject) => {
+		if (
+			![fgui.GComponent, fgui.GButton, fgui.GTextField, fgui.GImage, fgui.GGraph].includes(object.constructor) ||
+			object.scrollPane != null ||
+			object._gears.some((gear) => gear?._tweenConfig?.tween) ||
+			object.controllers?.some((controller) => controller._actions?.length) ||
+			object._transitions?.some((item) => item !== animation || object !== panel || item.playing)
+		)
+			throw new Error('Unsupported concurrent timeline');
+		for (let i = 0; i < (object.numChildren ?? 0); i++) checkStatic(object.getChildAt!(i));
+	};
+	checkStatic(panel);
 	if (animation) {
-		// Only the reward fixture's two self tweens are seekable here. Reject other live clocks.
-		const checkStatic = (object: RuntimeObject) => {
-			if (
-				![fgui.GComponent, fgui.GButton, fgui.GTextField, fgui.GImage, fgui.GGraph].includes(
-					object.constructor,
-				) ||
-				object._gears.some((gear) => gear?._tweenConfig?.tween) ||
-				object.controllers?.some((controller) => controller._actions?.length) ||
-				object._transitions?.some((item) => item !== animation || object !== panel || item.playing)
-			)
-				throw new Error('Unsupported concurrent timeline');
-			for (let i = 0; i < (object.numChildren ?? 0); i++) checkStatic(object.getChildAt!(i));
-		};
-		checkStatic(panel);
 		const duration = animation.totalDuration;
 		// Layabox Transition.ActionType: XY=0, Alpha=4. Targets and times come from the loaded package.
 		if (
-			!animation._autoPlay ||
+			typeof animation._autoPlay !== 'boolean' ||
 			animation._autoPlayTimes !== 1 ||
 			animation._autoPlayDelay !== 0 ||
 			duration !== Math.fround(12 / 30) ||
@@ -447,7 +485,10 @@ export async function showPanel({
 				if (type === 4) return start.f1 === 0 && end.f1 === 1;
 				return (
 					type === 0 &&
-					[start, end].every((v) => v.b1 && v.b2 && !v.b3 && v.f1 === 0) &&
+					// P2 omits X; the layout example explicitly tweens zero relative X.
+					typeof start.b1 === 'boolean' &&
+					start.b1 === end.b1 &&
+					[start, end].every((v) => v.b2 && !v.b3 && v.f1 === 0) &&
 					start.f2 === 24 &&
 					end.f2 === 0
 				);
@@ -605,7 +646,6 @@ async function capturePage(
 	files: ReturnType<typeof resources>,
 	assets: string[],
 	request: Parameters<typeof showPanel>[0],
-	features: PixelFeature[],
 ) {
 	const errors: string[] = [];
 	await context.route('**/*', async (route) => {
@@ -641,23 +681,82 @@ async function capturePage(
 	await page.mouse.click(x, y);
 	const click = await page.evaluate(() => (globalThis as unknown as Runtime).click, undefined);
 	requirePreview(!errors.length, errors.join('; '));
-	requirePreview(click.trusted, 'no trusted input');
-	const alpha = nodes[0].alpha;
-	const fading = request.transition && request.frame < 12;
+	const quad = (points: PreviewQuad) =>
+		array(points) && points.length === 4 && points.every((point) => tuple(point, 2));
 	requirePreview(
-		nodes[0].visible &&
-			(fading ? (request.frame === 0 ? alpha === 0 : alpha > 0 && alpha < 1) : alpha > 0) &&
-			(await visiblePixels(png, background, request.viewport, nodes, features, fading ? alpha : 1)),
-		fading && request.frame > 0 ? 'insufficient intermediate pixel evidence' : 'frame pixel mismatch',
+		laya === '3.3.10' &&
+			array(nodes) &&
+			nodes.length &&
+			nodes[0].name === request.component &&
+			nodes.every(
+				(node) =>
+					typeof node.name === 'string' &&
+					[node.visible, node.touchable, node.grayed, node.masked].every((v) => typeof v === 'boolean') &&
+					[node.x, node.y, node.width, node.height, node.order, node.alpha].every(Number.isFinite) &&
+					quad(node.quad) &&
+					array(node.clips) &&
+					node.clips.every(quad),
+			) &&
+			[x, y, offsetX, offsetY, click?.x, click?.y].every(Number.isFinite) &&
+			typeof click?.trusted === 'boolean' &&
+			typeof click.target === 'string' &&
+			Number.isSafeInteger(click.count) &&
+			click.count >= 0 &&
+			array(click.receivers) &&
+			click.receivers.every((r) => typeof r === 'string'),
+		'incomplete runtime observation',
 	);
 	return { nodes, click, png, background, laya, offsetX, offsetY };
 }
 
-/** Captures Web simulation evidence, not proof of target runtime fidelity or permission to commit. */
+/** Strict standalone smoke. A capture ID never relaxes input or image requirements. */
 export async function captureWeb(
 	input: PreviewInput,
 	spec: PreviewSpec,
 	host: WebPreviewHost,
+): Promise<FrameEvidence[]> {
+	return recordWeb(input, spec, host, host.captureId, (request) => {
+		const features = host.features({ ...request.page });
+		return async ({ nodes, click, png, background }) => {
+			requirePreview(click.trusted, 'no trusted input');
+			const alpha = nodes[0].alpha;
+			const fading = request.transition && request.frame < 12;
+			requirePreview(
+				nodes[0].visible &&
+					(fading ? (request.frame === 0 ? alpha === 0 : alpha > 0 && alpha < 1) : alpha > 0) &&
+					(await visiblePixels(png, background, request.viewport, nodes, features, fading ? alpha : 1)),
+				fading && request.frame > 0 ? 'insufficient intermediate pixel evidence' : 'frame pixel mismatch',
+			);
+		};
+	});
+}
+
+/** Observations only, including failed samples. The bound Backend must independently reread and verify them. */
+export async function collectWebObservations(
+	input: PreviewInput,
+	spec: PreviewSpec,
+	host: WebPreviewHost & { captureId: string },
+): Promise<FrameEvidence[]> {
+	const { captureId } = host;
+	requirePreview(
+		typeof captureId === 'string' &&
+			/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(captureId),
+		'missing or invalid capture ID',
+	);
+	return recordWeb(input, spec, host, captureId, ({ viewport }) => async ({ png, background }) => {
+		const [pixels, blank] = await decodeImages(png, background, viewport);
+		requirePreview(pixels && blank, 'incomplete capture images');
+	});
+}
+
+async function recordWeb(
+	input: PreviewInput,
+	spec: PreviewSpec,
+	host: WebPreviewHost,
+	captureId: string | undefined,
+	prepare: (
+		request: Parameters<typeof showPanel>[0],
+	) => (sample: Awaited<ReturnType<typeof capturePage>>) => Promise<void>,
 ): Promise<FrameEvidence[]> {
 	requirePreview(record(input, ['digest', 'manifestDigest', 'assets']), 'invalid input');
 	const { digest, manifestDigest } = input;
@@ -691,6 +790,7 @@ export async function captureWeb(
 		chromium: browser.version(),
 		pixelRatio: 1 as const,
 	};
+	requirePreview(typeof runtime.chromium === 'string' && runtime.chromium.trim(), 'missing browser identity');
 	const results = await fs.mkdtemp(path.join(host.results, 'preview-'));
 	const evidence: FrameEvidence[] = [];
 	for (const viewport of viewports)
@@ -706,15 +806,19 @@ export async function captureWeb(
 				let timer: ReturnType<typeof setTimeout> | undefined;
 				try {
 					const request = { component, viewport, page, transition, frame: logicalFrame, clickTarget };
+					const check = prepare(request);
 					const { nodes, click, png, background, laya, offsetX, offsetY } = await Promise.race([
-						capturePage(context, files, assets, request, host.features({ ...page })),
+						capturePage(context, files, assets, request).then(async (sample) => {
+							await check(sample);
+							return sample;
+						}),
 						new Promise<never>((_, reject) => {
 							timer = setTimeout(() => reject(new Error('Web preview timed out')), 30000);
 						}),
 					]);
 					const prefix = path.join(results, String(evidence.length));
 					const frame: FrameEvidence = {
-						...(host.captureId !== undefined && { captureId: host.captureId }),
+						...(captureId !== undefined && { captureId }),
 						mode: 'web-simulation',
 						digest,
 						manifestDigest,

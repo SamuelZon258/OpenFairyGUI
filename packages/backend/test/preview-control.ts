@@ -107,8 +107,8 @@ export async function previewControl(mode: 'web' | 'unity' = 'web', blocked = fa
 }
 
 /** Synthetic predicates only, paired with actual temporary Main and Shared publication bytes. */
-export async function rewardControl() {
-	const control = await previewControl('unity');
+export async function rewardControl(mode: 'unity' | 'web' = 'unity') {
+	const control = await previewControl(mode);
 	const { host, records, captures } = control;
 	const request: PreviewSpec = {
 		component: 'Main/RewardPanel',
@@ -159,7 +159,7 @@ export async function rewardControl() {
 				const png = images[i];
 				const item: FrameEvidence = {
 					captureId: input.captureId,
-					mode: 'unity-target',
+					mode: mode === 'unity' ? 'unity-target' : 'web-simulation',
 					digest: input.digest,
 					manifestDigest: input.manifestDigest,
 					runtime: host.runtime,
@@ -212,5 +212,5 @@ export async function rewardControl() {
 		return frames;
 	};
 	host.read = async (id, i) => records.filter((record) => record.captureId === id)[i];
-	return { ...control, bind: () => bindPreview(request, host) };
+	return { ...control, request, bind: () => bindPreview(request, host) };
 }

@@ -4,9 +4,18 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'ava';
 import sharp from 'sharp';
-import { GGraph } from '@openfairygui/core';
+import { GGraph, readProjectAsUam, writeProjectFromUam, type Transition } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
-import { captureWeb, previewManifestDigest, type WebPreviewHost } from '../src/node.js';
+import { applyUamTransaction } from '@openfairygui/core/uam';
+import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
+import { compileIntent } from '../src/index.js';
+import {
+	captureWeb,
+	convertWebPreview,
+	previewManifestDigest,
+	type WebPreviewHost,
+	type PreviewQuad,
+} from '../src/node.js';
 import { showPanel, visiblePixels } from '../src/adapters/node/web-preview.js';
 
 const example = () => import(new URL('../../../examples/reward-preview/index.mjs', import.meta.url).href);
@@ -15,6 +24,16 @@ const pages = ['Locked', 'Claimable', 'Claimed'].map((rewardState) => ({ rewardS
 const spec = { component: 'Main/RewardPanel', pages, viewports: [viewport], frames: [12], transition: 'intro' };
 const digest = 'a'.repeat(64);
 const manifestDigest = 'b'.repeat(64);
+
+function box(name: string, x: number, y: number, width: number, height: number) {
+	const quad: PreviewQuad = [
+		[x, y],
+		[x + width, y],
+		[x + width, y + height],
+		[x, y + height],
+	];
+	return { name, x, y, width, height, quad, clips: [] as PreviewQuad[], masked: false };
+}
 
 // Generated pixels and event records below exercise rejection logic only, never visual evidence.
 test('visible pages require pixels in the component and known feature region', async (t) => {
@@ -33,10 +52,7 @@ test('visible pages require pixels in the component and known feature region', a
 			png,
 			blank,
 			viewport,
-			[
-				{ name: spec.component, x: 50, y: 50, width: 420, height: 320 },
-				{ name: 'rewardIcon', x: 228, y: 154, width: 64, height: 64 },
-			],
+			[box(spec.component, 50, 50, 420, 320), box('rewardIcon', 228, 154, 64, 64)],
 			[
 				{
 					node: 'rewardIcon',
@@ -66,6 +82,44 @@ test('visible pages require pixels in the component and known feature region', a
 	t.false(await accepted(await sharp(blended).negate({ alpha: false }).png().toBuffer(), background, 0.75));
 	t.false(await accepted(blended));
 });
+
+for (const region of ['node', 'panel', 'clip'])
+	test(`visible pixels exclude unrelated bounding-box corners of a rotated ${region}`, async (t) => {
+		const panel = box('panel', 0, 0, 40, 40),
+			feature = box('feature', 0, 0, 40, 40);
+		const blank = await sharp({ create: { width: 40, height: 40, channels: 4, background: '#202020' } })
+			.png()
+			.toBuffer();
+		const patch = (offset: number) =>
+			sharp(blank)
+				.composite([
+					{
+						input: { create: { width: 8, height: 8, channels: 4, background: '#ff0000' } },
+						left: offset,
+						top: offset,
+					},
+				])
+				.png()
+				.toBuffer();
+		const diamond: PreviewQuad = [
+			[20, 0],
+			[0, 20],
+			[20, 40],
+			[40, 20],
+		];
+		if (region === 'clip') feature.clips.push(diamond);
+		else (region === 'panel' ? panel : feature).quad = diamond;
+		const check = async (offset: number) =>
+			visiblePixels(
+				await patch(offset),
+				blank,
+				[40, 40],
+				[panel, feature],
+				[{ node: 'feature', rgb: [255, 0, 0], minimum: 64 }],
+			);
+		t.true(await check(16));
+		t.false(await check(0));
+	});
 
 test('only claimable takes a real click: predicate rejects interception and stale evidence', async (t) => {
 	const { checkRewardState } = await example();
@@ -112,7 +166,7 @@ test('only claimable takes a real click: predicate rejects interception and stal
 	t.throws(check, { message: /click counts/ });
 });
 
-test('temporary reward candidates bind distinct source and ordered package bytes, including the interceptor', async (t) => {
+test.serial('temporary reward candidates bind B and interceptor sources and package bytes', async (t) => {
 	const { prepareRewardPreview } = await example();
 	const plain = await prepareRewardPreview(false);
 	const covered = await prepareRewardPreview(true);
@@ -164,6 +218,9 @@ test('temporary reward candidates bind distinct source and ordered package bytes
 				.listGears()
 				.some((gear) => gear.getTween()),
 		);
+		const calls: string[] = [];
+		await inspectPanel(calls, { frame: 6, intro });
+		t.deepEqual(calls, ['create', 'select:1', 'attach', 'play:1:0:0.2', 'pause:true']);
 		const overlay = panel.getChild('interceptor');
 		t.is(Boolean(overlay), input === covered);
 		if (overlay) {
@@ -277,10 +334,21 @@ test('host pins and offline request boundary: copied bytes only, no script from 
 const selectors = ['package item', 'controller', 'page', 'transition'] as const;
 async function inspectPanel(
 	calls: string[],
-	fault?: (typeof selectors)[number],
-	matches = 1,
-	frame = 12,
-	conflict?: 'track' | 'autoplay' | 'gear' | 'drift',
+	{
+		fault,
+		matches = 1,
+		frame = 12,
+		conflict,
+		intro,
+		staticPanel = false,
+	}: {
+		fault?: (typeof selectors)[number];
+		matches?: number;
+		frame?: number;
+		conflict?: 'track' | 'autoplay' | 'gear' | 'drift' | 'panel scroll' | 'nested scroll' | 'action';
+		intro?: Transition;
+		staticPanel?: boolean;
+	} = {},
 ) {
 	const named = (kind: typeof fault, name: string) =>
 		Array.from({ length: kind === fault ? matches : 1 }, (_, i) => ({ name, id: `${kind}-${i}` }));
@@ -289,6 +357,7 @@ async function inspectPanel(
 	const controllers = named('controller', 'rewardState').map((identity) => ({
 		...identity,
 		pageCount: states.length,
+		_actions: conflict === 'action' ? [{}] : [],
 		getPageName: (index: number) => states[index].name,
 		index: 0,
 		get selectedIndex() {
@@ -309,26 +378,48 @@ async function inspectPanel(
 		},
 	}));
 	const duration = Math.fround(0.4);
-	const transitions = named('transition', 'intro').map((identity) => ({
+	const value = ([x, y, percent]: unknown[]) => ({
+		f1: x === '-' ? 0 : Number(x),
+		f2: Number(y),
+		b1: x !== '-',
+		b2: y !== '-',
+		b3: percent !== undefined,
+	});
+	const tracks = intro
+		? intro.listItems().map((item) => ({
+				type: item.getActionType(),
+				targetId: item.getTargetId(),
+				time: item.getTime() / intro.getFps(),
+				tweenConfig: item.getTween() && {
+					duration: item.getDuration() / intro.getFps(),
+					easeType: item.getEaseType(),
+					repeat: item.getRepeat(),
+					yoyo: item.getYoyo(),
+					path: item.getPath(),
+					startValue: value(item.getStartValue()),
+					endValue: value(item.getEndValue()),
+				},
+			}))
+		: [0, conflict === 'track' ? 11 : 4].map((type) => ({
+				type,
+				targetId: '',
+				time: 0,
+				tweenConfig: {
+					duration,
+					easeType: 5,
+					repeat: 0,
+					yoyo: false,
+					startValue: value(['0', '24']),
+					endValue: value([type === 4 ? '1' : '0', '0']),
+				},
+			}));
+	const transitions = named('transition', intro?.getName() ?? 'intro').map((identity) => ({
 		...identity,
 		totalDuration: duration,
-		_autoPlay: true,
-		_autoPlayTimes: 1,
-		_autoPlayDelay: 0,
-		_items: [0, conflict === 'track' ? 11 : 4].map((type) => ({
-			type,
-			targetId: '',
-			time: 0,
-			tweenConfig: {
-				duration,
-				easeType: 5,
-				repeat: 0,
-				yoyo: false,
-				startValue: { f1: 0, f2: 24, b1: true, b2: true, b3: false },
-				endValue: { f1: type === 4 ? 1 : 0, f2: 0, b1: true, b2: true, b3: false },
-			},
-			tweener: { _elapsedTime: 0, _paused: false },
-		})),
+		_autoPlay: intro?.getAutoPlay() ?? true,
+		_autoPlayTimes: intro?.getAutoPlayTimes() ?? 1,
+		_autoPlayDelay: intro?.getAutoPlayDelay() ?? 0,
+		_items: tracks.map((track) => ({ ...track, tweener: { _elapsedTime: 0, _paused: false } })),
 		setAutoPlay(value: boolean) {
 			this._autoPlay = value;
 		},
@@ -364,6 +455,7 @@ async function inspectPanel(
 		touchable: true,
 		displayObject: sprite,
 		_gears: conflict === 'gear' ? [{ _tweenConfig: { tween: true } }] : [],
+		scrollPane: conflict === 'nested scroll' ? {} : null,
 		_transitions: conflict === 'autoplay' ? transitions : [],
 		getTextField: () => ({
 			width: 75,
@@ -403,7 +495,9 @@ async function inspectPanel(
 	const panel = {
 		...child,
 		controllers,
-		_transitions: transitions,
+		_gears: [],
+		scrollPane: conflict === 'panel scroll' ? {} : null,
+		_transitions: staticPanel ? [] : transitions,
 		x: 0,
 		y: 0,
 		setXY(x: number, y: number) {
@@ -464,7 +558,7 @@ async function inspectPanel(
 			viewport,
 			page: pages[1],
 			frame,
-			transition: 'intro',
+			transition: staticPanel ? undefined : 'intro',
 			clickTarget: 'claimButton',
 		});
 		return { ...sample, receivers: (globalThis as unknown as { click: { receivers: string[] } }).click.receivers };
@@ -473,11 +567,54 @@ async function inspectPanel(
 	}
 }
 
+test.serial('showPanel seeks the actual P2 converted intro without autoplay or an X channel', async (t) => {
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-p2-preview-'));
+	t.teardown(() => fs.rm(dir, { recursive: true, force: true }));
+	const file = await createRewardPanelProject(dir),
+		root = path.dirname(file);
+	const io = new NodeIO();
+	const project = await readProjectAsUam(io, file);
+	const plan = compileIntent(project, rewardPanelRequest);
+	t.deepEqual(plan.blockers, []);
+	await writeProjectFromUam(io, applyUamTransaction(project, plan.operations), file);
+	const files = new Map<string, string>();
+	for (const relative of await fs.readdir(root, { recursive: true })) {
+		const entry = path.join(root, relative);
+		files.set(
+			relative.split(path.sep).join('/'),
+			(await fs.stat(entry)).isDirectory()
+				? 'directory'
+				: createHash('sha256')
+						.update(await fs.readFile(entry))
+						.digest('hex'),
+		);
+	}
+	const { assets } = await convertWebPreview(file, files, ['Shared', 'Main'], '');
+	const binary = path.join(dir, 'Main.fui');
+	await fs.writeFile(binary, assets.find((asset) => asset.name === 'Main.fui')!.bytes);
+	const panel = (await io.readBinary(binary)).getRoot().getPackage('Main')!.getComponent('RewardPanel')!;
+	const [intro] = panel.listTransitions();
+	const xy = intro.listItems().find((item) => item.getActionType() === 0)!;
+	t.deepEqual([intro.getAutoPlay(), xy.getStartValue(), xy.getEndValue()], [false, ['-', '24'], ['-', '0']]);
+	const calls: string[] = [];
+	await inspectPanel(calls, { frame: 6, intro });
+	t.deepEqual(calls, ['create', 'select:1', 'attach', 'play:1:0:0.2', 'pause:true']);
+	for (const [start, end] of [
+		['-', '0'],
+		['0', '-'],
+		['0', '1'],
+		['1', '0'],
+	]) {
+		xy.setStartValue([start, '24']).setEndValue([end, '0']);
+		await t.throwsAsync(inspectPanel([], { frame: 6, intro }), { message: /timeline/ });
+	}
+});
+
 for (const kind of selectors)
 	for (const matches of [0, 2])
 		test.serial(`showPanel rejects ${matches ? 'duplicate' : 'missing'} ${kind} names before use`, async (t) => {
 			const calls: string[] = [];
-			await t.throwsAsync(inspectPanel(calls, kind, matches), {
+			await t.throwsAsync(inspectPanel(calls, { fault: kind, matches }), {
 				message: new RegExp(`Ambiguous or missing ${kind}`),
 			});
 			t.deepEqual(calls, kind === 'package item' ? [] : ['create']);
@@ -507,7 +644,7 @@ test.serial('showPanel serializes unset grayed as false', async (t) => {
 test.serial('showPanel seeks before paint, measures rotated corners, clips and the actual label', async (t) => {
 	for (const frame of [0, 6, 12]) {
 		const calls: string[] = [];
-		const sample = await inspectPanel(calls, undefined, 1, frame);
+		const sample = await inspectPanel(calls, { frame });
 		t.deepEqual(calls, [
 			'create',
 			'select:1',
@@ -564,10 +701,27 @@ test.serial('showPanel seeks before paint, measures rotated corners, clips and t
 	}
 });
 
-for (const conflict of ['track', 'autoplay', 'gear', 'drift'] as const)
+for (const conflict of ['track', 'drift'] as const)
 	test.serial(`showPanel rejects uncontrolled ${conflict}`, async (t) => {
-		await t.throwsAsync(inspectPanel([], undefined, 1, 6, conflict), { message: /timeline/i });
+		await t.throwsAsync(inspectPanel([], { frame: 6, conflict }), { message: /timeline/i });
 	});
+
+test.serial('showPanel attaches a static subtree without playing a transition', async (t) => {
+	const calls: string[] = [];
+	await inspectPanel(calls, { frame: 0, staticPanel: true });
+	t.deepEqual(calls, ['create', 'select:1', 'attach']);
+});
+
+for (const staticPanel of [true, false])
+	for (const conflict of ['autoplay', 'gear', 'action', 'panel scroll', 'nested scroll'] as const)
+		test.serial(
+			`showPanel rejects ${staticPanel ? 'static' : 'intro'} ${conflict} before attachment`,
+			async (t) => {
+				const calls: string[] = [];
+				await t.throwsAsync(inspectPanel(calls, { staticPanel, frame: 0, conflict }), { message: /timeline/i });
+				t.deepEqual(calls, ['create']);
+			},
+		);
 
 test('reward title pixels reject the opposite grayed state for each page', async (t) => {
 	const { rewardFeatures } = await example();
@@ -592,10 +746,27 @@ test('reward title pixels reject the opposite grayed state for each page', async
 		const title = rewardFeatures(page).find(
 			(item: { node: string; minimum: number }) => item.node === 'claimButton' && item.minimum === 20,
 		);
-		const accepted = (png: Buffer) =>
-			visiblePixels(png, blank, [40, 40], [{ name: 'claimButton', x: 0, y: 0, width: 40, height: 40 }], [title]);
+		const button = box('claimButton', 0, 0, 40, 40);
+		const accepted = (png: Buffer, label = box('title', 12, 12, 8, 8)) =>
+			visiblePixels(
+				png,
+				blank,
+				[40, 40],
+				[
+					{
+						...button,
+						measurement: { width: 8, height: 8, textWidth: 8, textHeight: 8, overflow: 'hidden', label },
+					},
+				],
+				[title],
+			);
 		t.true(await accepted(i === 1 ? white : gray));
 		t.false(await accepted(i === 1 ? gray : white));
+		const matching = i === 1 ? white : gray;
+		t.false(await accepted(matching, box('elsewhere', 24, 24, 8, 8)));
+		t.false(await accepted(matching, { ...button, clips: [box('clip', 24, 24, 8, 8).quad] }));
+		t.false(await visiblePixels(matching, blank, [40, 40], [button], [title]));
+		t.false(await visiblePixels(blank, blank, [40, 40], [button], [title], 0));
 	}
 });
 
@@ -613,8 +784,8 @@ test('middle reward pixels need distinguishable measured-stage blending at the e
 		minimum: 512,
 		stageAnchor: { x: 64, y: 76, width: 64, height: 16 },
 	};
-	const panel = { name: spec.component, x: 50, y: 56, width: 420, height: 320 };
-	const nodes = [panel, { ...panel, name: 'background' }];
+	const panel = box(spec.component, 50, 56, 420, 320);
+	const nodes = [panel, box('background', 50, 56, 420, 320)];
 	const raster = (background: string) => sharp({ create: { width: 520, height: 420, channels: 4, background } });
 	const patch = async (background: string, top = 132, width = 64) =>
 		raster('#202020')
@@ -635,6 +806,14 @@ test('middle reward pixels need distinguishable measured-stage blending at the e
 	// 75% of (243,246,244) over (32,32,32), rounded independently of the predicate.
 	const middle = await patch('#bec1bf');
 	t.true(await accepted(middle));
+	// Exactly 32 columns have centers inside the first clip; moving it 0.2px excludes one more.
+	for (const node of nodes) {
+		node.clips = [box('clip', 146.4, 0, 320, 420).quad];
+		t.true(await accepted(middle));
+		node.clips = [box('clip', 146.6, 0, 320, 420).quad];
+		t.false(await accepted(middle));
+		node.clips = [];
+	}
 	t.false(await accepted(await patch('#f3f6f4', 126))); // terminal, 640 pixels still overlap the requested region
 	t.false(await accepted(blank));
 	t.false(await accepted(middle, 0.75, await raster('#808080').png().toBuffer()));

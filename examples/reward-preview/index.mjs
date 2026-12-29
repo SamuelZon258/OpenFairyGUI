@@ -190,7 +190,12 @@ export function rewardFeatures({ rewardState }) {
 		},
 		{ node: 'rewardIcon', rgb: [255, 0, 0], minimum: 512 },
 		// This fixture has no disabled controller: Layabox GTextField applies #AAAAAA when grayed.
-		{ node: 'claimButton', rgb: rewardState === 'Claimable' ? [255, 255, 255] : [170, 170, 170], minimum: 20 },
+		{
+			node: 'claimButton',
+			part: 'label',
+			rgb: rewardState === 'Claimable' ? [255, 255, 255] : [170, 170, 170],
+			minimum: 20,
+		},
 	];
 	if (rewardState === 'Claimable') features.push({ node: 'claimButton', rgb: [20, 125, 100], minimum: 1024 });
 	if (rewardState === 'Claimed') features.push({ node: 'claimedMark', rgb: [20, 125, 100], minimum: 10 });

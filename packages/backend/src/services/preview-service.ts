@@ -11,6 +11,7 @@ import {
 } from '@openfairygui/functions';
 import {
 	convertWebPreview,
+	hasMeasuredLabel,
 	isVerifiedOutput,
 	visiblePixels,
 	type FrameEvidence,
@@ -353,6 +354,7 @@ function expectation(gate: Gate, page: Record<string, string>, frame: number, cu
 			expected.features.length &&
 			expected.features.every(
 				(f) =>
+					(f.part === undefined || f.part === 'label') &&
 					tuple(f.rgb, 3) &&
 					f.rgb.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) &&
 					Number.isSafeInteger(f.minimum) &&
@@ -458,6 +460,7 @@ function validateFrame(
 		near('offsetX', offsetX, 0);
 		near('offsetY', offsetY, [24, 6, 0][i]);
 		near('alpha', panel.alpha, [0, 0.75, 1][i]);
+		mismatch(button, 'measured_label', hasMeasuredLabel(frame.viewport, panel, button), true);
 		mismatch(button, 'title', button.title, ['未达成', '领取奖励', '已领取'][page]);
 		mismatch(button, 'touchable', button.touchable, page === 1);
 		mismatch(button, 'grayed', button.grayed, page !== 1);

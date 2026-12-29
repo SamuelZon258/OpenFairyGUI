@@ -1,4 +1,4 @@
-import type { FrameEvidence, PreviewQuad, PreviewRegion } from './contracts.js';
+import type { FrameEvidence, PreviewNode, PreviewQuad, PreviewRegion } from './contracts.js';
 
 export interface LayoutPolicy {
 	/** Node names allowed to extend beyond a clipping region. Never exempts input. */
@@ -53,16 +53,46 @@ function intersect(subject: Point[], clip: Point[]): Point[] {
 	return result;
 }
 
+/** Intersect measured stage-space regions, including each region's own clip chain. */
+export function visiblePolygon([width, height]: [number, number], ...regions: Pick<PreviewRegion, 'quad' | 'clips'>[]) {
+	let polygon: Point[] = [
+		[0, 0],
+		[width, 0],
+		[width, height],
+		[0, height],
+	];
+	for (const { quad, clips } of regions) {
+		polygon = clips.reduce<Point[]>(intersect, intersect(polygon, quad));
+		if (!(area(polygon) > 0)) return [];
+	}
+	return polygon;
+}
+
+/** A nonempty nested title must have positive local metrics and four distinct convex corners. */
+export function measuredLabel(measurement: PreviewNode['measurement']) {
+	if (!measurement?.label) return;
+	const { width, height, textWidth, textHeight, label } = measurement;
+	if (![width, height, textWidth, textHeight].every((n) => Number.isFinite(n) && n > 0)) return;
+	const { quad } = label;
+	const sign = Math.sign(area(quad));
+	if (quad.length === 4 && quad.every((point, i) => sign * area([point, quad[(i + 1) % 4], quad[(i + 2) % 4]]) > 0))
+		return label;
+}
+
+/** A transparent intro still requires measured label geometry, but not visible text pixels. */
+export function hasMeasuredLabel(viewport: FrameEvidence['viewport'], panel: PreviewNode, button: PreviewNode) {
+	const label = measuredLabel(button.measurement);
+	return (
+		!!label &&
+		button.visible &&
+		button.alpha > 0 &&
+		(panel.alpha === 0 || visiblePolygon(viewport, panel, button, label).length > 0)
+	);
+}
+
 export function diagnoseFrames(frames: FrameEvidence[], policy: LayoutPolicy): LayoutIssue[] {
 	const issues: LayoutIssue[] = [];
 	for (const { page, frame, viewport, nodes, click } of frames) {
-		const [w, h] = viewport;
-		const stage: PreviewQuad = [
-			[0, 0],
-			[w, 0],
-			[w, h],
-			[0, h],
-		];
 		function report(
 			node: string,
 			code: LayoutIssue['code'],
@@ -73,7 +103,7 @@ export function diagnoseFrames(frames: FrameEvidence[], policy: LayoutPolicy): L
 			issues.push({ node, code, severity, page, frame, viewport, observed, expected });
 		}
 		function visibleRegion(name: string, { quad, clips, masked }: PreviewRegion, part: 'node' | 'label') {
-			const region = clips.reduce<Point[]>(intersect, intersect(quad, stage));
+			const region = visiblePolygon(viewport, { quad, clips });
 			const visible = Math.abs(area(region)),
 				full = Math.abs(area(quad));
 			if (visible + 0.001 < full && !policy.allowedClips.includes(name))

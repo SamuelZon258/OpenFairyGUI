@@ -615,7 +615,13 @@ export async function runNodeAuthoring(
 			if (previewOnly) return { ...result, status: 'previewed' };
 		}
 		ensure(workflow && commit && prepared);
-		const writer = guardedCommit(commit, authorized, renew);
+		// A source-only plan has no publication in its ownership guard. Keep the inspected target live too.
+		const target = required && !publishing && gate?.host.mode === 'unity' ? gate.host.target : undefined;
+		const writer = guardedCommit(
+			commit,
+			() => authorized() && (!target || isVerifiedOutput(target.verified, target.plan, draft.digest)),
+			renew,
+		);
 		let changes;
 		if (publishing) {
 			phase = 'publisher';
