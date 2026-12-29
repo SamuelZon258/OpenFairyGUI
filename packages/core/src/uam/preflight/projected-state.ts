@@ -8,11 +8,10 @@ import {
 	type UamTransactionSupportIssue,
 } from '../transaction-contracts.js';
 import {
-	findDisplayNodeSpec,
 	findDisplayNodeSpecWithPath,
 	findResourceSpec,
 	referencesImage,
-	replacesDisplayNode,
+	imageNodeHistory,
 	isDisplayListRewriteOperation,
 	isLifecycleOperation,
 	isResourceLifecycleOperation,
@@ -370,10 +369,8 @@ function validateProjectedImages(
 				const packageId = node.resource.packageId || pkg.id;
 				const target = { packageId, resourceId: node.resource.resourceId };
 				const selector = { packageId: pkg.id, componentResourceId: resource.id, displayNodeId: node.id };
-				const previous = operations.some((op) => replacesDisplayNode(op, selector))
-					? null
-					: findDisplayNodeSpec(baseline, selector);
-				const unchanged = referencesImage(previous, pkg.id, target);
+				const { previous, previousOwnerId, touched } = imageNodeHistory(baseline, operations, selector);
+				const unchanged = referencesImage(previous, previousOwnerId, target);
 				// Old fileName hints can be stale even in editor-authored projects. Never use them for lookup.
 				if (!message && node.fileName && !(unchanged && previous.fileName === node.fileName)) {
 					const image = findResourceSpec(project, target);
@@ -385,19 +382,14 @@ function validateProjectedImages(
 				// Preserve the preflight exemption for an untouched, already-missing local target only.
 				if (
 					unchanged &&
+					!touched &&
+					previousOwnerId === pkg.id &&
 					packageId === pkg.id &&
+					!operations.some((op) => op.kind === 'addPackage' && op.package.id === pkg.id) &&
 					!findResourceSpec(baseline, target) &&
 					!findResourceSpec(project, target)
-				) {
-					const touched = operations.some(
-						(op) =>
-							op.kind === 'setDisplayNodeProps' &&
-							op.selector.packageId === pkg.id &&
-							op.selector.componentResourceId === resource.id &&
-							op.selector.displayNodeId === node.id,
-					);
-					if (!touched) continue;
-				}
+				)
+					continue;
 				pushSupportIssue(
 					issues,
 					'invalid_resource_reference',

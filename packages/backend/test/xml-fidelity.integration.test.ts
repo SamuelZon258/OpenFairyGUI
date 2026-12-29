@@ -437,6 +437,26 @@ test('foreign image rename must not create a private implicit branch link on reo
 	assert(opened.ok);
 	const sessionId = opened.data.sessionId;
 	try {
+		const hydrated = await readProjectAsUam(new NodeIO(), fairyPath, { hydrateResourceBytes: true });
+		const base = hydrated.packages.find((pkg) => pkg.id === 'B')!.resources.find((item) => item.id === 'icon');
+		assert(base?.kind === 'image');
+		const variant = {
+			...base,
+			id: 'private',
+			name: 'different',
+			branch: 'dark',
+			branchItemIds: [],
+			exported: false,
+		};
+		delete variant.sourcePath;
+		const addition = {
+			sessionId,
+			expectedRevision: 0,
+			operations: [{ kind: 'addResource' as const, selector: { packageId: 'B' }, resource: variant }],
+		};
+		t.false((await runtime.preflightTransaction(addition)).ok);
+		t.false((await runtime.applyTransaction(addition)).ok);
+		t.deepEqual((await fs.readdir(dark)).sort(), ['night.svg', 'package_branch.xml']);
 		const rename = {
 			kind: 'renameResource' as const,
 			selector: { packageId: 'B', resourceId: 'icon' },

@@ -17,12 +17,22 @@ function isPublishedImage(pkg: UamPackage, image: UamImageResource): boolean {
 	return image.exported && !pkg.publish?.excludedResourceIds.includes(image.id);
 }
 
+// ProjectWriter emits the image filename and ProjectReader strips its last word extension.
+function reopenedImageName(image: UamImageResource): string {
+	return (image.fileName || image.name).replace(/\.\w+$/, '');
+}
+
 function matchesImageBranch(pkg: UamPackage, base: UamImageResource, id: string, index: number): boolean {
 	const branch = pkg.branchNames[index];
 	if (!branch || pkg.branchNames.indexOf(branch) !== index) return false;
 	// ProjectReader links variants by kind, path and name. A conflicting slot would change on reload.
+	const name = reopenedImageName(base);
 	const variants = pkg.resources.filter(
-		(item) => item.kind === 'image' && item.branch === branch && item.path === base.path && item.name === base.name,
+		(item) =>
+			item.kind === 'image' &&
+			item.branch === branch &&
+			item.path === base.path &&
+			reopenedImageName(item) === name,
 	);
 	if (!id && variants.length === 0) return true;
 	const variant = variants[0];

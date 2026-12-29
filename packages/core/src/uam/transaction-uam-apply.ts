@@ -402,15 +402,19 @@ function applyUamNativeOperation(project: UamProject, operation: UamTransactionO
 			if ('gear' in operation) gears.push(structuredClone(operation.gear));
 			return;
 		}
-		// Mixed preflight needs the final image path; actual renames and moves still run on Document.
+		// Mixed preflight checks URLs against the same component names and primary files as Document.
 		case 'renameResource':
 		case 'moveResource': {
-			const image = findResourceSpecWithPath(project, operation.selector)?.resource;
-			if (image?.kind !== 'image') return;
-			if (operation.kind === 'moveResource') image.path = operation.toPath;
-			else {
-				image.fileName = renamedResourceFileName(image.fileName ?? '', operation.newName);
-				image.name = resourceNameFromFileName(image.fileName);
+			const resource = findResourceSpecWithPath(project, operation.selector)?.resource;
+			if (!resource) return;
+			if (operation.kind === 'moveResource') resource.path = operation.toPath;
+			else if (resource.kind === 'component') resource.name = operation.newName;
+			else if (resource.kind === 'image' || resource.kind === 'movieClip' || resource.kind === 'font') {
+				resource.fileName = renamedResourceFileName(resource.fileName ?? '', operation.newName);
+				resource.name = resourceNameFromFileName(resource.fileName);
+			} else {
+				resource.file = renamedResourceFileName(resource.file ?? '', operation.newName);
+				resource.name = resourceNameFromFileName(resource.file);
 			}
 			return;
 		}

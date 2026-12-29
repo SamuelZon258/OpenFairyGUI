@@ -294,27 +294,48 @@ export function referencesImage(
 	);
 }
 
-/** A reused id does not carry edits or baseline exemptions across a new snapshot. */
-export function replacesDisplayNode(op: UamTransactionOperation, selector: UamDisplayNodeSelector): boolean {
-	switch (op.kind) {
-		case 'addPackage':
-			return op.package.id === selector.packageId;
-		case 'addComponent':
-			return op.selector.packageId === selector.packageId && op.component.id === selector.componentResourceId;
-		case 'moveComponent':
-			return (
-				op.toPackageId === selector.packageId &&
-				op.selector.componentResourceId === selector.componentResourceId
-			);
-		case 'attachDisplayNode':
-			return (
-				op.selector.packageId === selector.packageId &&
-				op.selector.componentResourceId === selector.componentResourceId &&
-				op.node.id === selector.displayNodeId
-			);
-		default:
-			return false;
+/** Trace a final node back through component moves, stopping at the snapshot that created it. */
+export function imageNodeHistory(
+	baseline: UamProject,
+	operations: UamTransactionOperation[],
+	{ packageId, componentResourceId, displayNodeId }: UamDisplayNodeSelector,
+) {
+	let touched = false;
+	let retargeted = false;
+	for (let index = operations.length - 1; index >= 0; index--) {
+		const op = operations[index]!;
+		if (
+			op.kind === 'moveComponent' &&
+			op.toPackageId === packageId &&
+			op.selector.componentResourceId === componentResourceId
+		) {
+			packageId = op.selector.packageId;
+			continue;
+		}
+		if (
+			(op.kind === 'addPackage' && op.package.id === packageId) ||
+			(op.kind === 'addComponent' &&
+				op.selector.packageId === packageId &&
+				op.component.id === componentResourceId) ||
+			(op.kind === 'attachDisplayNode' &&
+				op.selector.packageId === packageId &&
+				op.selector.componentResourceId === componentResourceId &&
+				op.node.id === displayNodeId)
+		) {
+			return { previous: null, previousOwnerId: packageId, touched, retargeted };
+		}
+		if (
+			op.kind === 'setDisplayNodeProps' &&
+			op.selector.packageId === packageId &&
+			op.selector.componentResourceId === componentResourceId &&
+			op.selector.displayNodeId === displayNodeId
+		) {
+			touched = true;
+			if (op.props.resource) retargeted = true;
+		}
 	}
+	const previous = findDisplayNodeSpec(baseline, { packageId, componentResourceId, displayNodeId });
+	return { previous, previousOwnerId: packageId, touched, retargeted };
 }
 
 /** Repair existing display hints only after all targets, including forward references, are available. */
@@ -323,37 +344,31 @@ export function refreshImageFileHints(
 	project: UamProject,
 	operations: UamTransactionOperation[],
 ): void {
-	for (const [index, op] of operations.entries()) {
-		if (op.kind === 'setDisplayNodeProps' && op.props.resource) {
-			if (operations.some((next, i) => i > index && replacesDisplayNode(next, op.selector))) continue;
-			const node = findDisplayNodeSpec(project, op.selector);
-			if (node?.kind !== 'image' || !node.fileName) continue;
-			const image = findResourceSpec(project, {
-				packageId: node.resource.packageId ?? op.selector.packageId,
-				resourceId: node.resource.resourceId,
-			});
-			if (image?.kind === 'image') node.fileName = imageFileHint(image);
-		}
-		if (op.kind !== 'renameResource' && op.kind !== 'moveResource') continue;
-		const image = findResourceSpec(project, op.selector);
-		if (image?.kind !== 'image') continue;
-		const previous = findResourceSpec(baseline, op.selector);
-		for (const pkg of project.packages) {
-			for (const resource of pkg.resources) {
-				if (resource.kind !== 'component') continue;
-				for (const node of resource.component.displayList) {
-					if (!referencesImage(node, pkg.id, op.selector) || !node.fileName) continue;
-					const selector = { packageId: pkg.id, componentResourceId: resource.id, displayNodeId: node.id };
-					const original = operations.some((op) => replacesDisplayNode(op, selector))
-						? null
-						: findDisplayNodeSpec(baseline, selector);
+	const pathChanges = operations.filter((op) => op.kind === 'renameResource' || op.kind === 'moveResource');
+	if (!pathChanges.length && !operations.some((op) => op.kind === 'setDisplayNodeProps' && op.props.resource)) return;
+	for (const pkg of project.packages) {
+		for (const resource of pkg.resources) {
+			if (resource.kind !== 'component') continue;
+			for (const node of resource.component.displayList) {
+				if (node.kind !== 'image' || !node.fileName) continue;
+				const target = { packageId: node.resource.packageId || pkg.id, resourceId: node.resource.resourceId };
+				const history = imageNodeHistory(baseline, operations, {
+					packageId: pkg.id,
+					componentResourceId: resource.id,
+					displayNodeId: node.id,
+				});
+				if (!history.retargeted) {
+					if (!pathChanges.some((op) => referencesImage(node, pkg.id, op.selector))) continue;
 					// Leave conflicting new snapshot hints intact for preflight to reject.
-					if (
-						(referencesImage(original, pkg.id, op.selector) && original.fileName === node.fileName) ||
-						(previous?.kind === 'image' && node.fileName === imageFileHint(previous))
-					)
-						node.fileName = imageFileHint(image);
+					const previous = findResourceSpec(baseline, target);
+					const unchanged =
+						referencesImage(history.previous, history.previousOwnerId, target) &&
+						history.previous.fileName === node.fileName;
+					if (!unchanged && !(previous?.kind === 'image' && node.fileName === imageFileHint(previous)))
+						continue;
 				}
+				const image = findResourceSpec(project, target);
+				if (image?.kind === 'image') node.fileName = imageFileHint(image);
 			}
 		}
 	}

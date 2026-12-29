@@ -6,6 +6,7 @@ import {
 	createDefaultUamPlainTextProperties,
 	liftDocumentToUamProject,
 	materializeUamProject,
+	TransitionActionType,
 	UamTransactionError,
 	validateTransactionSupport,
 	validateUamProject,
@@ -21,6 +22,7 @@ import {
 import { canApplyOperationsInUam } from '../src/uam/transaction-uam-apply.js';
 import {
 	createControllerModel,
+	createLifecycleComponent,
 	createLifecyclePackage,
 	createLookGear,
 	createNonLookGears,
@@ -765,4 +767,163 @@ test('foreign image safeguards do not inherit a missing-local exemption across c
 		t.throws(() => applyUamTransaction(project, operations), { message: /fileName/ });
 		t.deepEqual(project, legacy);
 	}
+});
+
+test('foreign image implicit branches use the reopened image names, not snapshot labels', (t) => {
+	const { project, shared, target, node } = foreignImageProject();
+	project.branches = ['dark'];
+	shared.branchNames = ['dark'];
+	target.branchItemIds = [''];
+	node.resource = icon;
+	node.fileName = 'images/blue.png';
+	const variant = {
+		...structuredClone(target),
+		id: 'night',
+		branch: 'dark',
+		name: 'different',
+		branchItemIds: [],
+		exported: false,
+	};
+	delete variant.sourcePath;
+	const add: UamTransactionOperation = { kind: 'addResource', selector: { packageId: 'B' }, resource: variant };
+	for (const baseLabel of ['blue', 'other']) {
+		target.name = baseLabel;
+		const original = structuredClone(project);
+		for (const route of [[], mixedRoute]) {
+			t.throws(() => applyUamTransaction(project, [add, ...route]), { message: /B\/icon.*branch mapping/ });
+			t.deepEqual(project, original);
+		}
+	}
+	// Matching labels alone do not introduce a branch link on reopen.
+	variant.name = target.name;
+	variant.fileName = 'other.png';
+	for (const route of [[], mixedRoute])
+		t.deepEqual(validateUamReferences(applyUamTransaction(project, [add, ...route])), []);
+});
+
+test('foreign image rename projects component and binary asset names for mixed behavior URLs', (t) => {
+	const { project, transition, transitionSelector, gear, gearSelector } =
+		behaviorImageProject('ui://Shared/NewPanel');
+	transition.items.push({
+		...transition.items[0]!,
+		name: 'play',
+		actionType: TransitionActionType.Sound,
+		startValue: ['ui://Shared/Chime', '100'],
+	});
+	const shared = project.packages[1]!;
+	shared.resources.push(createLifecycleComponent('panel', 'Panel'), {
+		kind: 'sound',
+		id: 'tone',
+		name: 'Tone',
+		file: 'Tone.wav',
+		path: '/',
+		exported: true,
+		favorite: false,
+		branch: '',
+		branchItemIds: [],
+		sourceBytes: new Uint8Array([1, 2]),
+		sourcePath: '/Tone.wav',
+	});
+	const operations: UamTransactionOperation[] = [
+		renameBlue,
+		{ kind: 'renameResource', selector: { packageId: 'B', resourceId: 'panel' }, newName: 'NewPanel' },
+		{ kind: 'addTransition', selector: transitionSelector, transition },
+		{ kind: 'addGear', selector: gearSelector, gear },
+		{ kind: 'renameResource', selector: { packageId: 'B', resourceId: 'tone' }, newName: 'Chime.mp3' },
+	];
+	const original = structuredClone(project);
+	t.deepEqual(validateTransactionSupport(project, operations), []);
+	const edited = applyUamTransaction(project, operations);
+	t.deepEqual(validateUamReferences(edited), []);
+	t.like(edited.packages[1]!.resources[1], { name: 'NewPanel' });
+	t.like(edited.packages[1]!.resources[2], { name: 'Chime', file: 'Chime.mp3' });
+	transition.items[0]!.startValue = ['ui://Shared/Panel'];
+	t.throws(() => applyUamTransaction(project, operations), { message: /ui:\/\/Shared\/Panel/ });
+	t.deepEqual(project, original);
+});
+
+const away: UamTransactionOperation = { kind: 'moveComponent', selector: host, toPackageId: 'C', toIndex: 0 };
+const back: UamTransactionOperation = {
+	kind: 'moveComponent',
+	selector: { ...host, packageId: 'C' },
+	toPackageId: 'A',
+	toIndex: 1,
+};
+
+test('foreign image retarget follows the surviving component across moves and a round trip', (t) => {
+	const { project, node } = foreignImageProject();
+	project.packages.push(createLifecyclePackage('C'));
+	const original = structuredClone(project);
+	const inTransit: UamTransactionOperation = {
+		kind: 'setDisplayNodeProps',
+		selector: { ...imageSelector, packageId: 'C' },
+		props: { resource: icon },
+	};
+	for (const [destination, operations] of [
+		['A', [retarget, away, back]],
+		['A', [away, inTransit, back]],
+		['C', [retarget, away]],
+	] satisfies [string, UamTransactionOperation[]][]) {
+		const edited = applyUamTransaction(project, operations);
+		const owner = edited.packages.find((pkg) => pkg.id === destination)!;
+		const result = owner.resources.find((res) => res.id === host.componentResourceId)!;
+		if (result.kind !== 'component') throw new Error('Missing host');
+		t.like(result.component.displayList[0], { resource: icon, fileName: 'images/blue.png' });
+		t.deepEqual(validateUamReferences(edited), []);
+		t.deepEqual(project, original);
+	}
+	node.resource = icon;
+	node.fileName = 'legacy/blue.png';
+	t.is(hostImages(applyUamTransaction(project, [away, back]))[0]!.fileName, 'legacy/blue.png');
+});
+
+test('foreign image retarget cannot transfer to a replacement during a component round trip', (t) => {
+	const { project, node } = foreignImageProject();
+	project.packages.push(createLifecyclePackage('C'));
+	const original = structuredClone(project);
+	const operations: UamTransactionOperation[] = [
+		retarget,
+		away,
+		{ kind: 'detachDisplayNode', selector: { ...imageSelector, packageId: 'C' } },
+		{
+			kind: 'attachDisplayNode',
+			selector: { ...host, packageId: 'C' },
+			atIndex: 0,
+			node: { ...node, resource: icon },
+		},
+		back,
+	];
+	t.throws(() => applyUamTransaction(project, operations), { message: /fileName/ });
+	t.deepEqual(project, original);
+});
+
+test('foreign image incoming component keeps its own history rather than the previous occupant’s', (t) => {
+	const { project, component } = foreignImageProject();
+	const incoming = structuredClone(component);
+	const image = incoming.component.displayList[0]!;
+	if (image.kind !== 'image') throw new Error('Missing incoming image');
+	image.resource = icon;
+	image.fileName = 'legacy/blue.png';
+	project.packages.push({ ...createLifecyclePackage('C'), resources: [incoming] });
+	const operations: UamTransactionOperation[] = [retarget, { kind: 'removeComponent', selector: host }, back];
+	const original = structuredClone(project);
+	t.is(hostImages(applyUamTransaction(project, operations))[0]!.fileName, 'legacy/blue.png');
+	t.deepEqual(project, original);
+	image.resource = { resourceId: 'missing' };
+	t.throws(() => applyUamTransaction(project, operations), { message: /A\/missing/ });
+});
+
+test('foreign image move does not carry a local gap exemption into a recreated owner package', (t) => {
+	const { project, node } = foreignImageProject();
+	node.resource = { resourceId: 'missing' };
+	project.packages.push(createLifecyclePackage('C'));
+	const original = structuredClone(project);
+	const operations: UamTransactionOperation[] = [
+		away,
+		{ kind: 'removePackage', selector: { packageId: 'A' } },
+		{ kind: 'addPackage', package: createLifecyclePackage('A', 'Main'), atIndex: 0 },
+		{ ...back, toIndex: 0 },
+	];
+	t.throws(() => applyUamTransaction(project, operations), { message: /A\/missing/ });
+	t.deepEqual(project, original);
 });
