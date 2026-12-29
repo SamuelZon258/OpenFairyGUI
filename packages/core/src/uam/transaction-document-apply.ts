@@ -351,7 +351,12 @@ function addGearToDisplayNode(
 		componentResourceId: selector.componentResourceId,
 		controllerName: selector.controllerName,
 	});
+	// GObject appends. Move just the suffix behind the new binding, preserving its relative order.
+	const gears = node.listGears();
+	const type = gearTypeForKind(gear.kind);
+	const index = gears.findIndex((sibling) => sibling.getGearType() > type);
 	materializeUamGear(doc, component, node, gear);
+	if (index >= 0) for (const sibling of gears.slice(index)) node.removeGear(sibling).addGear(sibling);
 }
 
 function replaceGearOnDisplayNode(

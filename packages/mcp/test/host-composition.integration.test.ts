@@ -1,3 +1,4 @@
+import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -375,5 +376,35 @@ test('host author is opt-in and matches SDK on isolated roundtrip, with no model
 			await client.close();
 			await server.close();
 		}
+	}
+});
+
+test('example reward panel draft via opt-in MCP matches SDK', async (t) => {
+	const base = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-mcp-panel-'));
+	t.teardown(() => fs.rm(base, { recursive: true, force: true }));
+	const fairy = await createRewardPanelProject(base);
+	const root = path.dirname(fairy);
+	const host = { allowedProjectRoots: [root], privateRoot: path.join(base, 'store'), permissionId: 'test' };
+	const server = createOpenFairyGuiMcpServer({ runtime: new BackendRuntime(), authorHost: host });
+	const client = createMcpTestClient('host-panel');
+	const [ct, st] = InMemoryTransport.createLinkedPair();
+	await Promise.all([client.connect(ct), server.connect(st)]);
+	try {
+		const xml = 'assets/Main/RewardPanel.xml';
+		const before = await fs.readFile(path.join(root, xml));
+		const call = await client.callTool({
+			name: 'openfairygui_host_author',
+			arguments: { projectPath: fairy, request: rewardPanelRequest },
+		});
+		t.falsy(call.isError, JSON.stringify(call));
+		const sdk = await runAuthoring(fairy, rewardPanelRequest, host);
+		assert(sdk.status === 'staged' && sdk.draftId, JSON.stringify(sdk));
+		const result = call.structuredContent as unknown as typeof sdk;
+		t.deepEqual(result, { ...sdk, draftId: result.draftId });
+		const read = (id: string) => fs.readFile(path.join(host.privateRoot, id, 'project', xml));
+		t.deepEqual(await read(result.draftId!), await read(sdk.draftId));
+		t.deepEqual(await fs.readFile(path.join(root, xml)), before);
+	} finally {
+		await Promise.all([client.close(), server.close()]);
 	}
 });

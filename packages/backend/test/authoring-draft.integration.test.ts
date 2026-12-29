@@ -1,3 +1,4 @@
+import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -414,4 +415,69 @@ test('never call accessors or accept a partial preflight projection', async (t) 
 		return runtime;
 	};
 	t.is((await runAuthoring(root, request, host)).blockers[0].code, 'candidate_mismatch');
+});
+
+test('example reward panel draft changes only the panel, reopens three native bindings and replays unchanged', async (t) => {
+	const base = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-panel-'));
+	t.teardown(() => fs.rm(base, { recursive: true, force: true }));
+	const fairy = await createRewardPanelProject(base);
+	const root = path.dirname(fairy);
+	const before = await files(root);
+	const draft = await stageAuthoring(fairy, rewardPanelRequest, {
+		allowedProjectRoots: [root],
+		privateRoot: path.join(base, 'private'),
+		permissionId: 'test',
+	});
+	assert('id' in draft, JSON.stringify(draft));
+	const candidate = path.dirname(draft.projectPath);
+	const after = await files(candidate);
+	t.deepEqual(Object.keys(after).sort(), Object.keys(before).sort());
+	t.deepEqual(
+		Object.keys(after).filter((name) => !after[name].equals(before[name])),
+		[xml],
+	);
+	t.deepEqual(await files(root), before);
+	const project = await readProjectAsUam(new NodeIO(), draft.projectPath);
+	const panel = project.packages.find((pkg) => pkg.name === 'Main')?.resources.find((r) => r.name === 'RewardPanel');
+	assert(panel?.kind === 'component');
+	const { controllers, displayList, transitions } = panel.component;
+	const pages = controllers[0].pages;
+	t.is(controllers[0].selectedIndex, 0);
+	t.deepEqual(
+		pages.map((p) => p.name),
+		['Locked', 'Claimable', 'Claimed'],
+	);
+	const [look, text, display] = displayList.flatMap((node) => node.gears);
+	assert(look.kind === 'look' && text.kind === 'text' && display.kind === 'display');
+	t.deepEqual(
+		displayList.filter((n) => n.gears.length).map((n) => [n.name, n.gears.map((g) => g.kind)]),
+		[
+			['claimButton', ['look', 'text']],
+			['claimedMark', ['display']],
+		],
+	);
+	t.deepEqual(
+		look.states.map((s) => [s.value?.touchable, s.value?.grayed]),
+		[
+			[false, true],
+			[true, false],
+			[false, true],
+		],
+	);
+	t.deepEqual(
+		text.states.map((s) => s.value?.text),
+		['未达成', '领取奖励', '已领取'],
+	);
+	t.deepEqual(display.visibleOnPageIds, [pages[2].id]);
+	t.deepEqual(
+		transitions[0].items.map((i) => i.duration),
+		[12, 12],
+	);
+	const replay = await runAuthoring(candidate, rewardPanelRequest, {
+		allowedProjectRoots: [candidate],
+		privateRoot: path.join(base, 'replay'),
+		permissionId: 'test',
+	});
+	t.is(replay.status, 'unchanged', JSON.stringify(replay));
+	t.deepEqual(await files(candidate), after);
 });

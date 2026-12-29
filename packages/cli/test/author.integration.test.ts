@@ -1,3 +1,4 @@
+import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs/promises';
@@ -111,4 +112,32 @@ test('CLI rejects non-data YAML, duplicate keys, mismatched modes and unsupporte
 	for (const args of [[], ['--mode', 'preview'], ['--mode', 'save'], ['--mode', 'publish']])
 		t.is((await invoke(JSON.stringify(request), 1, ...args)).result.status, 'blocked');
 	await t.throwsAsync(fs.stat(privateRoot), { code: 'ENOENT' });
+});
+
+test('example reward panel draft via CLI uses the same saved source and intent as SDK', async (t) => {
+	const base = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-cli-panel-'));
+	t.teardown(() => fs.rm(base, { recursive: true, force: true }));
+	const fairy = await createRewardPanelProject(base);
+	const root = path.dirname(fairy);
+	const privateRoot = path.join(base, 'store');
+	const file = path.join(base, 'panel.json');
+	const xml = 'assets/Main/RewardPanel.xml';
+	const before = await fs.readFile(path.join(root, xml));
+	await fs.writeFile(file, JSON.stringify(rewardPanelRequest));
+	const run = spawnSync(process.execPath, [cli, 'author', fairy, '--request', file, '--mode', 'draft', '--json'], {
+		encoding: 'utf8',
+		env: { ...process.env, OPENFAIRYGUI_AUTHOR_STORE: privateRoot },
+	});
+	assert.equal(run.status, 0, run.stderr + run.stdout);
+	const { result } = JSON.parse(run.stdout);
+	const sdk = await runAuthoring(fairy, rewardPanelRequest, {
+		allowedProjectRoots: [root],
+		privateRoot,
+		permissionId: 'sdk',
+	});
+	assert(sdk.status === 'staged' && sdk.draftId, JSON.stringify(sdk));
+	t.deepEqual(result, { ...sdk, draftId: result.draftId });
+	const read = (id: string) => fs.readFile(path.join(privateRoot, id, 'project', xml));
+	t.deepEqual(await read(result.draftId), await read(sdk.draftId));
+	t.deepEqual(await fs.readFile(path.join(root, xml)), before);
 });

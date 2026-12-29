@@ -179,7 +179,7 @@ function appendGears(
 	for (const [node, edits] of nodes) {
 		const kinds = claimed.get(node) ?? new Set<string>();
 		claimed.set(node, kinds);
-		for (const kind of ['text', 'look', 'display'] as const) {
+		for (const kind of ['display', 'look', 'text'] as const) {
 			if (!edits[kind].size) continue;
 			const target = `#${node.id}.${kind}`;
 			const matches = node.gears.filter(

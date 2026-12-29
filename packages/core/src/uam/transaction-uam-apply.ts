@@ -1,3 +1,4 @@
+import { gearTypeForKind } from './bridge-materialize.js';
 import { applyDisplayNodePropsUpdate } from './property-updates.js';
 import type { UamAssetResource, UamComponentResource, UamPackage, UamProject } from './model.js';
 import { normalizeResourceFolderPath, resourceFolderName, resourceFolderParentPath } from '../utils/resource-folder.js';
@@ -393,7 +394,10 @@ function applyUamNativeOperation(project: UamProject, operation: UamTransactionO
 			const gears = findDisplayNodeSpecWithPath(project, operation.selector)?.node.gears;
 			if (!gears) throw new Error('Missing gear owner.');
 			if (operation.kind === 'addGear' || operation.kind === 'addLookGear') {
-				gears.push(structuredClone(operation.gear));
+				// GearType follows the native XML reader order. Insert only this binding, never sort siblings.
+				const type = gearTypeForKind(operation.gear.kind);
+				const index = gears.findIndex((gear) => gearTypeForKind(gear.kind) > type);
+				gears.splice(index < 0 ? gears.length : index, 0, structuredClone(operation.gear));
 				return;
 			}
 			const index = gears.findIndex(

@@ -1068,3 +1068,26 @@ for (const behavior of ['gear', 'transition']) {
 		t.deepEqual(project, before);
 	});
 }
+
+for (const kind of ['addGear', 'addLookGear'] as const)
+	test(`${kind} inserts in XML order without reordering existing gears on both routes`, (t) => {
+		const project = parityProject();
+		const gears = (model: typeof project) => {
+			const owner = model.packages[0].resources.find((r) => r.id === selector.componentResourceId);
+			if (owner?.kind !== 'component') throw new Error('Missing parity component');
+			return owner.component.displayList.find((n) => n.id === 'n1')!.gears;
+		};
+		const siblings = createNonLookGears();
+		const original = ['xy', 'text', 'color'].map((k) => siblings.find((g) => g.kind === k)!);
+		gears(project).splice(0, 1, ...original);
+		const target = { ...selector, displayNodeId: 'n1', controllerName: 'state', kind: 'look' as const };
+		const edit: UamTransactionOperation = { kind, selector: target, gear: createLookGear() };
+		t.deepEqual(validateTransactionSupport(project, [edit]), []);
+		for (const apply of [applyUamNativeOperations, applyUamTransaction]) {
+			const result = apply(project, [edit]);
+			t.deepEqual(gears(result), [original[0], edit.gear, ...original.slice(1)]);
+			const restored = apply(result, [{ kind: 'removeGear', selector: target }]);
+			t.deepEqual(gears(restored), original);
+			t.deepEqual(apply(restored, [edit]), result);
+		}
+	});

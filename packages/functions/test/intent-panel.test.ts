@@ -1,3 +1,4 @@
+import { rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,39 +25,8 @@ import {
 
 const component = 'Main/RewardPanel';
 const scope = { packageId: 'main', componentResourceId: 'reward01' };
-const intro: Transitions[string] = {
-	target: 'self',
-	duration: '0.4s',
-	ease: 'QuadOut',
-	alpha: [0, 1],
-	offsetY: [24, 0],
-};
-const request: AuthorRequest = {
-	component,
-	states: {
-		rewardState: {
-			Locked: {
-				'claimButton.title': '未达成',
-				'claimButton.touchable': false,
-				'claimButton.grayed': true,
-				'claimedMark.visible': false,
-			},
-			Claimable: {
-				'claimButton.title': '领取奖励',
-				'claimButton.touchable': true,
-				'claimButton.grayed': false,
-				'claimedMark.visible': false,
-			},
-			Claimed: {
-				'claimButton.title': '已领取',
-				'claimButton.touchable': false,
-				'claimButton.grayed': true,
-				'claimedMark.visible': true,
-			},
-		},
-	},
-	transitions: { intro },
-};
+const request: AuthorRequest = rewardPanelRequest;
+const { intro } = rewardPanelRequest.transitions;
 
 function fixture(groups = false) {
 	const doc = new Document();
@@ -142,7 +112,7 @@ test('reward state and intro', (t) => {
 	);
 	t.is(new Set(controller.pages.map((page) => page.id)).size, 3);
 	const button = model.displayList[3]!;
-	const [text, look] = button.gears;
+	const [look, text] = button.gears;
 	const display = model.displayList[4]!.gears[0];
 	if (text?.kind !== 'text' || look?.kind !== 'look' || display?.kind !== 'display')
 		return t.fail('Missing reward gears');
@@ -191,7 +161,7 @@ test('one page edit preserves look fields, defaults, other pages, sibling gears 
 	const project = seeded(t);
 	const model = panel(project);
 	const button = model.displayList[3]!;
-	const look = button.gears[1];
+	const look = button.gears[0];
 	if (look?.kind !== 'look') return t.fail('Missing look gear');
 	look.defaultValue = { alpha: 0.6, rotation: 3, grayed: false, touchable: false };
 	look.tweenDelay = 0.5;
@@ -209,7 +179,7 @@ test('one page edit preserves look fields, defaults, other pages, sibling gears 
 	const result = apply(t, project, edit);
 	t.deepEqual(model, original);
 	const expected = structuredClone(button.gears);
-	const [text, updated] = expected;
+	const [updated, text] = expected;
 	if (text?.kind !== 'text' || updated?.kind !== 'look') return t.fail('Missing original gears');
 	text.states[1]!.value!.text = '立刻领取';
 	updated.states[1]!.value!.touchable = false;
@@ -423,7 +393,7 @@ test('mixed unsupported or invalid edits never leak a behavior batch', (t) => {
 test('a single title update keeps the original slot before look; display updates retain all other pages', (t) => {
 	const project = seeded(t);
 	const body = panel(project);
-	const [title, look] = body.displayList[3]!.gears;
+	const [title, look] = body.displayList[3]!.gears.reverse();
 	if (title?.kind !== 'text') return t.fail('Missing title');
 	const change = {
 		component,
@@ -489,6 +459,10 @@ test('reward and fractional endpoints replay after isolated project write and re
 	const replay = compileIntent(reopened, input);
 	t.deepEqual(replay.blockers, []);
 	t.deepEqual(replay.operations, []);
+	t.deepEqual(
+		panel(reopened).displayList.map((n) => n.gears),
+		panel(result).displayList.map((n) => n.gears),
+	);
 	t.deepEqual(panel(reopened).controllers, panel(result).controllers);
 	t.deepEqual(panel(reopened).transitions, panel(result).transitions);
 });
@@ -575,7 +549,7 @@ test('lossy text edges and CR normalization block title and text edits', (t) => 
 test('lossy text boundaries use merged non-null states and a separate default', (t) => {
 	const current = seeded(t);
 	const model = panel(current);
-	const gear = model.displayList[3]!.gears[0]!;
+	const gear = model.displayList[3]!.gears[1]!;
 	if (gear.kind !== 'text') return t.fail('Missing title gear');
 	gear.states[0]!.value = null;
 	for (const [page, value] of [
