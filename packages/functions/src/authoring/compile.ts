@@ -3,39 +3,22 @@ import {
 	type UamComponentResource,
 	type UamComponentSelector,
 	type UamProject,
+	type UamDisplayNode,
 } from '@openfairygui/core/uam';
-import { blocker, resolveNode, resolveResource, type ResourceMatch } from './resolve.js';
-import type { AuthorRequest, Blocker, Child, EditPlan, Patch } from './types.js';
-
-function record(value: unknown, keys?: string[]): value is Record<string, unknown> {
-	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-	const prototype = Object.getPrototypeOf(value);
-	if (prototype !== Object.prototype && prototype !== null) return false;
-	return Reflect.ownKeys(value).every((key) => {
-		const field = Object.getOwnPropertyDescriptor(value, key)!;
-		return typeof key === 'string' && (!keys || keys.includes(key)) && field.enumerable && 'value' in field;
-	});
-}
-
-function array(value: unknown): value is unknown[] {
-	if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return false;
-	const keys = Reflect.ownKeys(value);
-	return (
-		keys.length === value.length + 1 &&
-		keys.every(
-			(key, index) =>
-				key === 'length' || (key === String(index) && 'value' in Object.getOwnPropertyDescriptor(value, key)!),
-		)
-	);
-}
-
-function name(value: unknown): value is string {
-	return typeof value === 'string' && value.trim().length > 0;
-}
-
-function tuple(value: unknown, length: number): value is number[] {
-	return array(value) && value.length === length && value.every(Number.isFinite);
-}
+import { blocker, resolveLocalNode, resolveResource, finishBehaviors, type ResourceMatch } from './resolve.js';
+import { appendStates } from './states.js';
+import { appendTransitions } from './transitions.js';
+import {
+	record,
+	name,
+	tuple,
+	array,
+	type AuthorRequest,
+	type Blocker,
+	type Child,
+	type EditPlan,
+	type Patch,
+} from './types.js';
 
 function validChild(child: Child): boolean {
 	if (
@@ -222,53 +205,6 @@ function resolveAssets(
 	return resolved;
 }
 
-function resolveBehaviors(request: AuthorRequest, target: (ref: string) => void, invalid: (key: string) => void) {
-	if ('states' in request) {
-		if (!record(request.states)) invalid('states');
-		else
-			for (const [controller, pages] of Object.entries(request.states)) {
-				if (!name(controller) || !record(pages)) {
-					invalid('states');
-					continue;
-				}
-				for (const [page, values] of Object.entries(pages)) {
-					if (!name(page) || !record(values)) {
-						invalid(controller);
-						continue;
-					}
-					for (const [key, value] of Object.entries(values)) {
-						const dot = key.lastIndexOf('.');
-						const property = key.slice(dot + 1);
-						if (
-							dot < 1 ||
-							['position', 'size'].includes(property) ||
-							!validProperty(property === 'title' ? 'text' : property, value)
-						)
-							invalid(key);
-						else target(key.slice(0, dot));
-					}
-				}
-			}
-	}
-	if ('transitions' in request) {
-		if (!record(request.transitions)) invalid('transitions');
-		else
-			for (const [key, transition] of Object.entries(request.transitions)) {
-				if (
-					!name(key) ||
-					!record(transition, ['target', 'duration', 'ease', 'alpha', 'offsetY']) ||
-					!name(transition.target) ||
-					!name(transition.duration) ||
-					!name(transition.ease) ||
-					('alpha' in transition && !tuple(transition.alpha, 2)) ||
-					('offsetY' in transition && !tuple(transition.offsetY, 2))
-				)
-					invalid(key);
-				else if (transition.target !== 'self') target(transition.target);
-			}
-	}
-}
-
 /** Resolve the whole batch against a saved snapshot. No host access or partial executable plan. */
 export function compileIntent(project: UamProject, request: AuthorRequest): EditPlan {
 	const blockers: Blocker[] = [];
@@ -361,18 +297,18 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 			blockers.push(blocker('ambiguous', ref, 'Give each referenced child a distinct name.'));
 		else return child;
 	}
-	const targetKinds = new Map<string, Child['kind'] | undefined>();
+	const targets = new Map<string, Child | UamDisplayNode | undefined>();
 	function target(ref: string) {
-		if (targetKinds.has(ref)) return targetKinds.get(ref);
-		let kind: Child['kind'] | undefined;
-		if (ref.startsWith('@')) kind = alias(ref)?.kind;
+		if (targets.has(ref)) return targets.get(ref);
+		let node: Child | UamDisplayNode | undefined;
+		if (ref.startsWith('@')) node = alias(ref);
 		else if (scope && panel) {
-			const result = resolveNode(project, scope, ref);
+			const result = resolveLocalNode(panel.component, scope, ref);
 			if ('code' in result) blockers.push(result);
-			else kind = panel.component.displayList.find((node) => node.id === result.displayNodeId)?.kind;
+			else node = result;
 		}
-		targetKinds.set(ref, kind);
-		return kind;
+		targets.set(ref, node);
+		return node;
 	}
 
 	const sources = new Map<Child, Child>();
@@ -427,7 +363,7 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 				invalid(patch.target);
 				continue;
 			}
-			const kind = target(patch.target);
+			const kind = target(patch.target)?.kind;
 			if (patch.kind === 'set' && kind && !['text', 'richText', 'textInput'].includes(kind)) {
 				for (const field of ['text', 'color']) {
 					if (Object.hasOwn(patch.props, field))
@@ -457,18 +393,17 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 				),
 			);
 	}
-	resolveBehaviors(request, target, invalid);
-	if (
-		!blockers.length &&
-		(pendingPackageId !== undefined || children.size || patches.length || request.states || request.transitions)
-	) {
-		blockers.push(
-			blocker(
-				'unsupported_edit',
-				component,
-				'Only resolution is available; use supported UAM operations for edits.',
-			),
-		);
-	}
-	return plan;
+	const context = {
+		plan,
+		owner: scope && panel ? { component: panel.component, scope } : undefined,
+		target(ref: string) {
+			const node = target(ref);
+			return node && 'id' in node ? node : undefined;
+		},
+	};
+	if ('states' in request) appendStates(context, request.states!);
+	if ('transitions' in request) appendTransitions(context, request.transitions!);
+	if (!blockers.length && (pendingPackageId !== undefined || children.size || patches.length))
+		blockers.push(blocker('unsupported_edit', component, 'Use supported UAM operations for creation and patches.'));
+	return finishBehaviors(context);
 }

@@ -82,3 +82,5 @@ export type {
 export { compileIntent } from './authoring/compile.js';
 export { resolveNode } from './authoring/resolve.js';
 export type { AuthorRequest, Blocker, Child, EditPlan, Layout, Patch, States, Transitions } from './authoring/types.js';
+export { compileStates } from './authoring/states.js';
+export { compileTransitions } from './authoring/transitions.js';

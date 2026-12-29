@@ -1,11 +1,14 @@
+import { TransitionActionType } from '@openfairygui/core';
 import type {
+	UamComponentModel,
+	UamDisplayNode,
 	UamComponentSelector,
 	UamDisplayNodeSelector,
 	UamPackage,
 	UamProject,
 	UamResource,
 } from '@openfairygui/core/uam';
-import type { Blocker } from './types.js';
+import type { Blocker, EditPlan } from './types.js';
 
 export function blocker(code: string, target: string, next: string, candidates: string[] = []): Blocker {
 	return { code, target, next, candidates: candidates.sort() };
@@ -25,7 +28,17 @@ export function resolveNode(
 		return blocker('ambiguous', parent, 'Use unique package and component IDs.');
 	const resource = resources[0];
 	if (resource?.kind !== 'component') return blocker('component_missing', parent, 'Choose an existing component.');
-	const nodes = resource.component.displayList;
+	const node = resolveLocalNode(resource.component, scope, ref);
+	return 'code' in node ? node : { packageId, componentResourceId, displayNodeId: node.id };
+}
+
+export function resolveLocalNode(
+	component: UamComponentModel,
+	scope: UamComponentSelector,
+	ref: string,
+): UamDisplayNode | Blocker {
+	const nodes = component.displayList;
+	const parent = `${scope.packageId}/${scope.componentResourceId}`;
 	const matches = nodes.filter((node) =>
 		ref.startsWith('#') ? node.id === ref.slice(1) : !!ref && !ref.startsWith('@') && node.name === ref,
 	);
@@ -39,7 +52,76 @@ export function resolveNode(
 			'Choose a unique #id.',
 			identities.map((n) => `${parent}/#${n.id} (${n.kind})`),
 		);
-	return { packageId, componentResourceId, displayNodeId: node.id };
+	return node;
+}
+
+export interface BehaviorContext {
+	owner?: { component: UamComponentModel; scope: UamComponentSelector };
+	plan: EditPlan;
+	target(ref: string): UamDisplayNode | undefined;
+}
+
+export function behaviorContext(component: UamComponentModel, scope: UamComponentSelector): BehaviorContext {
+	const blockers: Blocker[] = [];
+	const nodes = new Map<string, UamDisplayNode | undefined>();
+	return {
+		owner: { component, scope },
+		plan: { operations: [], affected: [], blockers, warnings: [] },
+		target(ref) {
+			if (!nodes.has(ref)) {
+				const node = resolveLocalNode(component, scope, ref);
+				if ('code' in node) blockers.push(node);
+				nodes.set(ref, 'code' in node ? undefined : node);
+			}
+			return nodes.get(ref);
+		},
+	};
+}
+
+// A native Look gear writes alpha even for a touchability-only intent. Check only changed bindings
+// and tracks; unrelated pairs in the saved snapshot do not belong to this edit.
+function checkAlphaOwnership(component: UamComponentModel, plan: EditPlan) {
+	const look = new Set<string>();
+	const alpha = new Set<string>();
+	for (const operation of plan.operations) {
+		if ((operation.kind === 'addGear' || operation.kind === 'updateGear') && operation.gear.kind === 'look')
+			look.add(operation.selector.displayNodeId);
+		if (operation.kind !== 'addTransition' && operation.kind !== 'updateTransition') continue;
+		const original = component.transitions.find((t) => t.name === operation.transition.name);
+		for (const [index, item] of operation.transition.items.entries()) {
+			if (item.targetNodeId && item.actionType === TransitionActionType.Alpha && original?.items[index] !== item)
+				alpha.add(item.targetNodeId);
+		}
+	}
+	const conflicts = new Set<string>();
+	for (const id of alpha) {
+		const node = component.displayList.find((n) => n.id === id);
+		if (look.has(id) || node?.gears.some((g) => g.kind === 'look')) conflicts.add(id);
+	}
+	if (look.size) {
+		for (const transition of component.transitions) {
+			for (const item of transition.items) {
+				if (item.actionType === TransitionActionType.Alpha && look.has(item.targetNodeId))
+					conflicts.add(item.targetNodeId);
+			}
+		}
+	}
+	for (const id of conflicts)
+		plan.blockers.push(
+			blocker(
+				'gear_conflict',
+				`#${id}.alpha`,
+				'Choose either a Look gear or an alpha transition for this child.',
+			),
+		);
+}
+
+export function finishBehaviors({ plan, owner }: BehaviorContext): EditPlan {
+	if (owner) checkAlphaOwnership(owner.component, plan);
+	if (plan.blockers.length) plan.operations = [];
+	if (plan.operations.length && owner)
+		plan.affected.push(`${owner.scope.packageId}/${owner.scope.componentResourceId}`);
+	return plan;
 }
 
 export interface ResourceMatch {

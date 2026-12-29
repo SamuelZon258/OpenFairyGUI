@@ -146,10 +146,12 @@ test('reject illegal properties, resolve behavior targets, and never acknowledge
 		}),
 		['node_missing', 'node_missing'],
 	);
-	t.deepEqual(codes({ component, transitions: { intro } }), ['unsupported_edit']);
-	t.deepEqual(codes({ component, states: { state: { page: { 'claimButton.visible': true } } } }), [
-		'unsupported_edit',
-	]);
+	const fade = compileIntent(fixture(), { component, transitions: { intro } });
+	t.deepEqual(fade.blockers, []);
+	t.like(fade.operations[0], { kind: 'addTransition', transition: { name: 'intro', fps: 30 } });
+	const show = compileIntent(fixture(), { component, states: { state: { page: { 'claimButton.visible': true } } } });
+	t.deepEqual(show.blockers, []);
+	t.like(show.operations[1], { kind: 'addGear', gear: { kind: 'display', visibleOnPageIds: ['0'] } });
 	t.deepEqual(codes({ component, patch: [{ kind: 'delete', target: '#claim-button' }] }), ['unsupported_edit']);
 });
 

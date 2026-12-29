@@ -55,8 +55,9 @@ export type Patch =
 			tiles: string[];
 	  };
 
-/** Controller → page → node.property → value. */
+/** Controller → page → node.property. Supports title/text, look fields and display visibility. */
 export type States = Record<string, Record<string, Record<string, string | boolean | number>>>;
+/** Positive decimal seconds, built-in easing. Only self supports relative Y; alpha also accepts a local node. */
 export type Transitions = Record<
 	string,
 	{ target: string; duration: string; ease: string; alpha?: [number, number]; offsetY?: [number, number] }
@@ -71,4 +72,40 @@ export interface AuthorRequest {
 	patch?: Patch[];
 	states?: States;
 	transitions?: Transitions;
+}
+
+// The public compilers accept data, never accessors, sparse tuples or inherited descriptions.
+export function record(value: unknown, keys?: string[]): value is Record<string, unknown> {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	const prototype = Object.getPrototypeOf(value);
+	if (prototype !== Object.prototype && prototype !== null) return false;
+	return Reflect.ownKeys(value).every((key) => {
+		const field = Object.getOwnPropertyDescriptor(value, key)!;
+		return typeof key === 'string' && (!keys || keys.includes(key)) && field.enumerable && 'value' in field;
+	});
+}
+
+export function array(value: unknown): value is unknown[] {
+	if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return false;
+	const keys = Reflect.ownKeys(value);
+	return (
+		keys.length === value.length + 1 &&
+		keys.every(
+			(key, index) =>
+				key === 'length' || (key === String(index) && 'value' in Object.getOwnPropertyDescriptor(value, key)!),
+		)
+	);
+}
+
+export function name(value: unknown): value is string {
+	return typeof value === 'string' && value.trim().length > 0;
+}
+
+export function tuple(value: unknown, length: number): value is number[] {
+	return array(value) && value.length === length && value.every(Number.isFinite);
+}
+
+/** Look values and transition endpoints must survive the project writer's two-decimal formatting. */
+export function projectDecimal(value: unknown): value is number {
+	return typeof value === 'number' && Number.isFinite(value) && Number(value.toFixed(2)) === value;
 }
