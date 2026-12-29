@@ -53,4 +53,4 @@ pnpm refs:grep "public class UIPackage"
 
 公开 fixture 的来源 URL 看 `.gitmodules`，固定提交看 gitlink 和 `refs:status`，资料职责看 `references.json`。搜索结果不是协议结论。资料选择、版本核验及缺失证据的处理见[开发指南](./development.md#参考资料与取证)。
 
-MCP 默认握手给出文档 → outline → query → preflight → apply → validate → save → close 的顺序。openfairygui_docs_read 供只支持工具的客户端读取安装语料。正式二进制输出是 structuredContent.backendResult 中的 base64，文本仅给摘要；输入仍按生成契约使用字节数组。显式注入 publish 回调才注册 openfairygui_host_publish，路径授权、输出范围和插件策略归宿主；默认 stdio 不开启发布。
+MCP 默认握手给出文档 → outline → query → preflight → apply → validate → save → close 的顺序。openfairygui_docs_read 供只支持工具的客户端读取安装语料。正式二进制输出是 structuredContent.backendResult 中的 base64，文本仅给摘要；输入仍按生成契约使用字节数组。显式注入旧 publish 回调或独立的 savedPublishHost 验收宿主才注册 openfairygui_host_publish，路径授权、输出范围和插件策略归宿主；默认 stdio 不开启发布。

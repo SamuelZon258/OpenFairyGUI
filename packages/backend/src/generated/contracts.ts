@@ -1155,6 +1155,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"blocked",
 						"planned",
 						"staged",
+						"previewed",
 						"unchanged",
 						"committed"
 					]
@@ -1164,6 +1165,24 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"draftId": {
 					"type": "string"
+				},
+				"commitId": {
+					"type": "string"
+				},
+				"outcome": {
+					"enum": [
+						"unknown",
+						"committed",
+						"rolledBack",
+						"undone",
+						"redone"
+					]
+				},
+				"unrecovered": {
+					"$ref": "#/$defs/Array_dea7fe98ca"
+				},
+				"changes": {
+					"$ref": "#/$defs/Array_d2bd1e9f06"
 				},
 				"evidence": {
 					"$ref": "#/$defs/Array_5444db1618"
@@ -28746,14 +28765,14 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		"CliEnvelope_605d1f5dcd": {
 			"anyOf": [
 				{
-					"$ref": "#/$defs/__type_283ead9e79"
+					"$ref": "#/$defs/__type_298e20600f"
 				},
 				{
-					"$ref": "#/$defs/__type_6afbdcd4e3"
+					"$ref": "#/$defs/__type_e796b360df"
 				}
 			]
 		},
-		"__type_283ead9e79": {
+		"__type_298e20600f": {
 			"type": "object",
 			"properties": {
 				"schemaVersion": {
@@ -28769,7 +28788,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"const": true
 				},
 				"result": {
-					"$ref": "#/$defs/PublishNodeResult_84ec936acd"
+					"$ref": "#/$defs/Shape_4bdc39f405"
 				}
 			},
 			"required": [
@@ -28779,6 +28798,16 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"result"
 			],
 			"additionalProperties": false
+		},
+		"Shape_4bdc39f405": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/PublishNodeResult_84ec936acd"
+				},
+				{
+					"$ref": "#/$defs/AuthorResult_d4b0b8c716"
+				}
+			]
 		},
 		"PublishNodeResult_84ec936acd": {
 			"type": "object",
@@ -28814,7 +28843,141 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"__type_6afbdcd4e3": {
+		"AuthorResult_d4b0b8c716": {
+			"type": "object",
+			"properties": {
+				"status": {
+					"enum": [
+						"blocked",
+						"planned",
+						"staged",
+						"previewed",
+						"unchanged",
+						"committed"
+					]
+				},
+				"blockers": {
+					"$ref": "#/$defs/Array_12ec61a298"
+				},
+				"draftId": {
+					"type": "string"
+				},
+				"commitId": {
+					"type": "string"
+				},
+				"outcome": {
+					"enum": [
+						"unknown",
+						"committed",
+						"rolledBack",
+						"undone",
+						"redone"
+					]
+				},
+				"unrecovered": {
+					"$ref": "#/$defs/Array_dea7fe98ca"
+				},
+				"changes": {
+					"$ref": "#/$defs/Array_d2bd1e9f06"
+				},
+				"evidence": {
+					"$ref": "#/$defs/Array_5444db1618"
+				}
+			},
+			"required": [
+				"status",
+				"blockers",
+				"evidence"
+			],
+			"additionalProperties": false
+		},
+		"Array_12ec61a298": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/Blocker_8cd6bbc7db"
+			}
+		},
+		"Blocker_8cd6bbc7db": {
+			"type": "object",
+			"properties": {
+				"code": {
+					"type": "string"
+				},
+				"target": {
+					"type": "string"
+				},
+				"candidates": {
+					"$ref": "#/$defs/Array_5444db1618"
+				},
+				"next": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"code",
+				"target",
+				"candidates",
+				"next"
+			],
+			"additionalProperties": false
+		},
+		"Array_dea7fe98ca": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__type_48889cbd97"
+			}
+		},
+		"__type_48889cbd97": {
+			"type": "object",
+			"properties": {
+				"root": {
+					"type": "string"
+				},
+				"role": {
+					"type": "string"
+				},
+				"path": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"root",
+				"role",
+				"path"
+			],
+			"additionalProperties": false
+		},
+		"Array_d2bd1e9f06": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__type_cb8adb019a"
+			}
+		},
+		"__type_cb8adb019a": {
+			"type": "object",
+			"properties": {
+				"root": {
+					"type": "string"
+				},
+				"path": {
+					"type": "string"
+				},
+				"kind": {
+					"enum": [
+						"replace",
+						"create",
+						"delete"
+					]
+				}
+			},
+			"required": [
+				"root",
+				"path",
+				"kind"
+			],
+			"additionalProperties": false
+		},
+		"__type_e796b360df": {
 			"type": "object",
 			"properties": {
 				"schemaVersion": {
@@ -28833,7 +28996,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"$ref": "#/$defs/CliError_53076daab4"
 				},
 				"result": {
-					"$ref": "#/$defs/PublishNodeResult_84ec936acd"
+					"$ref": "#/$defs/Shape_f165850f4b"
 				}
 			},
 			"required": [
@@ -28869,6 +29032,16 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"message"
 			],
 			"additionalProperties": false
+		},
+		"Shape_f165850f4b": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/PublishNodeResult_84ec936acd"
+				},
+				{
+					"$ref": "#/$defs/AuthorResult_d4b0b8c716"
+				}
+			]
 		},
 		"CliEnvelope_dde966be7c": {
 			"anyOf": [
@@ -29171,65 +29344,6 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"command",
 				"success",
 				"result"
-			],
-			"additionalProperties": false
-		},
-		"AuthorResult_d4b0b8c716": {
-			"type": "object",
-			"properties": {
-				"status": {
-					"enum": [
-						"blocked",
-						"planned",
-						"staged",
-						"unchanged",
-						"committed"
-					]
-				},
-				"blockers": {
-					"$ref": "#/$defs/Array_12ec61a298"
-				},
-				"draftId": {
-					"type": "string"
-				},
-				"evidence": {
-					"$ref": "#/$defs/Array_5444db1618"
-				}
-			},
-			"required": [
-				"status",
-				"blockers",
-				"evidence"
-			],
-			"additionalProperties": false
-		},
-		"Array_12ec61a298": {
-			"type": "array",
-			"items": {
-				"$ref": "#/$defs/Blocker_8cd6bbc7db"
-			}
-		},
-		"Blocker_8cd6bbc7db": {
-			"type": "object",
-			"properties": {
-				"code": {
-					"type": "string"
-				},
-				"target": {
-					"type": "string"
-				},
-				"candidates": {
-					"$ref": "#/$defs/Array_5444db1618"
-				},
-				"next": {
-					"type": "string"
-				}
-			},
-			"required": [
-				"code",
-				"target",
-				"candidates",
-				"next"
 			],
 			"additionalProperties": false
 		},
@@ -34949,5 +35063,5 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		}
 	],
-	"digest": "5e6752486fc02d2aada758e03494609dd390d6a59075b362f80f104038a1b5da"
+	"digest": "30dd0126c5b30db36731ca7f288681342b3ef1cbf056f2179d8c3710d1429c61"
 };

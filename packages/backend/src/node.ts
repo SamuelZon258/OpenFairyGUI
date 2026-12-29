@@ -5,7 +5,8 @@ import type { AuthorHost, AuthorRequest, AuthorResult, Draft } from './runtime/a
 import { prepareNodeOwnership, type VerifiedPublication } from './services/output-ownership.js';
 import type { CommitHost, RecoveryAction } from './services/commit-storage.js';
 import { pendingNodeCommit, recoverNode } from './services/commit-journal.js';
-import { authorEvidence, stageNodeDraft } from './services/authoring-draft.js';
+import { runNodeAuthoring } from './services/authoring-run.js';
+import { stageNodeDraft } from './services/authoring-draft.js';
 import {
 	preflightNodePublish,
 	type PublishPreflight,
@@ -340,7 +341,14 @@ export function resolveNodeFairyPath(input: string): Promise<string> {
 	return resolveFairyPath(createNodeBackendFileSystem(), input);
 }
 
-export type { AuthorHost, AuthorInput, AuthorRequest, AuthorResult, Draft } from './runtime/authoring.js';
+export type {
+	AuthorHost,
+	AuthorWorkflow,
+	AuthorInput,
+	AuthorRequest,
+	AuthorResult,
+	Draft,
+} from './runtime/authoring.js';
 
 export function stageAuthoring(
 	projectPath: string,
@@ -361,10 +369,25 @@ export async function runAuthoring(
 	request: AuthorRequest,
 	host: AuthorHost,
 ): Promise<AuthorResult> {
-	const result = await stageAuthoring(projectPath, request, host);
-	return 'status' in result
-		? result
-		: { status: 'staged', draftId: result.id, blockers: [], evidence: authorEvidence(result.plan) };
+	return runNodeAuthoring(
+		projectPath,
+		request,
+		host,
+		createNodeBackendFileSystem(),
+		host.createRuntime ?? createNodeBackendRuntime,
+	);
+}
+
+/** Independently publish the saved project with host-selected packages, never unsaved session edits. */
+export function runSavedPublish(projectPath: string, host: AuthorHost): Promise<AuthorResult> {
+	return runNodeAuthoring(
+		projectPath,
+		undefined,
+		host,
+		createNodeBackendFileSystem(),
+		host.createRuntime ?? createNodeBackendRuntime,
+		true,
+	);
 }
 
 export type { PublishPreflight, PublishPreflightHost };

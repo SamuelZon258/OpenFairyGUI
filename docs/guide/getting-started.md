@@ -156,7 +156,7 @@ ofgui author ./MyProject --request intent.yaml --mode plan --json
 ofgui author ./MyProject --request intent.yaml --mode draft --plan-id "<draftId>" --json
 ```
 
-将 `<draftId>` 替换为 `planned` 结果中的 `result.draftId`。`stale_baseline` 表示须重新预演；不要去掉句柄盲重试。独立草稿可以不带 `--plan-id`。若文件已声明 `mode`，它必须和命令行一致。只有显式 `plan`、`draft` 可用；默认完整流程、预览、保存到原工程和发布均阻塞。
+将 `<draftId>` 替换为 `planned` 结果中的 `result.draftId`。`stale_baseline` 表示须重新预演；不要去掉句柄盲重试。独立草稿可以不带 `--plan-id`。若文件已声明 `mode`，它必须和命令行一致。未注入可信宿主时只有显式 `plan`、`draft` 可用。具备相应权限后，`preview` 只预览副本，`save` 只提交源，`publish` 或省略模式请求验收并提交源和产物。单独发布已保存工程用 `ofgui publish ./MyProject --json`。存在根目录 `openfairygui.json` 时须提供可信宿主；文件本身不能授权。
 
 CLI 只授权选择的工程。宿主私有目录默认为用户主目录下的 `.openfairygui-author`；受信启动环境可用 `OPENFAIRYGUI_AUTHOR_STORE` 指定独立绝对路径。只返回标识，不打印副本路径。权限、SDK 和可选 MCP 接入见[契约](./contracts.md)。
 

@@ -53,4 +53,4 @@ pnpm refs:grep "public class UIPackage"
 
 Read public fixture URLs from `.gitmodules`, fixed commits from gitlinks and `refs:status`, and source roles from `references.json`. Search hits are not protocol conclusions. See the [development guide](./development.md#reference-evidence) for source selection, version verification and missing-evidence handling.
 
-Optional host publishing is registered only through the explicit factory publish callback. It is separate from Backend method mapping; host authorization, output confinement and plugin policy remain required. Default stdio has no publishing tool. Tool-only clients read the installed corpus with openfairygui_docs_read.
+Optional openfairygui_host_publish requires either an explicit legacy publish callback or a separate savedPublishHost for verified publishing. It is separate from Backend method mapping; host authorization, output confinement and plugin policy remain required. Default stdio has no publishing tool. Tool-only clients read the installed corpus with openfairygui_docs_read.

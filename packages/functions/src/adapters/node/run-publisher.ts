@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import type { Document, FileSystem } from '@openfairygui/core';
+import { Logger, Verbosity, type Document, type FileSystem } from '@openfairygui/core';
 import { ProjectReader } from '@openfairygui/core/project-io';
 import { liftDocumentToUamProject, type UamProject } from '@openfairygui/core/uam';
 import { resolveCodeGenerationSettings } from '../../codegen-settings.js';
@@ -522,6 +522,8 @@ export async function runPublisher(
 			'invalid candidate',
 		);
 		const document = read.document;
+		// Verified jobs return structured evidence. The default logger would leak private paths onto MCP stdout.
+		if (inspection && plan.profile.publisher === 'native') document.setLogger(new Logger(Verbosity.SILENT));
 		const candidate = liftDocumentToUamProject(document);
 		checkSettings(candidate, sandbox, plan);
 		const publisher = plan.profile.publisher;

@@ -332,6 +332,7 @@ export async function commitChanges(changes: ChangeSet, host: CommitHost): Promi
 		const tx: Transaction = {
 			id,
 			grant: ctx.grant,
+			...(!packages.length && { sourceOnly: true as const }),
 			draftId,
 			baseline,
 			digest,
@@ -373,7 +374,7 @@ function select(state: Journal, id: string, action: RecoveryAction) {
 	return ref;
 }
 export async function pendingNodeCommit(host: CommitHost, system: BackendFileSystem) {
-	const ctx = await context(host, system);
+	const ctx = await context(host, system, false);
 	const { pending } = await readJournal(ctx);
 	if (!pending) return;
 	ensure(uuid(pending.ref.id));
@@ -382,11 +383,12 @@ export async function pendingNodeCommit(host: CommitHost, system: BackendFileSys
 export async function recoverNode(id: string, action: RecoveryAction, host: CommitHost, system: BackendFileSystem) {
 	ensure(['resume', 'rollback', 'undo', 'redo'].includes(action));
 	await exclusive(host, id, action, async (guard) => {
-		const ctx = await context(host, system);
+		const ctx = await context(host, system, false);
 		const state = await readJournal(ctx);
 		const ref = select(state, id, action);
 		const tx = await readTransaction(ctx, ref);
 		ensure(tx.grant === ctx.grant);
+		if (!tx.sourceOnly) ensure(equal(ctx, await context(host, system)));
 		if (state.pending) {
 			const pendingAction = state.pending.action;
 			try {

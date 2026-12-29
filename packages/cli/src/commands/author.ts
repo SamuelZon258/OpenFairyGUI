@@ -3,7 +3,7 @@ import { readFile, lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { isAlias, isMap, isScalar, parseDocument, visit } from 'yaml';
-import { runAuthoring, type AuthorRequest } from '@openfairygui/backend/node';
+import { runAuthoring, type AuthorHost, type AuthorRequest, type AuthorResult } from '@openfairygui/backend/node';
 import { printJson } from '../utils/json-output.js';
 
 function parseRequest(bytes: Uint8Array): AuthorRequest {
@@ -46,14 +46,45 @@ function once(value: string, previous?: string) {
 	return value;
 }
 
+/** Only a trusted process preload may install this capability. No path or module option. */
+export function cliAuthorHost(): AuthorHost | undefined {
+	const key = Symbol.for('openfairygui.cli.authorHost');
+	if (!(key in globalThis)) return;
+	const host = Reflect.get(globalThis, key) as AuthorHost;
+	if (!host || typeof host !== 'object') throw new Error('Invalid CLI host.');
+	return host;
+}
+
+export function printAuthorResult(command: 'author' | 'publish', result: AuthorResult, json?: boolean) {
+	const blocked = result.status === 'blocked';
+	const incomplete = result.blockers.some((b) => b.code === 'validation_incomplete');
+	if (json)
+		printJson(
+			command,
+			result,
+			blocked
+				? {
+						code: incomplete
+							? 'validation_incomplete'
+							: command === 'publish'
+								? 'publish_failed'
+								: 'command_failed',
+						message: 'Authoring blocked; inspect result.blockers.',
+					}
+				: undefined,
+		);
+	else console.log(JSON.stringify(result, null, 2));
+	process.exitCode = blocked ? (incomplete ? 3 : 1) : 0;
+}
+
 export function registerAuthorCommand(program: Command): void {
 	program
 		.command('author')
-		.description('Plan or stage an isolated draft from the saved project; never write live files')
+		.description('Plan or draft in isolation; preview, save or publish only through an authorized host')
 		.argument('<project>', 'Project directory or .fairy file')
 		.requiredOption('--request <file>', 'JSON or data-only YAML intent', once)
-		.option('--mode <mode>', 'Explicit plan or draft (must agree with request.mode)', once)
-		.option('--plan-id <id>', 'Require this prior plan for a draft', once)
+		.option('--mode <mode>', 'plan, draft, preview, save or publish (must agree with request.mode)', once)
+		.option('--plan-id <id>', 'Require this prior plan for the edit', once)
 		.option('--json', 'Print one machine-readable envelope')
 		.action(
 			async (
@@ -70,6 +101,17 @@ export function registerAuthorCommand(program: Command): void {
 					request.mode = options.mode;
 				}
 				const selected = path.resolve(project);
+				const host = cliAuthorHost();
+				if (host) {
+					if (host.planId !== undefined && options.planId !== undefined && host.planId !== options.planId)
+						throw new InvalidArgumentError('Conflicting plan handles.');
+					const result = await runAuthoring(
+						selected,
+						request,
+						Object.create(host, { planId: { value: host.planId ?? options.planId } }),
+					);
+					return printAuthorResult('author', result, options.json);
+				}
 				const entry = await lstat(selected).catch(() => {
 					throw new Error('Cannot access the selected project.');
 				});
@@ -80,21 +122,7 @@ export function registerAuthorCommand(program: Command): void {
 					permissionId: 'cli:selected-project',
 					planId: options.planId,
 				});
-				const blocked = result.status === 'blocked';
-				const incomplete = result.blockers.some((b) => b.code === 'validation_incomplete');
-				if (options.json)
-					printJson(
-						'author',
-						result,
-						blocked
-							? {
-									code: incomplete ? 'validation_incomplete' : 'command_failed',
-									message: 'Authoring blocked; inspect result.blockers.',
-								}
-							: undefined,
-					);
-				else console.log(JSON.stringify(result, null, 2));
-				process.exitCode = blocked ? (incomplete ? 3 : 1) : 0;
+				printAuthorResult('author', result, options.json);
 			},
 		);
 }

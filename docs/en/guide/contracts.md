@@ -67,11 +67,18 @@ if (plan.status === 'planned' && plan.draftId) {
 
 Only explicitly passing `createOpenFairyGuiMcpServer({ authorHost: host })` registers `openfairygui_host_author`. It accepts `{projectPath, request, planId?}` and returns the same `AuthorResult` in `structuredContent`. This authority is separate from the low-level runtime and publishing callback. Tool arguments cannot grant roots, permissions or output directories. Get the wire schemas from `getInstalledContractSnapshot().author` and the same snapshot's `$defs` in `@openfairygui/backend/docs`. The CLI wraps the result in `result`; see `ofgui docs schema cli/author --json`.
 
-`planned` retains a plan record only. `staged` means saved and reopened on a copy. `unchanged` produces no new draft. `blocked` returns `blockers` and retains a recovery ID for edit-stage failures. None means committed. The plan handle binds the canonical project, raw source set and bytes, authorization, tool versions and request excluding mode (preserving order, including pages). A `planId` never grants access. Replan when stale.
+`planned` retains a plan record only. `staged` means saved and reopened on a copy. `unchanged` produces no new draft. `blocked` returns `blockers` and retains a recovery ID for edit-stage failures. None of those statuses proves success; a blocked finalization can already have installed changes. The plan handle binds the canonical project, raw source set and bytes, authorization, tool versions and request excluding mode (preserving order, including pages). A `planId` never grants access. Replan when stale.
 
 If scratch cleanup fails, the original `blocked` or `unchanged` status remains and `evidence` includes `scratch_cleanup_failed`. In this case `draftId` is only a host cleanup locator for this call, not a plan or staged candidate. Passing it as `planId` is rejected without a matching `planned` manifest.
 
 Only the trusted host should call `stageAuthoring` directly for a `Draft` containing the copy path, plan, baseline and candidate digest, or a non-staged result. The host can inspect `manifest.json` and any retained `project` copy under the ID in private storage. A blocked copy is for recovery inspection only, not a verified draft.
+
+### Authorized workflow
+
+- `runAuthoring(projectPath, request, host)` defaults to an edit with verified publication, as does explicit `mode: 'publish'`. No changes means `unchanged`, not a rebuild. `save` commits only the source changes. Both require the [workflow host](../editor-publish-settings.md) and any policy-required preview. Explicit `preview` requires `host.preview`, works only on a copy and returns `previewed`, not `committed`. `plan` and `draft` do not escalate even with a workflow host.
+- `runSavedPublish(projectPath, host)` is a separate request. MCP opts in separately with `savedPublishHost`, registering `openfairygui_host_publish` with only `{projectPath}`. Do not combine verified publishing with the legacy `publish` callback. Default stdio exposes neither host tool. Author registration without workflow authority cannot gain it later; register a new server to grant it.
+- A trusted CLI launcher can preload an `AuthorHost` at `globalThis[Symbol.for('openfairygui.cli.authorHost')]`. No intent, flag or profile can supply a module. With that host, `publish` rejects overrides, including package filters and `--no-plugins`, and returns the same `AuthorResult` in the envelope. Without the host a profile blocks even if malformed. Without either, legacy native `publish` still returns `PublishNodeResult`.
+- Only `status: 'committed'` reports normal commit success. `changes` lists logical roots, relative files and actions. Retain `commitId` for host recovery and `draftId` for the private candidate. On a blocked commit, check `outcome` before any retry: even `committed` can accompany a failed release; `unknown` requires investigation. `unrecovered` lists only authorized planned files with root, role and relative path. `additional_private_conflicts` directs the host to the private record. Recovery by ID is not a model-supplied file operation.
 
 ## Discover exact parameters
 
@@ -178,7 +185,7 @@ A preview reserves no revision and does not guarantee later apply/save or public
 The tables summarize top-level parameters only; read schemas for nested fields and concrete results. SHA-256 identifies generated contract content, not a package version.
 
 <!-- contracts:start -->
-SHA-256: `5e6752486fc02d2aada758e03494609dd390d6a59075b362f80f104038a1b5da`
+SHA-256: `30dd0126c5b30db36731ca7f288681342b3ef1cbf056f2179d8c3710d1429c61`
 
 | Operation | Parameters (`?` = optional) |
 |---|---|

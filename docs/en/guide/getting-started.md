@@ -156,7 +156,7 @@ ofgui author ./MyProject --request intent.yaml --mode plan --json
 ofgui author ./MyProject --request intent.yaml --mode draft --plan-id "<draftId>" --json
 ```
 
-Replace `<draftId>` with `result.draftId` from a `planned` response. On `stale_baseline`, plan again rather than dropping the handle and retrying. A standalone draft can omit `--plan-id`. A file's `mode` must agree with the command line. Only explicit `plan` and `draft` are available. The default full workflow, preview, saving to the original and publishing are blocked.
+Replace `<draftId>` with `result.draftId` from a `planned` response. On `stale_baseline`, plan again rather than dropping the handle and retrying. A standalone draft can omit `--plan-id`. A file's `mode` must agree with the command line. Without a trusted host, only explicit `plan` and `draft` are available. With the corresponding host authority, `preview` works on a copy, `save` commits sources only, and `publish` or an omitted mode requests a verified commit of sources and outputs. Use `ofgui publish ./MyProject --json` for a separate publication of saved sources. A root `openfairygui.json` requires a trusted host; it never enables publishing by itself.
 
 The CLI authorizes only the selected project. Private storage defaults to `.openfairygui-author` under the user's home directory. The trusted launch environment may set `OPENFAIRYGUI_AUTHOR_STORE` to a separate absolute path. Results give IDs, not copy paths. See [contracts](./contracts.md) for authorization, SDK and optional MCP integration.
 

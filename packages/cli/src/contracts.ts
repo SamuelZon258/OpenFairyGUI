@@ -53,7 +53,7 @@ export interface CliCommandResults {
 	docs: never;
 	inspect: InspectReport;
 	validate: ProjectValidationReport;
-	publish: PublishNodeResult;
+	publish: PublishNodeResult | AuthorResult;
 	restore: { projectPath: string; packages: { id: string; name: string }[]; warnings: string[] };
 	doctor: DoctorReport;
 	'backend-capabilities': Extract<ReturnType<BackendRuntime['getCapabilities']>, { ok: true }>['data'];

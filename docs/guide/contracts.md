@@ -67,11 +67,18 @@ if (plan.status === 'planned' && plan.draftId) {
 
 仅当 `createOpenFairyGuiMcpServer({ authorHost: host })` 显式注入时才有 `openfairygui_host_author`，输入 `{projectPath, request, planId?}`，返回同一个 `AuthorResult` 到 `structuredContent`。授权与低层 runtime、发布回调独立；工具参数不能提供根、权限或输出目录。输入输出 schema 来自 `@openfairygui/backend/docs` 的 `getInstalledContractSnapshot().author` 及同一快照的 `$defs`。CLI 结果嵌在 `result`，可查 `ofgui docs schema cli/author --json`。
 
-`planned` 只保存预演记录，`staged` 表示已在副本保存并回读，`unchanged` 不产生新草稿，`blocked` 返回 `blockers`；编辑阶段失败时保留恢复标识。均不表示已正式提交。计划句柄绑定规范工程路径、原始输入文件集与字节、权限、工具版本及除模式外的请求（保留页面等字段顺序）。`planId` 不是授权；失效后应重新规划。
+`planned` 只保存预演记录，`staged` 表示已在副本保存并回读，`unchanged` 不产生新草稿，`blocked` 返回 `blockers`；编辑阶段失败时保留恢复标识。这些状态均不表示正式提交成功；收尾失败而阻塞时可能已写入正式文件。计划句柄绑定规范工程路径、原始输入文件集与字节、权限、工具版本及除模式外的请求（保留页面等字段顺序）。`planId` 不是授权；失效后应重新规划。
 
 若回收临时副本失败，原有 `blocked` 或 `unchanged` 状态不变，`evidence` 会包含 `scratch_cleanup_failed`。此时 `draftId` 只是宿主定位本次遗留目录的清理标识，不是有效计划或已暂存候选。没有匹配的 `planned` 清单，作为 `planId` 传入会被拒绝。
 
 只有受信宿主可直接调用 `stageAuthoring` 取得含副本路径、计划、基线与候选摘要的 `Draft` 或未暂存结果。宿主可在私有目录的标识子目录中检查 `manifest.json` 和保留的 `project` 副本。被阻塞的副本仅供恢复检查，不能视为已验证草稿。
+
+### 授权工作流
+
+- `runAuthoring(projectPath, request, host)` 默认编辑并验收发布，等同于显式 `mode: 'publish'`。无变化返回 `unchanged`，不重发。`save` 只提交源变更。两者都需要[工作流宿主](../editor-publish-settings.md)和策略要求的预览。显式 `preview` 要求 `host.preview`，只操作副本，成功返回 `previewed` 而非 `committed`。即使有完整宿主，`plan`、`draft` 也不会升级执行。
+- `runSavedPublish(projectPath, host)` 是独立请求。MCP 须另行传入 `savedPublishHost`，此时 `openfairygui_host_publish` 仅接收 `{projectPath}`。不能与旧 `publish` 回调混用。默认 stdio 不开放这些宿主工具。注册创作工具时未授予工作流权限，之后不能直接补授，须重新创建服务。
+- 受信 CLI 启动器可在进程启动前将 `AuthorHost` 注入 `globalThis[Symbol.for('openfairygui.cli.authorHost')]`。意图、参数和项目配置均不能指定模块。注入后 `publish` 拒绝包括包过滤和 `--no-plugins` 在内的覆盖参数，envelope 返回相同的 `AuthorResult`。未注入时，存在策略文件即阻断（含格式错误）；两者皆无时，既有原生 `publish` 仍返回 `PublishNodeResult`。
+- 只有 `status: 'committed'` 表示正常提交成功。`changes` 列出逻辑根、相对文件和动作。保留 `commitId` 供宿主恢复，`draftId` 定位私有候选。提交阻塞时先核对 `outcome`，不要盲重试；释放失败也可能已经 `committed`，`unknown` 须调查。`unrecovered` 仅列出计划内授权文件的根、角色和相对路径。`additional_private_conflicts` 提示宿主查看私有记录。恢复只按 ID 操作，不接受模型提供的文件路径。
 
 ## 查询精确参数
 
@@ -178,7 +185,7 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 下表只摘要顶层参数；嵌套字段和具体结果请读取对应 schema。SHA-256 变化表示生成契约发生变化，不等同于包版本号。
 
 <!-- contracts:start -->
-SHA-256: `5e6752486fc02d2aada758e03494609dd390d6a59075b362f80f104038a1b5da`
+SHA-256: `30dd0126c5b30db36731ca7f288681342b3ef1cbf056f2179d8c3710d1429c61`
 
 | 操作 | 参数（`?` 表示可选） |
 |---|---|

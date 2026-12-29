@@ -1,6 +1,13 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { createNodeBackendRuntime, runAuthoring, type AuthorHost, type AuthorInput } from '@openfairygui/backend/node';
+import {
+	createNodeBackendRuntime,
+	runAuthoring,
+	runSavedPublish,
+	type AuthorResult,
+	type AuthorHost,
+	type AuthorInput,
+} from '@openfairygui/backend/node';
 import { createRequire } from 'node:module';
 import { z } from 'zod';
 import { getInstalledDocumentationIndex, readInstalledDocumentation } from '@openfairygui/backend/docs';
@@ -51,6 +58,8 @@ export const DEFAULT_INSTRUCTIONS = [
 export interface CreateOpenFairyGuiMcpServerOptions {
 	/** Opt-in host authority, independent of the low-level runtime and publish hook. */
 	authorHost?: Omit<AuthorHost, 'planId'>;
+	/** Separate opt-in: publish saved sources using only the host's fixed scope. */
+	savedPublishHost?: Omit<AuthorHost, 'planId'>;
 	/** Explicit host-owned publishing authority. Absent by default; host validates paths, permissions and plugin policy. */
 	publish?: (input: {
 		projectPath: string;
@@ -68,7 +77,17 @@ export interface CreateOpenFairyGuiMcpServerOptions {
 	toolPolicies?: Partial<Record<OpenFairyGuiBackendToolName, OpenFairyGuiMcpToolPolicy>>;
 }
 
+function authorResponse(result: AuthorResult) {
+	return {
+		isError: result.status === 'blocked',
+		structuredContent: { ...result },
+		content: [{ type: 'text' as const, text: result.blockers[0]?.code ?? result.status }],
+	};
+}
+
 export function createOpenFairyGuiMcpServer(options: CreateOpenFairyGuiMcpServerOptions = {}): McpServer {
+	if (options.publish && (options.savedPublishHost || options.authorHost?.workflow))
+		throw new Error('Do not combine legacy and verified publishing authority.');
 	for (const name of Object.keys(options.toolPolicies ?? {})) {
 		if (!OPENFAIRYGUI_BACKEND_TOOL_DEFINITIONS.some((definition) => definition.name === name)) {
 			throw new RangeError(`Unknown OpenFairyGUI backend MCP tool policy: ${name}`);
@@ -162,14 +181,20 @@ export function createOpenFairyGuiMcpServer(options: CreateOpenFairyGuiMcpServer
 	registerOpenFairyGuiBackendResources(server, runtime);
 	if (options.authorHost) {
 		const host = options.authorHost;
+		// Registration caps authority; a live grant may be revoked but not enlarged behind the advertised tool.
+		const { workflow, preview } = host;
+		const registered = Object.create(host, {
+			workflow: { get: () => (host.workflow === workflow ? workflow : undefined) },
+			preview: { get: () => (host.preview === preview ? preview : undefined) },
+		});
 		const input = contractObjectSchema(CONTRACT_SNAPSHOT.author.input);
 		const output = contractObjectSchema(CONTRACT_SNAPSHOT.author.output);
 		server.registerTool(
 			'openfairygui_host_author',
 			{
-				title: 'Plan or stage a project draft through the host',
+				title: 'Author through the configured host',
 				description:
-					'Explicit plan or draft only. Use the plan draftId as planId to require the same saved sources and permissions. Never writes live files.',
+					'Use explicit plan or draft for isolation. Preview requires a renderer. With workflow authority save commits sources; default or publish commits sources and verified outputs.',
 				inputSchema: compactToolSchema(
 					() => input,
 					'input',
@@ -181,33 +206,34 @@ export function createOpenFairyGuiMcpServer(options: CreateOpenFairyGuiMcpServer
 				_meta: { 'openfairygui/contractDigest': CONTRACT_SNAPSHOT.digest },
 				annotations: {
 					readOnlyHint: false,
-					destructiveHint: false,
+					destructiveHint: Boolean(workflow),
 					idempotentHint: false,
-					openWorldHint: false,
+					openWorldHint: Boolean(workflow || preview),
 				},
 			},
 			async (args: Record<string, unknown>) => {
 				const { projectPath, request, planId } = args as unknown as AuthorInput;
 				// Only the handle belongs to this call. Backend rechecks the live grant after preflight.
-				const result = await runAuthoring(projectPath, request, {
-					planId,
-					createRuntime: host.createRuntime,
-					get allowedProjectRoots() {
-						return host.allowedProjectRoots;
-					},
-					get permissionId() {
-						return host.permissionId;
-					},
-					get privateRoot() {
-						return host.privateRoot;
-					},
-				});
-				return {
-					isError: result.status === 'blocked',
-					structuredContent: { ...result },
-					content: [{ type: 'text' as const, text: result.blockers[0]?.code ?? result.status }],
-				};
+				return authorResponse(
+					await runAuthoring(projectPath, request, Object.create(registered, { planId: { value: planId } })),
+				);
 			},
+		);
+	}
+	if (options.savedPublishHost) {
+		const host = options.savedPublishHost;
+		const output = contractObjectSchema(CONTRACT_SNAPSHOT.author.output);
+		server.registerTool(
+			'openfairygui_host_publish',
+			{
+				title: 'Verify and publish saved sources',
+				description: 'Commit verified outputs for the host-selected packages, excluding unsaved edits.',
+				inputSchema: z.strictObject({ projectPath: z.string().min(1).max(4096) }),
+				outputSchema: compactToolSchema(() => output, 'output'),
+				_meta: { 'openfairygui/contractDigest': CONTRACT_SNAPSHOT.digest },
+				annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+			},
+			async ({ projectPath }) => authorResponse(await runSavedPublish(projectPath, host)),
 		);
 	}
 	if (options.publish) {

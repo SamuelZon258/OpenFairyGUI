@@ -257,6 +257,14 @@ const report = verifyOutput(plan, run, facts);
 
 仅授权的 Windows 宿主可预加载 `globalThis[Symbol.for('openfairygui.official-smoke')]`，再以 `node scripts/consumer/official-smoke.mjs --profile <受信ID>` 调用。参数不是模块或路径。宿主负责授权、每例独立副本和隔离故障注入、保护目录摘要及工程外私有归档。公开样例和项目插件分别记录单包、多包、全量和四种失败；未授权或未执行不算通过。公开测试使用模拟证据，不验证真实编辑器。
 
+## 验收发布的创作宿主
+
+[Node 创作契约](./guide/contracts.md)要求正式操作由可信的 `AuthorHost.workflow` 授权。其 `commit` 是下文的 `CommitHost`，创作权限须一致。开始前固定策略原始字节、工具链、授权和日志。`check(mode, plan, request)` 记录只读探测，返回所有独立的公开 `Blocker` 决策（不含凭据或私有路径）。在编辑前确认素材、字体、渲染器、未保存改动、独占条件；发布时另确认完整隔离与验收能力。`save` 沿用同一日志并保留原有产物归属，不需要发布作业、编辑器或许可。`publish` 编辑并发布；`saved` 表示独立发布，使用宿主 `selection` 指定的确切包名，或仅含单独获准的 `*`。需要额外重建包时阻断，不暗中扩大范围。
+
+`host.preview(draft)` 须在授权副本渲染要求的目标，不改动源，并返回 `{ok: true, digest: draft.digest, evidence}`。公开证据标识列表不能为空；每项 1–256 个 ASCII 字母、数字、点、下划线、冒号或连字符，以字母或数字开头。契约不自带渲染器；摘要绑定证据，不证明画面正确。
+
+`workflow.job` 接收源工程路径、基线、摘要、可信变更身份和计划，返回新隔离副本的 `{sandbox, host}`，租约须含上述验收能力。工作区在工程、草稿库和日志之外。宿主须隔离钩子及子进程的标准输出和错误流；需验收的原生作业静默文档日志。保留私有证据，包括 `workflow.diagnose` 收到的失败。首次接管某包或共享文件时，编辑后的候选须另做一次未编辑基线发布和验收。独立发布已保存工程时，仅在确认未编辑清单、摘要及计划相同后，才可复用其验收作业。不能借重发基线重置已有归属。
+
 ## Node 提交与恢复
 
 这是 `@openfairygui/backend/node` 的可信宿主 API，不会自动发布。使用 `stageAuthoring` 返回的原始 `Draft`，另建副本发布并验收候选。首次接管某包或共享产物时，还要用**未编辑的已保存源文件**在另一空作业中重发并验收，草稿基线、包选择、配置和获准工具链必须相同。两次发布各传 `{ plan, verified }`。两个发布租约和提交宿主使用同一个宿主固定的 `toolchainId`；发布器、插件或依赖的构建变化时必须更新。编辑前锁定所选策略原始字节的 SHA-256 为 `profileDigest`。创作和发布授权由宿主提供，不来自请求。

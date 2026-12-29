@@ -240,6 +240,7 @@ export async function preflightNodePublish(
 	changed: string[],
 	host: PublishPreflightHost,
 	fileSystem: BackendFileSystem,
+	projected?: UamProject,
 ): Promise<PublishPreflight> {
 	const result: PublishPreflight = { blockers: [], fullProposal: [] };
 	const report: Report = (code, target, next) => {
@@ -307,6 +308,8 @@ export async function preflightNodePublish(
 			if (!Array.isArray(host.packages) || !host.packages.includes(name))
 				report('package_not_allowed', name, 'Grant all required rebuilds.');
 	}
+	// Only the internal P2 projection may override the model, never the saved target, settings or grants.
+	if (projected) project = structuredClone(projected);
 	let plan = profile && planPublish(project, changed, profile);
 	if (plan) {
 		checkScope(plan);

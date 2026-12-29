@@ -1,0 +1,493 @@
+import path from 'node:path';
+import { isDeepStrictEqual as equal } from 'node:util';
+import type { UamComponentResource, UamProject } from '@openfairygui/core/uam';
+import { isPublishPath, type Blocker, type PublishPlan } from '@openfairygui/functions';
+import { inspectOutput, runPublisher, verifyOutput } from '@openfairygui/functions/node';
+import type { BackendFileSystem } from '../runtime.js';
+import type { AuthorHost, AuthorRequest, AuthorResult, AuthorWorkflow, Draft } from '../runtime/authoring.js';
+import { authorEvidence, draftOrigin, requestData, stageNodeDraft } from './authoring-draft.js';
+import { authorize, inventory } from './authoring-storage.js';
+import { commitChanges, CommitOutcomeError } from './commit-journal.js';
+import {
+	context,
+	digest,
+	disjoint,
+	ensure,
+	fingerprint,
+	grants,
+	readEntry,
+	readJournal,
+	relative,
+	uuid,
+	type Context,
+	type CommitHost,
+} from './commit-storage.js';
+import {
+	needsUneditedPublication,
+	planCommit,
+	planSourceCommit,
+	prepareNodeOwnership,
+	type VerifiedPublication,
+} from './output-ownership.js';
+import { preflightNodePublish } from './publish-preflight.js';
+
+function issue(code: string, target: string, next: string): Blocker {
+	return { code, target, next, candidates: [] };
+}
+function blocked(...blockers: Blocker[]): AuthorResult {
+	return { status: 'blocked', blockers, evidence: [] };
+}
+function decisions(blockers: Blocker[]) {
+	const seen = new Set<string>();
+	return blockers.filter(({ code, target }) => {
+		const key = JSON.stringify([code, target]);
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
+}
+
+// Only proven presentation edits can skip reverse API consumers. A new ID has no baseline identity.
+function api(resource: UamComponentResource) {
+	const { component, ...metadata } = resource;
+	const displayList = component.displayList.map((node) =>
+		Object.fromEntries(
+			Object.entries(node).filter(
+				([field]) =>
+					![
+						'position',
+						'size',
+						'visible',
+						'touchable',
+						'grayed',
+						'alpha',
+						'rotation',
+						'text',
+						'color',
+						'gears',
+					].includes(field),
+			),
+		),
+	);
+	return { ...metadata, component: { ...component, displayList } };
+}
+function classify(before: UamProject, after: UamProject) {
+	const changed = new Set<string>();
+	ensure(
+		equal({ ...before, packages: [] }, { ...after, packages: [] }) &&
+			before.packages.length === after.packages.length,
+	);
+	for (const [index, pkg] of after.packages.entries()) {
+		const old = before.packages[index];
+		ensure(pkg.id === old.id && pkg.name === old.name && pkg.name !== '*');
+		const resources = new Map(old.resources.map((resource) => [resource.id, resource]));
+		for (const item of pkg.resources) {
+			const previous = resources.get(item.id);
+			resources.delete(item.id);
+			if (equal(previous, item)) continue;
+			if (!previous) {
+				changed.add(pkg.name);
+				continue;
+			}
+			ensure(item.kind === previous.kind);
+			const type =
+				item.kind === 'component' &&
+				previous.kind === 'component' &&
+				item.exported &&
+				!equal(api(item), api(previous));
+			changed.add(`${type ? 'type:' : ''}${pkg.id}/${item.id}`);
+		}
+		ensure(!resources.size);
+	}
+	ensure(changed.size);
+	return [...changed].sort();
+}
+
+interface Preparation {
+	ctx: Context;
+	changed: string[];
+	original?: PublishPlan;
+	projected?: PublishPlan;
+}
+
+/** Pin even absent destinations. The exclusive T4 recheck protects the interval after planning. */
+async function destinationBaseline({ ctx, original, projected }: Preparation, workflow: AuthorWorkflow) {
+	const names = new Set<string>();
+	if (projected)
+		for (const entry of [...projected.outputs, ...(original?.outputs ?? []), ...(workflow.commit.obsolete ?? [])]) {
+			const root =
+				entry.root === 'resource' ? ctx.roots.resource : entry.root === 'code' ? ctx.roots.code : undefined;
+			ensure(root);
+			names.add(`${root}/${entry.path}`);
+		}
+	const files = [];
+	for (const name of names) files.push([name, fingerprint(await readEntry(ctx.root, name, ctx.dev))]);
+	return digest({ state: await readJournal(ctx), files });
+}
+
+async function publish(
+	workflow: AuthorWorkflow,
+	prepared: Preparation,
+	draft: Draft,
+	unedited: boolean,
+	current: () => Promise<void>,
+	result: AuthorResult,
+): Promise<VerifiedPublication | undefined> {
+	const { ctx, changed } = prepared;
+	const plan = unedited ? prepared.original : prepared.projected;
+	ensure(plan && workflow.job);
+	const { baseline } = draft;
+	const sum = unedited ? digest({ baseline, files: [...draftOrigin(draft).source] }) : draft.digest;
+	await current();
+	const job = await workflow.job({
+		projectPath: unedited ? ctx.scope.fairyPath : draft.projectPath,
+		baseline,
+		digest: sum,
+		changed: [...changed],
+		plan: structuredClone(plan),
+	});
+	const { sandbox } = job;
+	const project = path.dirname(sandbox.projectPath);
+	disjoint(ctx.root, ctx.journalRoot, ctx.scope.privateRoot, path.dirname(project));
+	ensure(
+		sandbox.digest === sum &&
+			path.basename(sandbox.projectPath) === path.basename(ctx.scope.fairyPath) &&
+			relative(project, sandbox.resourceRoot) === ctx.roots.resource &&
+			(!ctx.roots.code || relative(project, sandbox.codeRoot) === ctx.roots.code),
+	);
+	await current();
+	const run = await runPublisher(plan, sandbox, {
+		async acquire() {
+			const lease = await job.host.acquire();
+			try {
+				await current();
+				const { publish, toolchainId } = workflow.commit;
+				const official = lease.official && {
+					executable: lease.official.executable,
+					version: lease.official.version,
+					licensed: lease.official.licensed,
+				};
+				const plugins = lease.plugins.map(({ name, publisher, allowed, dependencies }) => ({
+					name,
+					publisher,
+					allowed,
+					dependencies,
+				}));
+				ensure(
+					lease.inspection &&
+						equal(lease.changed, changed) &&
+						lease.baseline === baseline &&
+						lease.toolchainId === toolchainId &&
+						equal(lease.profile, plan.profile) &&
+						equal(official, publish.official) &&
+						equal(plugins, publish.plugins) &&
+						grants(workflow.commit) === ctx.grant,
+				);
+				return lease;
+			} catch (error) {
+				await lease.release();
+				throw error;
+			}
+		},
+	});
+	const observed = await inspectOutput(plan, run);
+	const verified = verifyOutput(plan, run, observed);
+	if (!verified.ok || verified.digest !== sum) {
+		workflow.diagnose?.(verified);
+		result.blockers.push(
+			issue(
+				verified.failures.includes('publisher_events') ? 'publisher_events' : 'verification_failed',
+				plan.profile.publisher,
+				'Inspect the private job, plugin events and verified output requirements.',
+			),
+		);
+		return;
+	}
+	return { plan, verified };
+}
+
+// The low-level commit grant and the high-level permission must both remain live, including after queueing.
+function guardedCommit(host: CommitHost, authorized: () => boolean): CommitHost {
+	const acquireExclusive: CommitHost['acquireExclusive'] = async (id, action) => {
+		ensure(authorized());
+		const lease = await host.acquireExclusive(id, action);
+		ensure(typeof lease?.release === 'function');
+		return { current: () => lease.current() === true && authorized(), release: () => lease.release() };
+	};
+	return Object.create(host, { acquireExclusive: { value: acquireExclusive } });
+}
+
+export async function runNodeAuthoring(
+	projectPath: string,
+	request: AuthorRequest | undefined,
+	host: AuthorHost,
+	system: BackendFileSystem,
+	createRuntime: NonNullable<AuthorHost['createRuntime']>,
+	saved = false,
+): Promise<AuthorResult> {
+	const result = blocked();
+	let phase = 'authorization';
+	const destinationsByFile = new Map<string, { root: string; path: string; role: string }>();
+	let workflow: AuthorWorkflow | undefined;
+	try {
+		const intent = saved ? undefined : (requestData(request) as AuthorRequest);
+		if (intent?.mode === 'plan' || intent?.mode === 'draft') {
+			const staged = await stageNodeDraft(projectPath, intent, host, system, createRuntime);
+			return 'status' in staged
+				? staged
+				: { status: 'staged', draftId: staged.id, blockers: [], evidence: authorEvidence(staged.plan) };
+		}
+		if (
+			!saved &&
+			(!intent ||
+				typeof intent !== 'object' ||
+				Array.isArray(intent) ||
+				(intent.mode !== undefined && !['save', 'publish', 'preview'].includes(intent.mode)))
+		)
+			return blocked(issue('invalid_request', 'mode', 'Use a supported intent and mode.'));
+		const mode = saved ? 'saved' : (intent?.mode ?? 'publish');
+		const previewOnly = mode === 'preview';
+		const publishing = mode === 'publish' || saved;
+		workflow = previewOnly ? undefined : host.workflow;
+		if (previewOnly && typeof host.preview !== 'function')
+			return blocked(issue('preview_required', 'preview', 'Provide an authorized preview adapter.'));
+		if (!previewOnly && !workflow)
+			return blocked(
+				issue(
+					'authorization_required',
+					'authorization',
+					'Provide a trusted workflow host, or explicitly request plan or draft.',
+				),
+			);
+		let prepared: Preparation | undefined;
+		let destinations: string | undefined;
+		const preview = host.preview;
+		const commit = workflow?.commit;
+		const selection = saved ? structuredClone(workflow?.selection) : undefined;
+		const grant = commit && grants(commit);
+		const job = publishing ? workflow?.job : undefined;
+		const authorized = () =>
+			host.preview === preview &&
+			(previewOnly ||
+				(workflow !== undefined &&
+					workflow === host.workflow &&
+					workflow.commit === commit &&
+					commit !== undefined &&
+					grant === grants(commit) &&
+					(!publishing || job === workflow.job) &&
+					(!saved || equal(selection, workflow.selection))));
+		async function beforeEdit(fairyPath: string, before: UamProject, after: UamProject) {
+			ensure(authorized());
+			if (previewOnly) return [];
+			ensure(workflow && commit);
+			const blockers: Blocker[] = [];
+			let ctx: Context | undefined;
+			let original: PublishPlan | undefined, projected: PublishPlan | undefined;
+			let changed: string[] = [];
+			if (typeof commit.acquireExclusive !== 'function')
+				blockers.push(issue('exclusive_required', 'authorization', 'Arrange exclusive access before editing.'));
+			if (publishing) {
+				if (typeof workflow.job !== 'function')
+					blockers.push(
+						issue('publisher_required', 'publisher', 'Provide a confined job and independent inspection.'),
+					);
+				if (saved) {
+					if (
+						!Array.isArray(selection) ||
+						!selection.length ||
+						new Set(selection).size !== selection.length ||
+						(!(selection.length === 1 && selection[0] === '*') &&
+							selection.some((name) => !before.packages.some((pkg) => pkg.name === name)))
+					)
+						blockers.push(issue('scope_unknown', 'packages', 'Authorize an exact package selection.'));
+					else changed = selection;
+				} else changed = classify(before, after);
+				const baseline = await preflightNodePublish(fairyPath, changed, commit.publish, system);
+				const candidate = saved
+					? baseline
+					: await preflightNodePublish(fairyPath, changed, commit.publish, system, after);
+				blockers.push(...baseline.blockers, ...candidate.blockers);
+				original = baseline.plan;
+				projected = candidate.plan;
+				if (
+					!original ||
+					!projected ||
+					original.scope === 'none' ||
+					!equal(original.publishPackages, projected.publishPackages) ||
+					original.scope !== projected.scope ||
+					(saved && projected.scope === 'selection' && !equal(projected.publishPackages, [...changed].sort()))
+				) {
+					if (!blockers.length)
+						blockers.push(
+							issue('scope_unknown', 'packages', 'Resolve the saved and projected publication scope.'),
+						);
+				}
+			}
+			try {
+				ensure(fairyPath === commit.publish.projectPath && grant === grants(commit));
+				ctx = await context(commit, system, false);
+				ensure(
+					equal(ctx.scope, await authorize(system, projectPath, host)) &&
+						(!original || equal(original.profile, ctx.profile)) &&
+						(!projected || equal(projected.profile, ctx.profile)),
+				);
+				const { pending } = await readJournal(ctx);
+				if (pending) {
+					ensure(uuid(pending.ref.id));
+					result.commitId = pending.ref.id;
+					blockers.push(
+						issue('recovery_required', 'authorization', 'Recover the pending transaction first.'),
+					);
+				}
+				if (ctx.profile.preview !== 'none' && typeof preview !== 'function')
+					blockers.push(issue('preview_required', 'preview', 'Provide the required preview adapter.'));
+				prepared = { ctx, changed, original, projected };
+				destinations = await destinationBaseline(prepared, workflow);
+			} catch {
+				blockers.push(
+					issue(
+						'commit_unavailable',
+						'authorization',
+						'Check the exact profile, grants, private journal and destinations.',
+					),
+				);
+			}
+			try {
+				blockers.push(...(await workflow.check(mode, structuredClone(projected), structuredClone(intent))));
+			} catch {
+				blockers.push(
+					issue('preparation_failed', 'authorization', 'Confirm host readiness and exclusive access.'),
+				);
+			}
+			if (!blockers.length) {
+				ensure(
+					ctx &&
+						prepared &&
+						(await destinationBaseline(prepared, workflow)) === destinations &&
+						equal(ctx, await context(commit, system, publishing)) &&
+						authorized(),
+				);
+			}
+			return decisions(blockers);
+		}
+		const staged = await stageNodeDraft(
+			projectPath,
+			intent && { ...intent, mode: 'draft' },
+			host,
+			system,
+			createRuntime,
+			{ saved, previewOnly, beforeEdit },
+		);
+		if ('status' in staged) return result.commitId ? { ...staged, commitId: result.commitId } : staged;
+		const draft = staged;
+		result.draftId = draft.id;
+		result.evidence = authorEvidence(draft.plan);
+		const current = async () => {
+			const origin = draftOrigin(draft);
+			ensure(
+				equal(origin.scope, await authorize(system, projectPath, host)) &&
+					equal(origin.source, await inventory(origin.scope.root, path.basename(origin.scope.fairyPath))) &&
+					equal(origin.files, await inventory(path.dirname(draft.projectPath))),
+			);
+			ensure(authorized());
+			if (!previewOnly) {
+				ensure(
+					workflow &&
+						prepared &&
+						commit &&
+						equal(prepared.ctx, await context(commit, system, publishing)) &&
+						destinations === (await destinationBaseline(prepared, workflow)) &&
+						authorized(),
+				);
+			}
+		};
+		await current();
+		if (previewOnly || prepared?.ctx.profile.preview !== 'none') {
+			phase = 'preview';
+			ensure(preview && host.preview === preview);
+			const report = structuredClone(await preview(structuredClone(draft)));
+			ensure(
+				report.ok === true &&
+					report.digest === draft.digest &&
+					Array.isArray(report.evidence) &&
+					report.evidence.length &&
+					[...report.evidence].every(
+						(item) => typeof item === 'string' && /^[a-z0-9][a-z0-9_.:-]{0,255}$/i.test(item),
+					),
+			);
+			await current();
+			result.evidence.push(...report.evidence);
+			if (previewOnly) return { ...result, status: 'previewed' };
+		}
+		ensure(workflow && commit && prepared);
+		const writer = guardedCommit(commit, authorized);
+		let changes;
+		if (publishing) {
+			phase = 'publisher';
+			const candidate = await publish(workflow, prepared, draft, false, current, result);
+			if (!candidate) return result;
+			let unedited: VerifiedPublication | undefined;
+			await current();
+			if (await needsUneditedPublication(prepared.ctx, candidate)) {
+				if (saved) {
+					const origin = draftOrigin(draft);
+					ensure(
+						equal(origin.files, origin.source) &&
+							draft.digest === digest({ baseline: draft.baseline, files: [...origin.source] }) &&
+							equal(prepared.original, candidate.plan),
+					);
+					unedited = candidate;
+				} else {
+					unedited = await publish(workflow, prepared, draft, true, current, result);
+					if (!unedited) return result;
+				}
+			}
+			await current();
+			phase = 'ownership';
+			const ownership = await prepareNodeOwnership(draft, candidate, writer, unedited, system);
+			changes = planCommit(draft, candidate.verified, ownership);
+			result.evidence.push(`verified:${candidate.plan.profile.publisher}:${draft.digest}`);
+		} else changes = await planSourceCommit(draft, writer, system);
+		if (changes.blockers.length) return { ...result, blockers: changes.blockers };
+		// Only names in the authorized change set may cross the wire, never raw conflict or backup paths.
+		for (const { root, role, path } of changes.changes) {
+			const dir =
+				root === 'source'
+					? ''
+					: root === 'resource'
+						? prepared.ctx.roots.resource
+						: root === 'code'
+							? prepared.ctx.roots.code
+							: undefined;
+			ensure(dir !== undefined && isPublishPath(path));
+			destinationsByFile.set(dir ? `${dir}/${path}` : path, { root, path, role });
+		}
+		await current();
+		phase = 'commit';
+		const commitId = await commitChanges(changes, writer);
+		return {
+			...result,
+			status: 'committed',
+			commitId,
+			outcome: 'committed',
+			changes: changes.changes.map(({ root, path, kind }) => ({ root, path, kind })),
+		};
+	} catch (error) {
+		try {
+			workflow?.diagnose?.(error);
+		} catch {
+			/* Never mask the installed outcome. */
+		}
+		if (phase === 'commit' && error instanceof CommitOutcomeError && uuid(error.id)) {
+			result.commitId = error.id;
+			result.outcome = error.outcome;
+			result.unrecovered = error.unrecovered.flatMap((name) => destinationsByFile.get(name) ?? []);
+			if (result.unrecovered.length !== error.unrecovered.length)
+				result.evidence.push('additional_private_conflicts');
+		}
+		result.blockers.push(
+			issue(`${phase}_failed`, phase, 'Review host diagnostics and retained evidence before retrying.'),
+		);
+		return result;
+	}
+}

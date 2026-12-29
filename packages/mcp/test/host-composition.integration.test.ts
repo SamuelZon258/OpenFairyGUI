@@ -1,3 +1,5 @@
+import { authorFixture, edit, liveTree } from '../../backend/test/authoring-host.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -404,6 +406,106 @@ test('example reward panel draft via opt-in MCP matches SDK', async (t) => {
 		const read = (id: string) => fs.readFile(path.join(host.privateRoot, id, 'project', xml));
 		t.deepEqual(await read(result.draftId!), await read(sdk.draftId));
 		t.deepEqual(await fs.readFile(path.join(root, xml)), before);
+	} finally {
+		await Promise.all([client.close(), server.close()]);
+	}
+});
+
+for (const publisher of (process.platform === 'win32' ? ['native', 'official'] : ['native']) as (
+	| 'native'
+	| 'official'
+)[])
+	test(`opt-in MCP verified ${publisher} author and separate saved-publish authority`, async (t) => {
+		const { root, host, calls } = await authorFixture(t, publisher);
+		const before = await liveTree(root);
+		for (const saved of [false, true]) {
+			const server = createOpenFairyGuiMcpServer({
+				runtime: new BackendRuntime(),
+				...(saved ? { savedPublishHost: host } : { authorHost: host }),
+			});
+			const client = createMcpTestClient('verified');
+			const [ct, st] = InMemoryTransport.createLinkedPair();
+			await Promise.all([client.connect(ct), server.connect(st)]);
+			try {
+				const name = saved ? 'openfairygui_host_publish' : 'openfairygui_host_author';
+				const tools = (await client.listTools()).tools.filter((tool) =>
+					tool.name.startsWith('openfairygui_host_'),
+				);
+				t.deepEqual(
+					tools.map((tool) => tool.name),
+					[name],
+				);
+				t.true(tools[0].annotations?.destructiveHint);
+				const args = { projectPath: root, ...(!saved && { request: edit }) };
+				t.true((await client.callTool({ name, arguments: { ...args, outputDirectory: root } })).isError);
+				const result = await client.callTool({ name, arguments: args });
+				if (publisher === 'official') {
+					t.true(result.isError);
+					t.like(result.structuredContent, {
+						status: 'blocked',
+						blockers: [{ code: 'publisher_events', target: 'official' }],
+					});
+					t.truthy((result.structuredContent as { draftId: string }).draftId);
+					t.deepEqual(await liveTree(root), before);
+				} else {
+					t.falsy(result.isError, JSON.stringify(result));
+					t.like(result.structuredContent, { status: 'committed' });
+					t.truthy((result.structuredContent as { commitId: string }).commitId);
+					t.regex(await fs.readFile(path.join(root, 'assets/Bag/Panel.xml'), 'utf8'), /Reward/);
+				}
+			} finally {
+				await Promise.all([client.close(), server.close()]);
+			}
+		}
+		if (publisher === 'official') t.is(calls.length, 2);
+	});
+
+test.serial('verified native MCP stdio carries only protocol messages without private job paths', async (t) => {
+	const { base, root } = await authorFixture(t);
+	const bootstrap = `import {authorTestHost} from '../backend/test/authoring-host.ts';
+ import {createOpenFairyGuiMcpServer} from './dist/index.mjs';
+ import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
+ const {host}=await authorTestHost(${JSON.stringify(base)});
+ await createOpenFairyGuiMcpServer({authorHost:host}).connect(new StdioServerTransport());`;
+	const transport = new StdioClientTransport({
+		command: process.execPath,
+		cwd: path.resolve('packages/mcp'),
+		args: ['--import', 'tsx/esm', '--input-type=module', '-e', bootstrap],
+		stderr: 'inherit',
+	});
+	const client = createMcpTestClient('verified-stdio');
+	const errors: Error[] = [];
+	client.onerror = (error) => errors.push(error);
+	await client.connect(transport);
+	try {
+		const result = await client.callTool({
+			name: 'openfairygui_host_author',
+			arguments: { projectPath: root, request: edit },
+		});
+		t.like(result.structuredContent, { status: 'committed' });
+		t.false(JSON.stringify(result).includes(path.basename(base)));
+		t.deepEqual(errors, []);
+	} finally {
+		await client.close();
+	}
+});
+
+test('MCP plan/draft registration cannot acquire workflow authority later', async (t) => {
+	const { root, host, calls } = await authorFixture(t);
+	const workflow = host.workflow;
+	delete host.workflow;
+	const server = createOpenFairyGuiMcpServer({ runtime: new BackendRuntime(), authorHost: host });
+	const client = createMcpTestClient('limited');
+	const [ct, st] = InMemoryTransport.createLinkedPair();
+	await Promise.all([client.connect(ct), server.connect(st)]);
+	try {
+		host.workflow = workflow;
+		const result = await client.callTool({
+			name: 'openfairygui_host_author',
+			arguments: { projectPath: root, request: edit },
+		});
+		t.true(result.isError);
+		t.is(calls.length, 0);
 	} finally {
 		await Promise.all([client.close(), server.close()]);
 	}

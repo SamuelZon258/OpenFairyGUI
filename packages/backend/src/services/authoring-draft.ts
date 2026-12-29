@@ -8,7 +8,8 @@ import {
 	projectSourceFiles,
 	type UamProject,
 } from '@openfairygui/core/uam';
-import { compileIntent, type EditPlan } from '@openfairygui/functions';
+import { applyUamTransactionAppAsync } from '@openfairygui/functions/uam';
+import { compileIntent, type Blocker, type EditPlan } from '@openfairygui/functions';
 import type { BackendFileSystem, BackendResult, BackendRuntime, BackendTransactionPreview } from '../runtime.js';
 import type { AuthorHost, AuthorRequest, AuthorResult, Draft } from '../runtime/authoring.js';
 import { captureProject } from './capture-project.js';
@@ -40,7 +41,7 @@ function fidelity(): never {
 }
 
 // Snapshot only data, without invoking getters, toJSON or iterators supplied by a caller.
-function requestData(value: unknown, depth = 0, budget = { nodes: 100_000 }): unknown {
+export function requestData(value: unknown, depth = 0, budget = { nodes: 100_000 }): unknown {
 	if (depth > 32 || --budget.nodes < 0) fail('invalid_request', 'Use a bounded data-only request.');
 	if (value === null || typeof value === 'string' || typeof value === 'boolean' || Number.isFinite(value))
 		return value;
@@ -190,10 +191,15 @@ export function draftOrigin(draft: Draft) {
 
 export async function stageNodeDraft(
 	projectPath: string,
-	request: AuthorRequest,
+	request: AuthorRequest | undefined,
 	host: AuthorHost,
 	fileSystem: BackendFileSystem,
 	createRuntime: NonNullable<AuthorHost['createRuntime']>,
+	execution?: {
+		saved: boolean;
+		previewOnly: boolean;
+		beforeEdit(fairyPath: string, before: UamProject, after: UamProject): Promise<Blocker[]>;
+	},
 ): Promise<Draft | AuthorResult> {
 	let scratch: { id: string; directory: string } | undefined;
 	async function dispose(result: AuthorResult): Promise<AuthorResult> {
@@ -210,15 +216,15 @@ export async function stageNodeDraft(
 	let recovery: { id: string; baseline: string; request: AuthorRequest } | undefined;
 	let phase = 'authorization';
 	try {
-		const intent = requestData(request) as AuthorRequest;
-		if (!intent || (intent.mode !== 'plan' && intent.mode !== 'draft'))
+		const intent = execution?.saved ? undefined : (requestData(request) as AuthorRequest);
+		if (!execution?.saved && (!intent || (intent.mode !== 'plan' && intent.mode !== 'draft')))
 			fail(
 				'mode_unavailable',
 				'Explicitly request plan or draft. Full editing, preview, save and publish are unavailable.',
 			);
-		const { mode, ...description } = intent;
+		const { mode, ...description } = intent ?? { mode: 'draft', saved: true };
 		const { planId } = host;
-		if (planId !== undefined && mode !== 'draft') stale();
+		if (planId !== undefined && (mode !== 'draft' || execution?.saved)) stale();
 		const scope = await authorize(fileSystem, projectPath, host);
 		const { root, privateRoot, fairyPath } = scope;
 		const fairy = path.basename(fairyPath);
@@ -258,8 +264,15 @@ export async function stageNodeDraft(
 			const project = validatedProject(runtime, sessionId, revision);
 			const { files: before, directories } = await projection(project, fairy);
 			for (const [name, digest] of before) if (source.get(name) !== digest) fidelity();
-			const plan = compileIntent(project, intent);
-			if (plan.blockers.length || !plan.operations.length) return { plan };
+			const plan: EditPlan = execution?.saved
+				? { operations: [], affected: [], warnings: [], blockers: [] }
+				: compileIntent(project, intent!);
+			if (plan.blockers.length) return { plan };
+			if (!plan.operations.length) {
+				if (!execution?.saved && !execution?.previewOnly) return { plan };
+				plan.blockers = await execution.beforeEdit(fairyPath, project, project);
+				return { plan, expected: source, edited: project, changedSources: [] };
+			}
 			const input = { sessionId, expectedRevision: revision, operations: plan.operations };
 			const preview = data(await runtime.preflightTransaction(input));
 			if (
@@ -271,12 +284,25 @@ export async function stageNodeDraft(
 			if (preview.persistence.uamFidelity !== 'full') fidelity();
 			const projected = await checkedImpact(project, plan, preview, candidate, directories);
 			if (mode === 'plan') return { plan, changedSources: projected };
+			let expectedModel: UamProject | undefined;
+			if (execution) {
+				// The bounded transaction preview omits the model. Project the same batch without mutating the session.
+				const projection = await applyUamTransactionAppAsync({
+					project: structuredClone(project),
+					operations: plan.operations,
+				});
+				if (!projection.ok) mismatch();
+				expectedModel = projection.project;
+				plan.blockers = await execution.beforeEdit(fairyPath, project, expectedModel);
+				if (plan.blockers.length) return { plan };
+			}
 			await current();
 			phase = 'apply';
-			recovery = { id, baseline, request: intent };
+			recovery = { id, baseline, request: intent! };
 			const applied = data(await runtime.applyTransaction(input));
 			if (applied.revision !== preview.projectedRevision || !applied.dirty) stale();
 			const edited = validatedProject(runtime, sessionId, applied.revision);
+			if (expectedModel && !isDeepStrictEqual(edited, expectedModel)) mismatch();
 			const { files: after } = await projection(edited, fairy);
 			const expected = new Map(source);
 			for (const name of before.keys()) if (!after.has(name)) mismatch();
@@ -304,7 +330,8 @@ export async function stageNodeDraft(
 		const evidence = authorEvidence(plan);
 		if (plan.blockers.length) return dispose({ status: 'blocked', blockers: plan.blockers, evidence });
 		await current();
-		if (!plan.operations.length) return dispose({ status: 'unchanged', blockers: [], evidence });
+		if (!plan.operations.length && !prepared.edited)
+			return dispose({ status: 'unchanged', blockers: [], evidence });
 		const manifest = path.join(directory, 'manifest.json');
 		if (mode === 'plan') {
 			await fs.rm(candidate, { recursive: true });

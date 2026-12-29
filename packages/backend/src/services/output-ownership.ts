@@ -46,7 +46,7 @@ export interface ChangeSet {
 }
 interface Input {
 	draft: Draft;
-	candidate: VerifiedPublication;
+	candidate?: VerifiedPublication;
 	unedited?: VerifiedPublication;
 	host: CommitHost;
 	system: BackendFileSystem;
@@ -112,7 +112,7 @@ function generated(bytes: Buffer, live: Buffer) {
 function current(input: Input) {
 	const { draft, candidate, unedited } = input;
 	const origin = draftOrigin(draft);
-	ensure(isVerifiedOutput(candidate.verified, candidate.plan, draft.digest));
+	if (candidate) ensure(isVerifiedOutput(candidate.verified, candidate.plan, draft.digest));
 	if (unedited)
 		ensure(
 			isVerifiedOutput(
@@ -123,18 +123,31 @@ function current(input: Input) {
 		);
 }
 
+async function previousOwnership(ctx: Context, state: Awaited<ReturnType<typeof readJournal>>): Promise<Manifest> {
+	const last = state.done.at(-1);
+	return last ? (await readTransaction(ctx, last)).ownership : { packages: [], shared: false, files: [] };
+}
+
+/** Advisory only. prepare() rechecks actual ownership against the journal under the commit lease. */
+export async function needsUneditedPublication(ctx: Context, candidate: VerifiedPublication) {
+	const state = await readJournal(ctx);
+	ensure(!state.pending);
+	const previous = await previousOwnership(ctx, state);
+	return (
+		candidate.plan.publishPackages.some((name) => !previous.packages.includes(name)) ||
+		(!previous.shared && candidate.verified.files.some((file) => file.role === 'shared'))
+	);
+}
+
 /** All paths and bytes come from host grants, the original draft and authenticated T3 jobs. */
 async function prepare(input: Input) {
 	const { host, draft, system, candidate, unedited } = input;
 	current(input);
 	const origin = draftOrigin(draft);
-	const ctx = await context(host, system);
+	const ctx = await context(host, system, Boolean(candidate));
 	const state = await readJournal(ctx);
 	ensure(!state.pending, 'Recovery required.');
-	const last = state.done.at(-1);
-	const previous: Manifest = last
-		? (await readTransaction(ctx, last)).ownership
-		: { packages: [], shared: false, files: [] };
+	const previous = await previousOwnership(ctx, state);
 	const project = path.dirname(origin.draft.projectPath);
 	const { dev } = await directory(project);
 	ensure(
@@ -142,8 +155,10 @@ async function prepare(input: Input) {
 			equal(origin.source, await inventory(ctx.root, path.basename(ctx.scope.fairyPath))) &&
 			equal(origin.files, await inventory(project)),
 	);
-	const { publishPackages: packages } = candidate.plan;
-	const fresh = await publication(candidate, input, ctx, draft.digest);
+	const packages = candidate?.plan.publishPackages ?? [];
+	const fresh = candidate
+		? await publication(candidate, input, ctx, draft.digest)
+		: new Map<string, { entry: OutputEntry; bytes: Buffer }>();
 	const first = (entry: OutputEntry) =>
 		entry.package ? !previous.packages.includes(entry.package) : !previous.shared;
 	const adoption =
@@ -154,7 +169,7 @@ async function prepare(input: Input) {
 		? await publication(unedited, input, ctx, digest({ baseline: draft.baseline, files: [...origin.source] }))
 		: new Map<string, { entry: OutputEntry; bytes: Buffer }>();
 	if (unedited)
-		ensure(equal(unedited.plan.publishPackages, packages) && unedited.plan.scope === candidate.plan.scope);
+		ensure(equal(unedited.plan.publishPackages, packages) && unedited.plan.scope === candidate?.plan.scope);
 	const owned = new Map(previous.files.map((entry) => [key(entry), entry]));
 	const changes: ChangeSet = { changes: [], blockers: [] };
 	const steps: Step[] = [];
@@ -200,7 +215,10 @@ async function prepare(input: Input) {
 	}
 	for (const [name, sum] of origin.files) {
 		if (sum === 'directory' || origin.source.get(name) === sum) continue;
-		ensure(packages.includes(name.split('/')[1]), 'Edited package is outside the verified publication.');
+		ensure(
+			!candidate || packages.includes(name.split('/')[1]),
+			'Edited package is outside the verified publication.',
+		);
 		reserve(name);
 		const before = await readEntry(ctx.root, name, ctx.dev);
 		const after = await readEntry(project, name, dev);
@@ -271,11 +289,13 @@ async function prepare(input: Input) {
 		if (sum) owned.set(id, { ...entry, digest: sum });
 	}
 	for (const [id, entry] of owned) if (!fresh.has(id) && obsolete(entry)) owned.delete(id);
-	const manifest: Manifest = {
-		packages: [...new Set([...previous.packages, ...packages])].sort(),
-		shared: previous.shared || [...fresh.values()].some(({ entry }) => !entry.package),
-		files: [...owned.values()],
-	};
+	const manifest: Manifest = !candidate
+		? previous
+		: {
+				packages: [...new Set([...previous.packages, ...packages])].sort(),
+				shared: previous.shared || [...fresh.values()].some(({ entry }) => !entry.package),
+				files: [...owned.values()],
+			};
 	current(input);
 	ensure(ctx.grant === grants(host));
 	return {
@@ -312,11 +332,21 @@ export async function prepareNodeOwnership(
 	baselines.set(baseline, { input, prepared });
 	return baseline;
 }
+/** Internal only: same source checks and journal, no output mutations or ownership changes. */
+export async function planSourceCommit(draft: Draft, host: CommitHost, system: BackendFileSystem) {
+	const input = { draft, host, system };
+	const prepared = await prepare(input);
+	const changes = structuredClone(prepared.changes);
+	ensure(changes.changes.length && changes.changes.every((change) => change.root === 'source'));
+	plans.set(changes, { input, prepared });
+	return changes;
+}
 export function planCommit(draft: Draft, verified: Verification, baseline: Ownership): ChangeSet {
 	const binding = baselines.get(baseline);
 	ensure(
 		binding &&
 			draft === binding.input.draft &&
+			binding.input.candidate &&
 			verified === binding.input.candidate.verified &&
 			equal(baseline, binding.prepared.ownership),
 	);

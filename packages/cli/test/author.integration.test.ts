@@ -1,3 +1,6 @@
+import { authorFixture, edit, liveTree } from '../../backend/test/authoring-host.js';
+import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
 import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -6,7 +9,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { writeProjectFromUam } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
-import { runAuthoring } from '@openfairygui/backend/node';
+import {
+	createNodeBackendRuntime,
+	recover,
+	runAuthoring,
+	runSavedPublish,
+	CommitOutcomeError,
+} from '@openfairygui/backend/node';
 import { createMinimalUamProject } from '@openfairygui/test-utils';
 import test, { type ExecutionContext } from 'ava';
 
@@ -165,4 +174,402 @@ test('quoted literal << keys roundtrip like SDK; plain YAML merge keys still fai
 			.error.code,
 		'invalid_arguments',
 	);
+});
+
+test('intent modes do not bleed: preview, draft, plan, save, unchanged, and recovery', async (t) => {
+	const { root, host, calls, commit } = await authorFixture(t, 'native', 'web');
+	const before = await liveTree(root);
+	t.is((await runAuthoring(root, edit, host)).status, 'blocked');
+	host.preview = async (draft) => ({ ok: true, digest: draft.digest, evidence: ['frame:1'] });
+	for (const [mode, status] of [
+		['plan', 'planned'],
+		['draft', 'staged'],
+		['preview', 'previewed'],
+	] as const) {
+		const result = await runAuthoring(root, { ...edit, mode }, host);
+		t.is(result.status, status, JSON.stringify(result));
+		t.deepEqual(await liveTree(root), before);
+	}
+	const saved = await runAuthoring(root, { ...edit, mode: 'save' }, host);
+	t.is(saved.status, 'committed', JSON.stringify(saved));
+	assert(saved.commitId);
+	t.regex(await fs.readFile(path.join(root, 'assets/Bag/Panel.xml'), 'utf8'), /Reward/);
+	t.is((await runAuthoring(root, edit, host)).status, 'unchanged');
+	t.is(calls.length, 0);
+	await recover(saved.commitId, 'undo', commit);
+	t.deepEqual(await liveTree(root), before);
+});
+
+test('trusted default edit commits native resources and code; release failure preserves installed outcome', async (t) => {
+	const { root, host, commit, calls } = await authorFixture(t);
+	const before = await liveTree(root);
+	const result = await runAuthoring(root, edit, host);
+	t.is(result.status, 'committed', JSON.stringify(result));
+	assert(result.commitId);
+	t.true((await fs.stat(path.join(root, 'ui/Bag_fui.bytes'))).size > 0);
+	t.regex(await fs.readFile(path.join(root, 'code/Bag/UI_Panel.cs'), 'utf8'), /ui:\/\/bag00001panel/);
+	t.deepEqual(calls, [['bag00001/panel'], ['bag00001/panel']]);
+	await recover(result.commitId, 'undo', commit);
+	t.deepEqual(await liveTree(root), before);
+	commit.acquireExclusive = async () => ({
+		current: () => true,
+		async release() {
+			throw new Error('private release details');
+		},
+	});
+	const failed = await runAuthoring(root, { ...edit, mode: 'save' }, host);
+	t.like(failed, { status: 'blocked', outcome: 'committed' });
+	t.truthy(failed.commitId);
+	t.false(JSON.stringify(failed).includes('private release details'));
+});
+
+test('all blockers before edit: independent decisions are deduplicated', async (t) => {
+	const { root, host, calls } = await authorFixture(t);
+	let edits = 0;
+	host.createRuntime = (options) => {
+		const runtime = createNodeBackendRuntime(options);
+		const apply = runtime.applyTransaction.bind(runtime);
+		runtime.applyTransaction = (input) => {
+			edits++;
+			return apply(input);
+		};
+		return runtime;
+	};
+	host.workflow!.check = async () =>
+		['assets', 'authorization', 'assets', 'publisher'].map((target) => ({
+			code: `${target}_required`,
+			target,
+			next: 'Resolve.',
+			candidates: [],
+		}));
+	const result = await runAuthoring(root, edit, host);
+	t.deepEqual(
+		result.blockers.map((b) => b.target),
+		['assets', 'authorization', 'publisher'],
+	);
+	t.is(edits, 0);
+	t.is(calls.length, 0);
+});
+
+async function profileCli(base: string, command: 'author' | 'publish', ...extra: string[]) {
+	const file = path.join(base, 'intent.json');
+	await fs.writeFile(file, JSON.stringify(edit));
+	const module = pathToFileURL(path.resolve('packages/backend/test/authoring-host.ts')).href;
+	const preload = `import {authorTestHost} from '${module}'; globalThis[Symbol.for('openfairygui.cli.authorHost')]=(await authorTestHost(${JSON.stringify(base)})).host;`;
+	const run = spawnSync(
+		process.execPath,
+		[
+			'--import',
+			'tsx/esm',
+			'--import',
+			'data:text/javascript,' + encodeURIComponent(preload),
+			cli,
+			command,
+			path.join(base, 'project'),
+			...(command === 'author' ? ['--request', file] : []),
+			...extra,
+			'--json',
+		],
+		{ encoding: 'utf8' },
+	);
+	assert(run.stdout, run.stderr);
+	return { status: run.status, ...JSON.parse(run.stdout) };
+}
+
+test.serial(
+	'CLI profile control: host commits, independent publish does not edit, overrides cannot fall back',
+	async (t) => {
+		const { base, root } = await authorFixture(t);
+		const xml = path.join(root, 'assets/Bag/Panel.xml');
+		const before = await fs.readFile(xml);
+		const publish = await profileCli(base, 'publish');
+		t.like(publish, { status: 0, success: true, result: { status: 'committed' } });
+		t.deepEqual(await fs.readFile(xml), before);
+		const author = await profileCli(base, 'author');
+		t.like(author, { status: 0, success: true, result: { status: 'committed' } });
+		t.regex(await fs.readFile(xml, 'utf8'), /Reward/);
+		t.is((await profileCli(base, 'publish', '--no-plugins')).status, 2);
+		const live = await liveTree(root);
+		const denied = spawnSync(process.execPath, [cli, 'publish', root, '--json'], { encoding: 'utf8' });
+		t.is(denied.status, 1);
+		t.deepEqual(await liveTree(root), live);
+	},
+);
+
+if (process.platform === 'win32')
+	test.serial(
+		'official stays official: SDK and CLI retain draft and reject plugin failure without fallback',
+		async (t) => {
+			const { root, base, host, calls } = await authorFixture(t, 'official');
+			const before = await liveTree(root);
+			const sdk = await runAuthoring(root, edit, host);
+			const cli = await profileCli(base, 'author');
+			for (const result of [sdk, cli.result]) {
+				t.like(result, { status: 'blocked', blockers: [{ code: 'publisher_events', target: 'official' }] });
+				t.truthy(result.draftId);
+				t.false(JSON.stringify(result).includes(path.basename(base)));
+			}
+			t.is(cli.status, 1);
+			const files = await fs.readdir(base, { recursive: true });
+			t.is(files.filter((name) => path.basename(name) === 'run.log').length, 2);
+			const fallbackCount = files.filter((name) => name.endsWith('Bag_fui.bytes')).length;
+			t.is(fallbackCount, 0);
+			t.is(calls.length, 1);
+			t.deepEqual(await liveTree(root), before);
+		},
+	);
+
+test.serial('required preview is candidate-bound, nonempty and public, even on independent publication', async (t) => {
+	const { host, root, calls, base } = await authorFixture(t, 'native', 'unity');
+	const before = await liveTree(root);
+	for (const bad of ['digest', 'failed', 'empty', 'path', 'drift']) {
+		host.preview = async (draft) => {
+			if (bad === 'drift') await fs.appendFile(draft.projectPath, ' ');
+			return {
+				ok: bad !== 'failed',
+				digest: bad === 'digest' ? draft.baseline : draft.digest,
+				evidence: bad === 'empty' ? [] : bad === 'path' ? [path.join(base, 'private')] : ['frame:1'],
+			};
+		};
+		const result = await runAuthoring(root, edit, host);
+		t.is(result.status, 'blocked', bad);
+		t.truthy(result.draftId);
+		t.false(JSON.stringify(result).includes(path.basename(base)));
+	}
+	delete host.preview;
+	t.is((await runSavedPublish(root, host)).blockers[0]?.code, 'preview_required');
+	t.deepEqual(await liveTree(root), before);
+	t.is(calls.length, 0);
+});
+
+test.serial(
+	'saved publication rejects empty, unknown and ungranted full selection, and missing inspection before dispatch',
+	async (t) => {
+		const { root, host, calls } = await authorFixture(t);
+		const before = await liveTree(root);
+		for (const selection of [[], ['Other'], ['*'], ['*', 'Bag']]) {
+			host.workflow!.selection = selection;
+			t.is((await runSavedPublish(root, host)).status, 'blocked');
+		}
+		t.is(calls.length, 0);
+		const job = host.workflow!.job!;
+		let verifies = 0;
+		host.workflow!.job = async (input) => {
+			const isolated = await job(input);
+			const lease = await isolated.host.acquire();
+			delete lease.inspection;
+			lease.verify = async () => {
+				verifies++;
+				return true;
+			};
+			return isolated;
+		};
+		const result = await runAuthoring(root, { ...edit, mode: 'publish' }, host);
+		t.is(result.status, 'blocked');
+		t.truthy(result.draftId);
+		t.is(verifies, 0);
+		t.deepEqual(await liveTree(root), before);
+	},
+);
+
+test.serial('save-only never needs official installation or publisher grants, and can undo', async (t) => {
+	const { root, host, commit, calls } = await authorFixture(t, 'official');
+	delete commit.publish.official;
+	delete host.workflow!.job;
+	const before = await liveTree(root);
+	const result = await runAuthoring(root, { ...edit, mode: 'save' }, host);
+	t.is(result.status, 'committed', JSON.stringify(result));
+	assert(result.commitId);
+	t.deepEqual(result.changes, [{ root: 'source', kind: 'replace', path: 'assets/Bag/Panel.xml' }]);
+	await recover(result.commitId, 'undo', commit);
+	t.deepEqual(await liveTree(root), before);
+	t.is(calls.length, 0);
+});
+
+test.serial(
+	'preflight pins grants before apply, classifies exported API and rejects stale targets before dispatch',
+	async (t) => {
+		const { host, root, calls, commit } = await authorFixture(t, 'native', 'web');
+		const before = await liveTree(root);
+		const workflow = host.workflow!;
+		const structural = {
+			component: edit.component,
+			patch: [{ kind: 'insert' as const, target: 'title', child: { kind: 'text' as const, name: 'value' } }],
+		};
+		host.preview = async (draft) => ({ ok: true, digest: draft.digest, evidence: ['frame:1'] });
+		workflow.check = async () => {
+			delete host.workflow;
+			return [];
+		};
+		const revoked = await runAuthoring(root, structural, host);
+		t.is(revoked.status, 'blocked');
+		t.falsy(revoked.draftId);
+		host.workflow = workflow;
+		workflow.check = async () => [];
+		host.preview = async (draft) => {
+			await fs.mkdir(commit.publish.outputRoots.resource);
+			await fs.writeFile(path.join(root, 'ui/Bag_fui.bytes'), 'manual');
+			return { ok: true, digest: draft.digest, evidence: ['frame:1'] };
+		};
+		const stale = await runAuthoring(root, structural, host);
+		t.is(stale.status, 'blocked');
+		t.is(calls.length, 0);
+		t.is(await fs.readFile(path.join(root, 'ui/Bag_fui.bytes'), 'utf8'), 'manual');
+		await fs.rm(commit.publish.outputRoots.resource, { recursive: true });
+		t.deepEqual(await liveTree(root), before);
+		host.preview = async (draft) => ({ ok: true, digest: draft.digest, evidence: ['frame:1'] });
+		const result = await runAuthoring(root, structural, host);
+		t.is(result.status, 'committed', JSON.stringify(result));
+		t.deepEqual(calls, [['type:bag00001/panel'], ['type:bag00001/panel']]);
+	},
+);
+
+test.serial(
+	'save-only interrupted after rename: report pending ID and private cause, refuse next edit, recover',
+	async (t) => {
+		const { host, root, commit, calls } = await authorFixture(t);
+		const before = await liveTree(root);
+		const xml = path.join(root, 'assets/Bag/Panel.xml');
+		const acquire = commit.acquireExclusive;
+		commit.acquireExclusive = async () => ({
+			current: () => !readFileSync(xml, 'utf8').includes('Reward'),
+			async release() {
+				throw new Error('private detail');
+			},
+		});
+		let cause: unknown;
+		host.workflow!.diagnose = (error) => {
+			cause = error;
+		};
+		const result = await runAuthoring(root, { ...edit, mode: 'save' }, host);
+		t.like(result, {
+			status: 'blocked',
+			outcome: 'unknown',
+			unrecovered: [{ root: 'source', role: 'source', path: 'assets/Bag/Panel.xml' }],
+		});
+		assert(result.commitId);
+		t.truthy(result.draftId);
+		t.true(cause instanceof CommitOutcomeError);
+		t.false(JSON.stringify(result).includes('private detail'));
+		commit.acquireExclusive = acquire;
+		const pending = await runAuthoring(
+			root,
+			{ component: edit.component, patch: [{ kind: 'set', target: 'title', props: { text: 'Next' } }] },
+			host,
+		);
+		t.like(pending, { status: 'blocked', commitId: result.commitId, blockers: [{ code: 'recovery_required' }] });
+		t.falsy(pending.draftId);
+		t.is(calls.length, 0);
+		await recover(result.commitId, 'rollback', commit);
+		t.deepEqual(await liveTree(root), before);
+	},
+);
+
+test.serial(
+	'independent first adoption is one verified job, save-only retains ownership, subsequent edits cannot readopt',
+	async (t) => {
+		const { root, host, calls, commit } = await authorFixture(t);
+		const pristine = await liveTree(root);
+		const first = await runSavedPublish(root, host);
+		t.is(first.status, 'committed', JSON.stringify(first));
+		t.deepEqual(calls, [['Bag']]);
+		assert(first.commitId);
+		const xml = path.join(root, 'assets/Bag/Panel.xml');
+		t.regex(await fs.readFile(xml, 'utf8'), /Hello/);
+		const state = await liveTree(root);
+		const saved = await runAuthoring(root, { ...edit, mode: 'save' }, host);
+		assert(saved.commitId);
+		const ownership = async (id: string) =>
+			JSON.parse(await fs.readFile(path.join(commit.journalRoot, id, 'transaction.json'), 'utf8')).ownership;
+		t.deepEqual(await ownership(first.commitId), await ownership(saved.commitId));
+		t.is(calls.length, 1);
+		await recover(saved.commitId, 'undo', commit);
+		t.deepEqual(await liveTree(root), state);
+		const next = await runAuthoring(root, edit, host);
+		t.is(next.status, 'committed', JSON.stringify(next));
+		assert(next.commitId);
+		t.is(calls.length, 2);
+		await recover(next.commitId, 'undo', commit);
+		const code = path.join(root, 'code/Bag/UI_Panel.cs');
+		const bytes = await fs.readFile(code);
+		await fs.appendFile(code, '// human\n');
+		const manual = await liveTree(root);
+		const denied = await runAuthoring(root, edit, host);
+		t.like(denied, { status: 'blocked', blockers: [{ code: 'output_conflict' }] });
+		t.truthy(denied.draftId);
+		t.is(calls.length, 3);
+		t.deepEqual(await liveTree(root), manual);
+		await fs.writeFile(code, bytes);
+		await recover(first.commitId, 'undo', commit);
+		t.deepEqual(await liveTree(root), pristine);
+	},
+);
+
+test.serial(
+	'workflow revocation at exclusive acquisition cannot commit through an unchanged low-level host',
+	async (t) => {
+		const { host, root, commit } = await authorFixture(t);
+		const before = await liveTree(root);
+		commit.acquireExclusive = async () => {
+			delete host.workflow;
+			return { current: () => true, async release() {} };
+		};
+		const result = await runAuthoring(root, { ...edit, mode: 'save' }, host);
+		t.is(result.status, 'blocked');
+		t.truthy(result.draftId);
+		t.deepEqual(await liveTree(root), before);
+	},
+);
+
+test.serial('T1 policy errors, missing preview and independent checks are collected before any edit', async (t) => {
+	const { host, root, commit, calls } = await authorFixture(t, 'native', 'web');
+	const before = await liveTree(root);
+	commit.publish.packages = [];
+	commit.publish.isolation.delayedWrites = false;
+	host.workflow!.check = async () => [
+		{ code: 'font_required', target: 'assets', candidates: [], next: 'Supply font.' },
+	];
+	const result = await runAuthoring(root, edit, host);
+	t.deepEqual(result.blockers.map((b) => b.code).sort(), [
+		'font_required',
+		'isolation_required',
+		'package_not_allowed',
+		'preview_required',
+	]);
+	t.falsy(result.draftId);
+	t.is(calls.length, 0);
+	t.deepEqual(await liveTree(root), before);
+});
+
+test.serial('legacy CLI publication requires actual absence of a profile', async (t) => {
+	const { root, commit } = await authorFixture(t);
+	const invoke = () =>
+		spawnSync(process.execPath, [cli, 'publish', root, '--no-plugins', '--json'], { encoding: 'utf8' });
+	await fs.writeFile(commit.publish.profilePath, '{');
+	const before = await liveTree(root);
+	t.is(invoke().status, 1);
+	t.deepEqual(await liveTree(root), before);
+	await fs.unlink(commit.publish.profilePath);
+	const legacy = invoke();
+	t.is(legacy.status, 0, legacy.stderr);
+	t.true(JSON.parse(legacy.stdout).success);
+	t.true((await fs.stat(path.join(root, 'ui/Bag_fui.bytes'))).size > 0);
+});
+
+test.serial('a linked descriptor cannot bypass the caller-selected project profile', async (t) => {
+	const { root, base, commit } = await authorFixture(t);
+	const selected = path.join(base, 'profiled');
+	await fs.mkdir(selected);
+	await fs.rename(commit.publish.profilePath, path.join(selected, 'openfairygui.json'));
+	try {
+		await fs.symlink(commit.publish.projectPath, path.join(selected, 'Game.fairy'), 'file');
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'EPERM') throw error;
+		t.pass('Host does not permit symlink creation.');
+		return;
+	}
+	const before = await liveTree(root);
+	const run = spawnSync(process.execPath, [cli, 'publish', selected, '--no-plugins', '--json'], { encoding: 'utf8' });
+	t.is(run.status, 1);
+	t.deepEqual(await liveTree(root), before);
 });

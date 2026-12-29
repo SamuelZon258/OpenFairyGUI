@@ -39,6 +39,7 @@ export interface Step {
 	after: string | null;
 }
 export interface Transaction {
+	sourceOnly?: true;
 	id: string;
 	grant: string;
 	draftId: string;
@@ -178,7 +179,7 @@ export function grants(host: CommitHost) {
 		obsolete: obsolete?.map(({ root, path, role, package: owner }) => ({ root, path, role, package: owner })),
 	});
 }
-export async function context(host: CommitHost, system: BackendFileSystem) {
+export async function context(host: CommitHost, system: BackendFileSystem, requirePublisher = true) {
 	const grant = grants(host);
 	const { publish, author, toolchainId, journalRoot } = host;
 	const { projectRoot: root, projectPath, profilePath, outputRoots } = publish;
@@ -195,10 +196,16 @@ export async function context(host: CommitHost, system: BackendFileSystem) {
 	const raw = await readEntry(root, 'openfairygui.json', project.dev);
 	ensure(Buffer.isBuffer(raw) && hash(raw) === host.profileDigest);
 	const { profile } = parsePublishProfile(readPolicyData(raw.toString('utf8')));
-	ensure(profile && profile.branch === publish.branch);
-	await checkPublishEnvironment(publish, profile, () => {
-		throw new Error('Publish grant unavailable.');
-	});
+	ensure(
+		profile &&
+			profile.branch === publish.branch &&
+			profile.publisher === publish.publisher &&
+			profile.target === publish.target,
+	);
+	if (requirePublisher)
+		await checkPublishEnvironment(publish, profile, () => {
+			throw new Error('Publish grant unavailable.');
+		});
 	const roots = {
 		resource: relative(root, outputRoots.resource),
 		code: outputRoots.code && relative(root, outputRoots.code),
