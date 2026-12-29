@@ -72,6 +72,14 @@ export function findReuse(index: ProjectIndex, query: ReuseQuery): Candidate[] {
 		if (!local && !resource.crossPackage)
 			restrictions.push(resource.exported ? 'branch_not_exported' : 'not_exported');
 		else reasons.push(local ? 'local' : 'exported');
+		// A target package does not prove the owner branch. newPanel creates a base component.
+		if (
+			!local &&
+			purpose === 'image' &&
+			resource.identity.branch &&
+			resource.referenceId === resource.identity.resourceId
+		)
+			restrictions.push('owner_branch_unverified');
 		if (!local && consumersOfTarget.has(resource.identity.packageId)) restrictions.push('package_cycle');
 		for (const capability of capabilities) {
 			if (resource.capabilities.includes(capability)) reasons.push(capability);

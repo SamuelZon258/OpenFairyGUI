@@ -32,6 +32,8 @@ flowchart TD
 
 Functions 的 `indexProject(project, key)` 从可读 UAM 重建项目索引，`key` 由工程 ID、分支和摘要组成。索引区分分支实际来源 `identity` 和引用用的 `referenceId`，保留正反向引用及布局、文本、控制器和动效统计；`settings.common` 的明确字体、字号和文本色优先。索引不保存主资源字节、宿主凭据或缩略图像素。`findReuse` 按 `targetPackageId` 和资源类型 `purpose` 查询，可限定名称、能力、尺寸和按钮模式。`offset` 从零开始，每页至多 5 项；优先列出可用项，再按同包、引用次数和身份排序。不可直接复用的项带原因，分页前标记同名歧义，不自动选择。
 
+无法安全表示的明确样式只在 `styleRestrictions` 中列出设置字段名，不保留原值，也不根据统计值替代。仅按包查询无法确认跨包分支独有图片的使用方分支。若通过主干引用创建的实例与分支资源的能力或尺寸不符，也不能按分支资源直接复用。这两类候选保留身份和受限原因。
+
 Backend Node 的 `readAuthoringIndex` 用宿主指定的分支（空串为主干）打开新的已保存工程会话，核对授权范围和源文件清单。使用前，将原查询和明确选定的 `{key, identity}` 交给 `resolveReuse`：它重新读取、验证并核对同一页，不信任缓存中的 `usable`。来源、分支或授权过期必须重新调查。匹配结果和图片缩略图索引都不授予读取素材、修改共享定义或发布的权限；仍需独立的宿主授权与事务检查。
 
 高层 `author` 入口由 Backend Node 宿主协调：仅复制所选 `.fairy`、`settings`、`assets` 与 `assets_<分支>`，在私有副本中通过 Functions 的 `compileIntent` 生成同一批 UAM 操作。CLI 和显式注入的 MCP 共用[隔离创作契约](./guide/contracts.md)。除会话 revision 外还核对源和授权摘要。要求源可逐字节重写、验证完整且有效、实际差异与预演的目标文件一致、回读模型与已应用模型一致；非规范格式也可能被保守拒绝。预演和暂存不运行项目插件。副本不是系统沙箱。

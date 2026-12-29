@@ -50,6 +50,8 @@ export interface ProjectIndex {
 	packageIds: string[];
 	resources: IndexedResource[];
 	style: { font?: string; fontSize?: number; color?: string };
+	/** Explicit common settings that cannot be represented safely. Never infer a replacement for these fields. */
+	styleRestrictions: ('font' | 'fontSize' | 'textColor')[];
 	patterns: {
 		fonts: Frequency<string>;
 		fontSizes: Frequency<number>;
@@ -77,6 +79,16 @@ function frequency<T extends string | number>() {
 	};
 }
 
+// Keep family punctuation, but not external locations, authentication data or control characters.
+function fontName(value?: string) {
+	if (typeof value !== 'string' || !value.trim()) return;
+	const local = value.startsWith('ui://');
+	const name = local ? value.slice(5) : value;
+	if (/[\p{C}\p{Zl}\p{Zp}:?=\\<>]/u.test(name) || /^\s*(?:Bearer|Basic)\s/i.test(name)) return;
+	if (local ? !/^[^/@#]+(?:\/[^/@#]+)?$/.test(name) : name.includes('/')) return;
+	return value;
+}
+
 function styles(project: UamProject, sources: ResourceMatch[]) {
 	const fonts = frequency<string>(),
 		fontSizes = frequency<number>(),
@@ -84,15 +96,15 @@ function styles(project: UamProject, sources: ResourceMatch[]) {
 	const layouts = frequency<string>(),
 		controllers = frequency<string>(),
 		transitions = frequency<string>();
-	const font = (s?: string) => (s && /^(?:ui:\/\/)?[\p{L}\p{N} _./-]+$/u.test(s) ? s : undefined);
-	const color = (s?: string) => (s && /^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/i.test(s) ? s.toLowerCase() : undefined);
+	const color = (s?: string) =>
+		typeof s === 'string' && /^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/i.test(s) ? s.toLowerCase() : undefined;
 	const size = (n?: number) => (n && Number.isFinite(n) && n > 0 ? n : undefined);
 	for (const { resource } of sources) {
 		if (resource.kind !== 'component') continue;
 		for (const node of resource.component.displayList) {
 			if ('layout' in node) layouts.add(`${node.kind}:${node.layout}`);
 			if ('font' in node) {
-				if (font(node.font)) fonts.add(node.font);
+				if (fontName(node.font)) fonts.add(node.font);
 				if (size(node.fontSize)) fontSizes.add(node.fontSize);
 				const tint = color(node.color);
 				if (tint) colors.add(tint);
@@ -117,13 +129,17 @@ function styles(project: UamProject, sources: ResourceMatch[]) {
 	};
 	const common = project.settings.common;
 	const style: ProjectIndex['style'] = {};
-	const selectedFont = font(common?.font) ?? patterns.fonts[0]?.value;
-	const selectedSize = size(common?.fontSize) ?? patterns.fontSizes[0]?.value;
-	const selectedColor = color(common?.textColor) ?? patterns.colors[0]?.value;
+	const styleRestrictions: ProjectIndex['styleRestrictions'] = [];
+	const selectedFont = common?.font === undefined ? patterns.fonts[0]?.value : fontName(common.font);
+	const selectedSize = common?.fontSize === undefined ? patterns.fontSizes[0]?.value : size(common.fontSize);
+	const selectedColor = common?.textColor === undefined ? patterns.colors[0]?.value : color(common.textColor);
 	if (selectedFont) style.font = selectedFont;
+	else if (common?.font !== undefined) styleRestrictions.push('font');
 	if (selectedSize) style.fontSize = selectedSize;
+	else if (common?.fontSize !== undefined) styleRestrictions.push('fontSize');
 	if (selectedColor) style.color = selectedColor;
-	return { patterns, style };
+	else if (common?.textColor !== undefined) styleRestrictions.push('textColor');
+	return { patterns, style, styleRestrictions };
 }
 
 interface Source extends ResourceMatch {
@@ -447,7 +463,24 @@ export function indexProject(project: UamProject, { projectId, branch, digest }:
 			}),
 		})),
 	};
-	const resources = sources.map((source) => describe(effective, source));
+	const resources = sources.map((source) => {
+		const entry = describe(effective, source);
+		const { base, resource, restrictions } = source;
+		if (base === resource) return entry;
+		// childTemplate instantiates the referenced base, not the active source used for discovery.
+		const reference = describe(project, { ...source, resource: base });
+		if (entry.size && (entry.size[0] !== reference.size?.[0] || entry.size[1] !== reference.size?.[1]))
+			restrictions.add('reference_size_mismatch');
+		if (
+			(base.kind === 'component' &&
+				resource.kind === 'component' &&
+				base.component.properties.extensionType !== resource.component.properties.extensionType) ||
+			entry.buttonMode !== reference.buttonMode ||
+			entry.capabilities.some((capability) => !reference.capabilities.includes(capability))
+		)
+			restrictions.add('reference_behavior_mismatch');
+		return entry;
+	});
 	references(project, sources, resources);
 	return { key: { projectId, branch, digest }, packageIds, resources, ...styles(project, sources) };
 }

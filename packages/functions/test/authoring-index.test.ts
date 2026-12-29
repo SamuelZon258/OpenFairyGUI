@@ -315,3 +315,129 @@ test('transition URL endpoints keep their full identity; embedded text and depen
 	sound.setStartValue(['ui://Main/photo']);
 	t.true(inspect().restrictions.includes('invalid_reference'));
 });
+
+test('branch-only images cannot be recommended across packages for a new base owner', (t) => {
+	const project = fixture();
+	const [main, shared] = project.packages;
+	const image = shared.resources[1];
+	assert(image.kind === 'image');
+	image.branch = 'night';
+	image.exported = true;
+	const index = authoring.indexProject(project, { ...key, branch: 'night' });
+	const search = (targetPackageId: string) =>
+		authoring
+			.findReuse(index, { targetPackageId, purpose: 'image' })
+			.find((c) => c.identity.packageId === shared.id)!;
+	const candidate = search(main.id);
+	t.like(candidate, { identity: { branch: 'night' }, referenceId: 'pic', exported: true });
+	const plan = authoring.compileIntent(project, {
+		component: 'Main/New',
+		create: { size: [100, 100] },
+		children: [{ name: 'icon', kind: 'image', resource: `ui://${shared.id}${candidate.referenceId}` }],
+	});
+	t.deepEqual(plan.operations, []);
+	t.is(plan.blockers[0]?.code, 'invalid_resource_reference');
+	t.regex(plan.blockers[0].next, /incompatible branch/);
+	t.true(search(shared.id).usable);
+	t.false(candidate.usable);
+	t.true(candidate.restrictions.includes('owner_branch_unverified'));
+});
+
+function buttonVariant() {
+	const project = fixture();
+	const shared = project.packages[1];
+	const base = shared.resources[0];
+	assert(base.kind === 'component');
+	const variant = structuredClone(base);
+	variant.id = 'v';
+	variant.branch = 'night';
+	base.branchItemIds = ['v'];
+	shared.resources.push(variant);
+	return { project, shared, base };
+}
+
+test('a Label base cannot instantiate the Button advertised by its selected variant', (t) => {
+	const { project, shared, base } = buttonVariant();
+	const find = () =>
+		authoring
+			.findReuse(authoring.indexProject(project, { ...key, branch: 'night' }), {
+				...query,
+				required: ['button', 'title'],
+				size: [64, 32],
+			})
+			.find((c) => c.identity.packageId === shared.id)!;
+	const compile = (candidate: authoring.Candidate) => {
+		const plan = authoring.compileIntent(project, {
+			component: 'Main/Panel',
+			children: [
+				{
+					name: 'child',
+					kind: 'component',
+					resource: `ui://${candidate.identity.packageId}${candidate.referenceId}`,
+				},
+			],
+		});
+		t.deepEqual(plan.blockers, []);
+		const [attach] = plan.operations;
+		assert(attach.kind === 'attachDisplayNode' && attach.node.kind === 'component');
+		return attach.node;
+	};
+	const aligned = find();
+	t.true(aligned.usable);
+	t.like(compile(aligned), { instanceProperties: { extensionType: 'Button' }, size: { width: 64, height: 32 } });
+	base.component.properties.extensionType = 'Label';
+	const mismatch = find();
+	t.like(mismatch, { referenceId: 'act', identity: { resourceId: 'v' } });
+	t.is(compile(mismatch).instanceProperties?.extensionType, 'Label');
+	t.false(mismatch.usable);
+	t.true(mismatch.restrictions.includes('reference_behavior_mismatch'));
+});
+
+test('base reference must also preserve native member, button mode and instance dimensions', (t) => {
+	const { project, shared, base } = buttonVariant();
+	const find = () =>
+		authoring
+			.findReuse(authoring.indexProject(project, { ...key, branch: 'night' }), {
+				...query,
+				required: ['title'],
+				buttonMode: ButtonMode.Common,
+				size: [64, 32],
+			})
+			.find((c) => c.identity.packageId === shared.id)!;
+	base.component.size.width = 32;
+	t.false(find().usable);
+	t.true(find().restrictions.includes('reference_size_mismatch'));
+	base.component.size.width = 64;
+	base.component.properties.buttonMode = ButtonMode.Check;
+	t.false(find().usable);
+	base.component.properties.buttonMode = ButtonMode.Common;
+	base.component.displayList[0].name = 'notTitle';
+	t.false(find().usable);
+});
+
+test('punctuation in explicit font families survives instead of yielding to observed text', (t) => {
+	const project = fixture();
+	for (const font of ['M+ 1p', 'Noto Sans (CJK)', "O'Brien & Co."]) {
+		project.settings.common = { font, textColor: '#123ABC' };
+		const index = authoring.indexProject(project, key);
+		t.is(index.patterns.fonts[0].value, 'Sans');
+		t.is(index.style.font, font);
+		t.is(index.style.color, '#123abc');
+	}
+});
+
+test('unsafe explicit style fields are reported without leaking values or substituting inferred styles', (t) => {
+	const project = fixture();
+	for (const font of [
+		'https://user:secret@example.invalid/font',
+		'ui://Main/font?token=secret',
+		'Bearer secret',
+		'line\nsecret',
+	]) {
+		project.settings.common = { font, fontSize: -1, textColor: 'secret' };
+		const index = authoring.indexProject(project, key);
+		t.false(JSON.stringify(index).includes('secret'));
+		t.deepEqual(index.style, {});
+		t.deepEqual(index.styleRestrictions, ['font', 'fontSize', 'textColor']);
+	}
+});
