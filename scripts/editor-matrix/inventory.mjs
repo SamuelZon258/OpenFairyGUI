@@ -4,6 +4,8 @@ import { inspectReferences } from '../repo-doctor.mjs';
 import { git, nulLines, readJson } from '../repo-utils.mjs';
 
 const builder = 'FairyGUI-Editor/ui/assets/Builder/';
+const candidateSpec = 'docs/superpowers/specs/2026-12-29-headless-authoring-design.md';
+const candidateVersion = `candidate@${path.basename(candidateSpec)}`;
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
 const strings = (values) => Array.isArray(values) && values.every(text);
 
@@ -23,6 +25,9 @@ function sources(root) {
 		for (const file of nulLines(git(directory, ['ls-files', '-z']))) {
 			tracked.set(`${name}/${file}`, path.join(directory, file));
 		}
+	}
+	if (git(root, ['ls-files', '--', candidateSpec]).trim() === candidateSpec) {
+		tracked.set(candidateSpec, path.join(root, candidateSpec));
 	}
 	return { pins, tracked };
 }
@@ -84,22 +89,29 @@ export function inventory(root) {
 		revisions.set(action.id, new Set());
 	}
 	const contents = new Map();
-	for (const { source, anchor, actionIds, reason } of surfaces) {
+	for (const { source, anchor, actionIds, reason, sourceGap } of surfaces) {
 		if (!tracked.has(source)) throw new Error(`Not a tracked reference source: ${source}`);
 		if (!contents.has(source)) contents.set(source, readFileSync(tracked.get(source)));
 		if (!text(anchor) || !contents.get(source).includes(anchor))
 			throw new Error(`Missing anchor in ${source}: ${anchor}`);
 		if (!strings(actionIds) || (!actionIds.length && !text(reason)))
 			throw new Error(`Missing action IDs or exclusion reason: ${source}`);
+		const candidate = source === candidateSpec;
+		if (candidate && (sourceGap?.status !== 'unverified' || !text(sourceGap.reason))) {
+			throw new Error(`Spec-only candidates require an explicit unverified source gap: ${anchor}`);
+		}
 		const name = source.split('/')[0];
 		for (const id of actionIds) {
 			if (!revisions.has(id)) throw new Error(`Unknown action ID in ${source}: ${id}`);
-			revisions.get(id).add(`${name}@${pins[name]}`);
+			revisions.get(id).add(candidate ? candidateVersion : `${name}@${pins[name]}`);
 		}
 	}
 	const actions = catalog.map(({ id, domain, verb, subject, sourceVersion, preconditions, contexts, operations }) => {
 		const refs = [...revisions.get(id)].sort();
 		if (!refs.length) throw new Error(`Action has no source: ${id}`);
+		if (refs.includes(candidateVersion) && (refs.length !== 1 || operations.length)) {
+			throw new Error(`Spec-only candidate cannot claim fixture sources or operations: ${id}`);
+		}
 		return {
 			id,
 			domain,

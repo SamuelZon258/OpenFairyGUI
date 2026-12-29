@@ -20,7 +20,7 @@
   {
     "id": "atlas.rotate.set", "domain": "image", "verb": "允许", "subject": "图集旋转", "sourceVersion": "6.1.4",
     "preconditions": ["目标可消费旋转图块"],
-    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}, {"target": "Layabox", "publisher": "native"}],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
     "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md#默认值：atlasSetting.allowRotation=false，6.1.4 未验证", "counterexample": "UV 未随旋转调整"
   },
   {
@@ -955,7 +955,7 @@
   },
   {
     "id": "package.export", "domain": "project", "verb": "导出", "subject": "资源交换包", "sourceVersion": "6.1.4",
-    "preconditions": ["已选包"],
+    "preconditions": ["已选一项或多项待导出资源"],
     "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
     "operations": [], "defaultEvidence": "未验证", "counterexample": "生成运行时发布物而非交换包"
   },
@@ -1364,6 +1364,12 @@
   {
     "id": "resource.update.batch", "domain": "project", "verb": "批量更新", "subject": "已有素材", "sourceVersion": "6.1.4",
     "preconditions": ["多个资源和替换文件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只更新首个资源"
+  },
+  {
+    "id": "resource.update.single", "domain": "project", "verb": "更新", "subject": "单个已有素材", "sourceVersion": "6.1.4",
+    "preconditions": ["已选一个资源和对应替换文件"],
     "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
     "operations": ["replaceResourceBytes"], "defaultEvidence": "未验证", "counterexample": "追加新 ID 而非更新原资源"
   },

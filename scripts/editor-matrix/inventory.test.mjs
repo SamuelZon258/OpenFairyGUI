@@ -168,6 +168,83 @@ test('exclusions need reasons and actions sort by ID independently of controls',
 	assert.deepEqual(report.unmapped, []);
 });
 
+test('positive atlas rotation excludes Layabox native publishing', () => {
+	const actions = readJson(path.join(ROOT, 'agent/editor-matrix/actions.json'));
+	const rotation = actions.find((a) => a.id === 'atlas.rotate.set');
+	assert.ok(rotation.contexts.some((c) => c.target === 'Unity' && c.publisher === 'native'));
+	assert.ok(!rotation.contexts.some((c) => c.target === 'Layabox' && c.publisher === 'native'));
+});
+
+test('official guide sections supplement commands without implying a version or batch updates', () => {
+	const { officialManuals } = readJson(path.join(ROOT, 'agent/editor-matrix/surfaces.json'));
+	const actions = readJson(path.join(ROOT, 'agent/editor-matrix/actions.json'));
+	const ids = new Set(actions.map((a) => a.id));
+	for (const { actionIds } of officialManuals) {
+		assert.ok(actionIds.length && !actionIds.includes('resource.update.batch'));
+		for (const id of actionIds) assert.ok(ids.has(id), id);
+	}
+	for (const [id, page, heading] of [
+		['resource.move.crossPackage', '', '一般操作'],
+		['package.export', 'export/', '导出资源包'],
+		['package.import', 'export/', '导入资源包'],
+		['resource.unused.audit', 'tools/', '查找未使用资源'],
+		['resource.duplicate.merge', 'tools/', '查找重复的资源'],
+	]) {
+		const manual = officialManuals.find((m) => m.actionIds.includes(id));
+		assert.equal(manual?.url, `https://fairygui.com/docs/editor/${page}`, id);
+		assert.ok(manual.section.endsWith(heading));
+		assert.equal(manual.version, 'unversioned');
+	}
+});
+
+const spec = 'docs/superpowers/specs/2026-12-29-headless-authoring-design.md';
+
+test('single-resource APIs do not substantiate the batch update candidate', () => {
+	const actions = readJson(path.join(ROOT, 'agent/editor-matrix/actions.json'));
+	const { surfaces } = readJson(path.join(ROOT, 'agent/editor-matrix/surfaces.json'));
+	const methods = surfaces.filter((s) => /UpdateResource(?:Dialog)? \(\$pi:/.test(s.anchor));
+	assert.equal(methods.length, 2);
+	for (const method of methods) assert.deepEqual(method.actionIds, ['resource.update.single']);
+	const batch = actions.find((a) => a.id === 'resource.update.batch');
+	assert.deepEqual(batch.operations, []);
+	const sources = surfaces.filter((s) => s.actionIds.includes(batch.id));
+	assert.equal(sources.length, 1);
+	assert.equal(sources[0].source, spec);
+	assert.equal(sources[0].anchor, '批量导入更新');
+	assert.equal(sources[0].sourceGap.status, 'unverified');
+	assert.ok(sources[0].sourceGap.reason.trim());
+});
+
+test('only an anchored, tracked requirement can identify an unverified candidate without operations', (t) => {
+	const { root } = fixture(t);
+	const batch = { ...action, id: 'resource.update.batch', operations: [] };
+	const gap = {
+		source: spec,
+		anchor: '批量导入更新',
+		actionIds: [batch.id],
+		sourceGap: { status: 'unverified', reason: 'No official batch command found' },
+	};
+	write(root, spec, '批量导入更新');
+	catalog(root, [action, batch], [surface, gap]);
+	assert.throws(() => inventory(root), /tracked/i);
+	git(root, ['add', '--', spec]);
+	assert.equal(inventory(root).actions[1].sourceVersion, '6.1.4;candidate@2026-12-29-headless-authoring-design.md');
+	catalog(root, [batch], [{ ...gap, anchor: 'not in spec' }]);
+	assert.throws(() => inventory(root), /anchor/i);
+	for (const sourceGap of [
+		undefined,
+		{ status: 'verified', reason: 'spec only' },
+		{ status: 'unverified', reason: ' ' },
+	]) {
+		catalog(root, [batch], [{ ...gap, sourceGap }]);
+		assert.throws(() => inventory(root), /unverified/i);
+	}
+	catalog(root, [{ ...batch, operations: ['replaceResourceBytes'] }], [gap]);
+	assert.throws(() => inventory(root), /candidate/i);
+	catalog(root, [batch], [gap, { ...surface, actionIds: [batch.id] }]);
+	assert.throws(() => inventory(root), /candidate/i);
+});
+
 test('checked-in catalog covers the five review domains and names only declared operations', async () => {
 	const { CONTRACT_SNAPSHOT } = await tsImport('../../packages/backend/src/generated/contracts.ts', import.meta.url);
 	const actions = readJson(path.join(ROOT, 'agent/editor-matrix/actions.json'));

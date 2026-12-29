@@ -1,8 +1,15 @@
 {
   "editorVersion": "6.1.4",
   "editorVersionBasis": "docs/superpowers/specs/2026-12-29-headless-authoring-design.md §9：仅指定盘点基线。固定 UI、插件 API 和配对样例与该编辑器版本的对应关系未验证。",
-  "sourceVersionBasis": "source 相对于公开 fixture 目录。首段是来源名，修订取 inspectReferences 的对应 gitlink；动作版本由盘点基线和所有关联来源修订组成。manual 是仓库内补充参考，不是编辑器版本证明。",
+  "sourceVersionBasis": "公开 fixture 的 source 首段是来源名，修订取 inspectReferences 的对应 gitlink；动作版本由盘点基线和关联来源修订组成。仅来自设计 §9 的候选项以仓库相对路径标识，candidate@ 仅表示需求来源。manual 为仓库内参考，officialManuals 为官方手册补充核对，unversioned 表示未注明编辑器版本，均不证明 6.1.4 行为。",
   "scope": "逐文件核对 Builder 下的 XML；图标、贴图和动画素材不是操作入口。静态入口、API 和反例均不是验证结果；映射不表示动作穷尽。",
+  "officialManuals": [
+    {"url": "https://fairygui.com/docs/editor/", "section": "编辑器使用基础 → 资源库 → 一般操作", "version": "unversioned", "actionIds": ["resource.refresh", "resource.move.withinPackage", "resource.move.crossPackage"], "note": "可拖入素材或放入包目录后刷新导入；跨文件夹或包拖动时保持引用。"},
+    {"url": "https://fairygui.com/docs/editor/export/", "section": "导入和导出 → 导出资源包", "version": "unversioned", "actionIds": ["package.export"], "note": "选择一项或多项资源，连同依赖导出为 fairypackage。"},
+    {"url": "https://fairygui.com/docs/editor/export/", "section": "导入和导出 → 导入资源包", "version": "unversioned", "actionIds": ["package.import"], "note": "导入资源包时可选择目标位置。"},
+    {"url": "https://fairygui.com/docs/editor/tools/", "section": "辅助工具 → 查找未使用资源", "version": "unversioned", "actionIds": ["resource.unused.audit"], "note": "手册列出查找未使用资源的入口。"},
+    {"url": "https://fairygui.com/docs/editor/tools/", "section": "辅助工具 → 查找重复的资源", "version": "unversioned", "actionIds": ["resource.duplicate.find", "resource.duplicate.merge"], "note": "文件内容完全相同才视为重复；合并时改写引用并删除其余副本。"}
+  ],
   "surfaces": [
     {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "$createIcon: boolean, $exported: boolean", "actionIds": ["button.icon.create"]},
     {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "$createRelations: boolean", "actionIds": ["button.relations.create"]},
@@ -41,9 +48,9 @@
     {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "SetResourcesExported ($items:", "actionIds": ["resource.export.set"]},
     {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "SetResourcesFavorite ($items:", "actionIds": ["folder.favorite.set", "resource.favorite.set"]},
     {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "ShowPreview ($pi:", "actionIds": ["preview.resource.open"]},
-    {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "ShowUpdateResourceDialog ($pi:", "actionIds": ["resource.update.batch"], "note": "仅见单资源更新方法，批处理入口与原子性未验证。"},
+    {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "ShowUpdateResourceDialog ($pi: FairyEditor.FPackageItem)", "actionIds": ["resource.update.single"]},
     {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "SwitchPage ($controllerName:", "actionIds": ["controller.page.switch"]},
-    {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "UpdateResource ($pi:", "actionIds": ["resource.update.batch"], "note": "仅见单资源更新方法，批处理入口与原子性未验证。"},
+    {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "UpdateResource ($pi: FairyEditor.FPackageItem, $sourceFile: string)", "actionIds": ["resource.update.single"]},
     {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "class DragonBonesAsset extends", "actionIds": ["dragonBones.import"]},
     {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "class FImage extends FairyEditor.FObject", "actionIds": ["image.instance.insert"]},
     {"source": "FairyGUI-Editor/plugin/TsAPI/editor.d.ts", "anchor": "class FLoader extends FairyEditor.FObject", "actionIds": ["loader.group.set"], "note": "通用组合入口与 FObject 声明；Loader 的 XML 归属及回读未验证。"},
@@ -461,6 +468,7 @@
     {"source": "FairyGUI-unity/UIProject/assets/Basics/package.xml", "anchor": "<sound id=\"gojg7u\"", "actionIds": ["sound.import"]},
     {"source": "FairyGUI-unity/UIProject/assets/Basics/package.xml", "anchor": "id=\"9leh0eyf\"", "actionIds": ["publish.package.run"]},
     {"source": "FairyGUI-unity/UIProject/assets/Basics/package.xml", "anchor": "scale9grid=\"12,7,61,14\"", "actionIds": ["image.scale9.set"]},
-    {"source": "FairyGUI-unity/UIProject/assets/Basics/package.xml", "anchor": "scale=\"tile\"", "actionIds": ["image.tile.set"]}
+    {"source": "FairyGUI-unity/UIProject/assets/Basics/package.xml", "anchor": "scale=\"tile\"", "actionIds": ["image.tile.set"]},
+    {"source": "docs/superpowers/specs/2026-12-29-headless-authoring-design.md", "anchor": "批量导入更新", "actionIds": ["resource.update.batch"], "sourceGap": {"status": "unverified", "reason": "仅为设计 §9 的盘点候选。已核对的官方手册章节和固定 UI 未确认批量更新入口；公开 API 仅见单资源更新，不能据此推断批量行为。"}}
   ]
 }
