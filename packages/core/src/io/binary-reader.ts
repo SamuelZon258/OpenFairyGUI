@@ -15,6 +15,8 @@ export interface BinaryReadLimits {
 }
 
 export interface BinaryReaderOptions {
+	/** Reject unresolved transition targets, sprite atlases and missing or ambiguous pixel-mask owners. */
+	strictReferences?: boolean;
 	limits?: Partial<BinaryReadLimits>;
 }
 
@@ -257,10 +259,12 @@ function decodeFontGlyphs(doc: Document, resource: ReturnType<Document['createFo
 export class BinaryReader {
 	private readonly _fs: FileSystem;
 	private readonly _limits: BinaryReadLimits;
+	private readonly _strictReferences: boolean;
 
 	constructor(fs: FileSystem, options: BinaryReaderOptions = {}) {
 		this._fs = fs;
 		this._limits = readLimits(options);
+		this._strictReferences = options.strictReferences === true;
 	}
 
 	async read(filePath: string): Promise<Document> {
@@ -461,7 +465,7 @@ export class BinaryReader {
 					res.setId(itemId).setPath(itemPath).setExported(exported).setSize(width, height);
 					const extensionTypeCode = buf.readByte();
 					const rawData = buf.readBuffer();
-					decodeComponentDefinition(res, rawData, extensionTypeCode, doc);
+					decodeComponentDefinition(res, rawData, extensionTypeCode, doc, this._strictReferences);
 					pkg.addResource(res);
 					createdResource = res;
 					break;
@@ -572,6 +576,8 @@ export class BinaryReader {
 			}
 			sprites.push({ itemId, atlasId, x, y, w, h, rotated, offsetX, offsetY, originalWidth, originalHeight });
 			const atlas = atlasMap.get(atlasId);
+			if (this._strictReferences && (!atlasId || !atlas))
+				throw new BinaryFormatError(`Sprite "${itemId}" references missing atlas "${atlasId}".`);
 			if (atlas) {
 				const sprite = doc.createSprite(itemId);
 				sprite
@@ -597,6 +603,9 @@ export class BinaryReader {
 		const pixelHitTests = new Map<string, PixelHitTestEntry>();
 		if (buf.seek(indexTablePos, 3)) {
 			const hitTestCnt = buf.getInt16();
+			const maskOwners = this._strictReferences
+				? new Set(pkg.listImageResources().map((image) => image.getId()))
+				: undefined;
 			for (let i = 0; i < hitTestCnt; i++) {
 				const nextPos = buf.getInt32() + buf.pos;
 				const itemId = buf.readS() ?? '';
@@ -604,6 +613,15 @@ export class BinaryReader {
 				const pixelWidth = buf.getInt32();
 				const scaleDenominator = buf.getUint8();
 				const byteLength = buf.getInt32();
+				if (
+					maskOwners &&
+					(!itemId ||
+						!maskOwners.delete(itemId) ||
+						pixelWidth <= 0 ||
+						scaleDenominator === 0 ||
+						byteLength <= 0)
+				)
+					throw new BinaryFormatError(`Invalid pixel hit-test entry for "${itemId}".`);
 				const pixelBuffer = buf.readBuffer(byteLength);
 				const pixels = new Uint8Array(
 					pixelBuffer.buffer,

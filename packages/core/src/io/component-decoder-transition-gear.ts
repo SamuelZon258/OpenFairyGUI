@@ -1,6 +1,7 @@
 import { GearType, TransitionActionType } from '../constants.js';
 import type { Document } from '../document.js';
 import type { ByteBuffer } from './byte-buffer.js';
+import { BinaryFormatError } from './errors.js';
 import {
 	decodeRelationBlock,
 	formatBinaryNumber,
@@ -151,6 +152,7 @@ export function decodeComponentTransitions(
 	doc: Document,
 	resource: ReturnType<Document['createComponent']>,
 	buf: ByteBuffer,
+	strictReferences = false,
 ): void {
 	if (!buf.seek(0, 5) || remainingBytes(buf) < 2) return;
 	const transitionCount = buf.getInt16();
@@ -174,12 +176,16 @@ export function decodeComponentTransitions(
 
 			if (itemBuf.seek(0, 0) && remainingBytes(itemBuf) >= 10) {
 				const actionType = itemBuf.getUint8();
+				const time = itemBuf.getFloat32() * transition.getFps();
+				const target = itemBuf.getInt16();
+				if (strictReferences && target !== -1 && !childIds[target])
+					throw new BinaryFormatError(`Unresolved transition target index ${target}.`);
 				item.setActionType(actionType)
-					.setTime(itemBuf.getFloat32() * transition.getFps())
-					.setTargetId(childIds[itemBuf.getInt16()] ?? '')
+					.setTime(time)
+					.setTargetId(childIds[target] ?? '')
 					.setLabel(itemBuf.readS() ?? '')
 					.setTween(itemBuf.readBool());
-			}
+			} else if (strictReferences) throw new BinaryFormatError('Missing transition target header.');
 
 			if (item.getTween() && itemBuf.seek(0, 1) && remainingBytes(itemBuf) >= 14) {
 				item.setDuration(itemBuf.getFloat32() * transition.getFps())

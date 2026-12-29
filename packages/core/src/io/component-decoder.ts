@@ -20,6 +20,7 @@ export function decodeComponentDefinition(
 	rawData: ByteBuffer,
 	extensionTypeCode: number,
 	doc: Document,
+	strictReferences = false,
 ): void {
 	const extensionType = COMPONENT_EXTENSION_TYPE_NAMES[extensionTypeCode] ?? '';
 	resource.setExtensionType(extensionType);
@@ -34,7 +35,7 @@ export function decodeComponentDefinition(
 	decodeComponentDisplayList(doc, resource, componentBuf);
 	decodeComponentRelations(resource, componentBuf);
 	decodeComponentAdvancedProps(resource, componentBuf);
-	decodeComponentTransitions(doc, resource, componentBuf);
+	decodeComponentTransitions(doc, resource, componentBuf, strictReferences);
 	decodeComponentExtensionDef(resource, componentBuf, extensionType);
 	decodeComponentScrollPane(resource, componentBuf);
 }

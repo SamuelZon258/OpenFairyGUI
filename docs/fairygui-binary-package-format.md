@@ -231,6 +231,8 @@ Writer 对协议中的 `uint8 / int8 / uint16 / int16 / uint32 / int32`、UTFStr
 
 该 block 用于描述资源在 atlas 中的裁切矩形与原始尺寸信息。当 offset 非零、旋转、零尺寸直出，或原始尺寸与裁切矩形不同时，附加段存在；因此仅裁掉右侧/下侧且 offset 为 `0` 的 sprite 仍会保留 `originalWidth` / `originalHeight`。
 
+`atlasId` 引用同包的图集条目。
+
 ## Block 3：Pixel Hit Test
 
 | 字段 | 协议说明 |
@@ -379,6 +381,8 @@ Component header 和 child 的 pivot 存在标志在任一坐标非零或 `pivot
 | tween block | `duration`、`easeType`、`repeat`、`yoyo`、`endLabel` |
 | value block | `value` / `startValue` / `endValue` |
 | path block | `path`、custom ease path |
+
+`target` 是有符号 16 位索引。`-1` 指当前组件；非负值必须指向已发布子节点列表中的有效位置。
 
 #### Block 6：Extension definition
 

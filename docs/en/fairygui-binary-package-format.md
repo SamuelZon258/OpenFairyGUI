@@ -234,6 +234,8 @@ Notes:
 
 This block describes each resource's trimmed atlas rectangle and original dimensions. The trailing segment is present when offsets are non-zero, the sprite is rotated or zero-sized direct output, or the original dimensions differ from the trimmed rectangle. A sprite trimmed only on its right or bottom edge therefore retains `originalWidth` / `originalHeight` even with zero offsets.
 
+`atlasId` refers to an atlas item in the same package.
+
 ## Block 3: Pixel Hit Test
 
 | Field | Protocol |
@@ -383,6 +385,8 @@ Component-root and child relation targets use indexes into the same published ch
 | Tween block | `duration`, `easeType`, `repeat`, `yoyo`, `endLabel` |
 | Value block | `value` / `startValue` / `endValue` |
 | Path block | `path`, custom-ease path |
+
+`target` is a signed 16-bit index. `-1` denotes the component itself; a nonnegative value must identify a valid position in the published child list.
 
 #### Block 6: Extension definition
 

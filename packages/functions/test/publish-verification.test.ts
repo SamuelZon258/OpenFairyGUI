@@ -616,9 +616,7 @@ test('native LayaBox verifies the TypeScript API, binary, page and sprites witho
 	t.true(facts.code.some((file) => file.symbols.includes('public m_title:fgui.GTextField;')));
 });
 
-test('JTA timeline and repeated texture coverage come from saved bytes, not the binary', async (t) => {
-	const input = await fixture(t);
-	const { doc } = input;
+function addMovie(doc: Document) {
 	const movie = doc
 		.createMovieClipResource('Repeat')
 		.setPath('/')
@@ -628,6 +626,11 @@ test('JTA timeline and repeated texture coverage come from saved bytes, not the 
 	const bytes = createTestJta([TEST_PNG], [{ textureIndex: 0 }, { textureIndex: 0, delay: 2 }]);
 	movie.setSourceData(doc.createBuffer().setURI('/Repeat.jta').setData(bytes));
 	doc.getRoot().getPackage('Bag')!.addResource(movie);
+}
+
+test('JTA timeline and repeated texture coverage come from saved bytes, not the binary', async (t) => {
+	const input = await fixture(t);
+	addMovie(input.doc);
 	const { plan, run, inspect } = await input.publish();
 	const facts = await inspect();
 	const report = verifyOutput(plan, run, facts);
@@ -651,4 +654,222 @@ test('required split alpha sidecar cannot be omitted even for opaque inputs or r
 		const report = await (await input.publish()).verify();
 		t.is(report.ok, fault === 'valid', fault + ': ' + report.failures.join(','));
 	}
+});
+
+// Mutate only this synthetic uncompressed Bag fixture, before T2 captures the actual hashes.
+function mutateBag(input: Awaited<ReturnType<typeof fixture>>, change: (bytes: Buffer) => Buffer) {
+	input.lease.drain = async () => {
+		const file = input.resource('Bag_fui.bytes');
+		await fs.writeFile(file, change(await fs.readFile(file)));
+		return true;
+	};
+}
+
+function uniqueBytes(t: ExecutionContext, bytes: Buffer, pattern: Buffer) {
+	const index = bytes.indexOf(pattern);
+	t.true(index >= 0);
+	t.is(bytes.lastIndexOf(pattern), index);
+	return index;
+}
+
+// Fixed uncompressed header, UTF-8 package ID and name, reserved bytes, then six uint32 block offsets.
+const bagTable = 9 + 2 + 'bag00001'.length + 2 + 'Bag'.length + 20;
+const bagSlot = (index: number) => bagTable + 2 + index * 4;
+
+for (const mode of ['duplicate-name', 'unique-name', 'duplicate-index']) {
+	test(`T3 P1-1: native member lookup ${mode}`, async (t) => {
+		const input = await fixture(t);
+		const panel = input.doc.getRoot().getPackage('Bag')!.listComponents()[0];
+		input.doc.getRoot().setSettings({
+			publish: {
+				path: 'ui',
+				codeGeneration: { codePath: 'code', getMemberByName: mode !== 'duplicate-index' },
+			},
+		});
+		if (mode !== 'unique-name') panel.listChildren()[1].setName('title');
+		// Transition and child accesses use different runtime lookup tables.
+		panel.listTransitions()[0].setName('title');
+		if (mode === 'duplicate-name') {
+			await t.throwsAsync(input.publish, { message: /ambiguous.*child/i });
+			t.deepEqual(await fs.readdir(input.sandbox.resourceRoot), []);
+			t.deepEqual(await fs.readdir(input.sandbox.codeRoot), []);
+			return;
+		}
+		const result = await (await input.publish()).verify();
+		t.true(result.ok, result.failures.join(','));
+		const source = await fs.readFile(input.code('Bag/UI_Panel.cs'), 'utf8');
+		t.true(source.includes(mode === 'duplicate-index' ? 'GetChildAt(1)' : 'GetChild("icon")'));
+	});
+}
+
+for (const fault of ['valid', 'invalid-target', 'orphan-sprite']) {
+	test(`T3 P1-2: strict binary references ${fault}`, async (t) => {
+		const input = await fixture(t);
+		const panel = input.doc.getRoot().getPackage('Bag')!.listComponents()[0];
+		panel
+			.listTransitions()[0]
+			.addItem(
+				input.doc
+					.createTransitionItem()
+					.setActionType(TransitionActionType.Alpha)
+					.setTime(12)
+					.setTween(true)
+					.setDuration(12)
+					.setStartValue(['0'])
+					.setEndValue(['1']),
+			);
+		if (fault === 'invalid-target')
+			mutateBag(input, (bytes) => {
+				// Self-target (-1) follows the action code and float32 start time (12 frames at 24 fps).
+				const signature = Buffer.from([TransitionActionType.Alpha, 0x3f, 0, 0, 0, 0xff, 0xff]);
+				bytes.writeInt16BE(123, uniqueBytes(t, bytes, signature) + 5);
+				return bytes;
+			});
+		if (fault === 'orphan-sprite')
+			mutateBag(input, (bytes) => {
+				const sprites = bagTable + bytes.readUInt32BE(bagSlot(2));
+				const strings = bagTable + bytes.readUInt32BE(bagSlot(4));
+				t.is(bytes.readUInt16BE(sprites), 1);
+				const extra = Buffer.from(bytes.subarray(sprites + 2, strings));
+				t.is(extra.length, 2 + extra.readUInt16BE(0));
+				extra.writeUInt16BE(0xfffe, 4); // null atlas reference, leaving the valid mapping intact
+				bytes.writeUInt16BE(2, sprites);
+				bytes.writeUInt32BE(strings - bagTable + extra.length, bagSlot(4));
+				return Buffer.concat([bytes.subarray(0, strings), extra, bytes.subarray(strings)]);
+			});
+		const { verify } = await input.publish();
+		const file = input.resource('Bag_fui.bytes');
+		const io = new NodeIO();
+		const ordinary = (await io.readBinary(file)).getRoot().listPackages()[0];
+		t.is(ordinary.listComponents()[0].listTransitions()[0].listItems()[0].getTargetId(), '');
+		t.is(ordinary.listAtlases()[0].listSprites().length, 1);
+		const result = await verify();
+		t.is(result.ok, fault === 'valid', result.failures.join(','));
+		if (fault !== 'valid') {
+			t.deepEqual(result.files, []);
+			await t.throwsAsync(io.readBinary(file, { strictReferences: true }), {
+				code: 'binary_format_error',
+				message: fault === 'invalid-target' ? /transition target/i : /sprite.*atlas/i,
+			});
+		}
+	});
+}
+
+test('T3 P1-3: changed movie smoothing fails even when every frame matches', async (t) => {
+	const input = await fixture(t);
+	addMovie(input.doc);
+	mutateBag(input, (bytes) => {
+		const dimensions = Buffer.alloc(8);
+		dimensions.writeInt32BE(32);
+		dimensions.writeInt32BE(24, 4);
+		const smoothing = uniqueBytes(t, bytes, dimensions) + 8;
+		bytes[smoothing] ^= 1;
+		return bytes;
+	});
+	const result = await (await input.publish()).verify();
+	t.false(result.ok);
+	t.deepEqual(result.files, []);
+});
+
+for (const [kind, fault] of [
+	['spine', 'valid'],
+	['spine', 'width'],
+	['spine', 'anchorX'],
+	['dragonBones', 'valid'],
+	['dragonBones', 'height'],
+	['dragonBones', 'anchorY'],
+]) {
+	test(`T3 P1-3: ${kind} ${fault} with non-exact float32 anchors`, async (t) => {
+		const input = await fixture(t);
+		const { doc } = input;
+		const skeleton = kind === 'spine' ? doc.createSpineResource('Hero') : doc.createDragonBonesResource('Hero');
+		const file = kind === 'spine' ? 'Hero.skel' : 'Hero.json';
+		skeleton
+			.setId('hero')
+			.setPath('/')
+			.setExported(true)
+			.setFile(file)
+			.setWidth(123)
+			.setHeight(87)
+			.setAnchor(0.1, 0.7);
+		skeleton.setSourceData(
+			doc
+				.createBuffer()
+				.setURI('/' + file)
+				.setData(new Uint8Array([1, 2, 3])),
+		);
+		doc.getRoot().getPackage('Bag')!.addResource(skeleton);
+		input.profile.outputs.push({
+			role: 'resource',
+			owner: 'package',
+			required: true,
+			template: kind === 'spine' ? file + '.bytes' : file,
+		});
+		if (fault !== 'valid')
+			mutateBag(input, (bytes) => {
+				const fields = Buffer.alloc(16);
+				fields.writeInt32BE(123);
+				fields.writeInt32BE(87, 4);
+				fields.writeFloatBE(0.1, 8);
+				fields.writeFloatBE(0.7, 12);
+				const offset =
+					uniqueBytes(t, bytes, fields) + 4 * ['width', 'height', 'anchorX', 'anchorY'].indexOf(fault);
+				bytes[offset + 3] ^= 1;
+				return bytes;
+			});
+		const result = await (await input.publish()).verify();
+		t.is(result.ok, fault === 'valid', result.failures.join(','));
+		if (!result.ok) t.deepEqual(result.files, []);
+	});
+}
+
+for (const fault of ['valid', 'absent', 'pixels', 'scale', 'width', 'orphan', 'duplicate']) {
+	test(`T3 P1-3: pixel hit-test mask ${fault}`, async (t) => {
+		const input = await fixture(t);
+		input.doc.getRoot().getPackage('Bag')!.listComponents()[0].setHitTest('img');
+		if (fault !== 'valid')
+			mutateBag(input, (bytes) => {
+				const hit = bagTable + bytes.readUInt32BE(bagSlot(3));
+				t.is(bytes.readUInt16BE(hit), 1);
+				t.is(bytes.readUInt32BE(hit + 2), 16);
+				t.is(bytes[hit + 21], 1); // one opaque bit for the 2x2 source
+				if (fault === 'absent') bytes.writeUInt32BE(0, bagSlot(3));
+				if (fault === 'pixels') bytes[hit + 21] = 0;
+				if (fault === 'scale') bytes[hit + 16] = 1;
+				if (fault === 'width') bytes.writeInt32BE(2, hit + 12);
+				if (fault === 'orphan') bytes.writeUInt16BE(0xfffe, hit + 6);
+				if (fault === 'duplicate') {
+					const extra = bytes.subarray(hit + 2, hit + 22);
+					bytes.writeUInt16BE(2, hit);
+					bytes.writeUInt32BE(bytes.readUInt32BE(bagSlot(4)) + extra.length, bagSlot(4));
+					return Buffer.concat([bytes.subarray(0, hit + 22), extra, bytes.subarray(hit + 22)]);
+				}
+				return bytes;
+			});
+		const result = await (await input.publish()).verify();
+		t.is(result.ok, fault === 'valid', result.failures.join(','));
+		if (!result.ok) t.deepEqual(result.files, []);
+	});
+}
+
+test('T3 P1-3: a valid mask from a different candidate is not an expected hit test', async (t) => {
+	const donor = await fixture(t);
+	donor.doc.getRoot().getPackage('Bag')!.listComponents()[0].setHitTest('img');
+	await donor.publish();
+	const data = await fs.readFile(donor.resource('Bag_fui.bytes'));
+	const mask = data.subarray(bagTable + data.readUInt32BE(bagSlot(3)), bagTable + data.readUInt32BE(bagSlot(4)));
+	const input = await fixture(t);
+	mutateBag(input, (bytes) => {
+		const strings = bagTable + bytes.readUInt32BE(bagSlot(4));
+		t.is(bytes.readUInt32BE(bagSlot(3)), 0);
+		bytes.writeUInt32BE(strings - bagTable, bagSlot(3));
+		bytes.writeUInt32BE(strings - bagTable + mask.length, bagSlot(4));
+		return Buffer.concat([bytes.subarray(0, strings), mask, bytes.subarray(strings)]);
+	});
+	const { verify } = await input.publish();
+	const decoded = await new NodeIO().readBinary(input.resource('Bag_fui.bytes'), { strictReferences: true });
+	t.truthy(decoded.getRoot().listPackages()[0].listImageResources()[0].getPixelHitTestData());
+	const report = await verify();
+	t.false(report.ok);
+	t.deepEqual(report.files, []);
 });

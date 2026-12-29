@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import type { Document, Package, Sprite, FontResource } from '@openfairygui/core';
+import type { Document, Package, Sprite, FontResource, ImageResource } from '@openfairygui/core';
 import { parseFnt } from '@openfairygui/core/project-io';
 import { NodeIO } from '@openfairygui/core/node';
 import { liftDocumentToUamProject, type UamComponentModel, type UamPackage } from '@openfairygui/core/uam';
@@ -168,6 +168,31 @@ function checkFont(original: FontResource, actual: FontResource, ids: Map<string
 	);
 }
 
+async function checkPixelMask(image: ImageResource, bytes: Uint8Array, required: boolean, plan: PublishPlan) {
+	const mask = image.getPixelHitTestData();
+	if (!required) return check(mask === null);
+	// Only native has a known sampling contract. Recompute from candidate bytes, never the atlas or writer state.
+	check(plan.profile.publisher === 'native' && mask && mask.scaleDenominator === 2);
+	const { default: sharp } = await import('sharp');
+	const source = sharp(bytes, { failOn: 'warning' });
+	const metadata = await source.metadata();
+	check(metadata.width && metadata.height);
+	const width = Math.max(1, Math.floor(metadata.width / 2));
+	const height = Math.max(1, Math.floor(metadata.height / 2));
+	check(mask.pixelWidth === width && mask.pixels.length === Math.ceil((width * height) / 8));
+	const alpha = await source
+		.ensureAlpha()
+		.resize(width, height, { fit: 'fill' })
+		.extractChannel('alpha')
+		.raw()
+		.toBuffer();
+	check(alpha.length === width * height);
+	for (let bit = 0; bit < mask.pixels.length * 8; bit++) {
+		const opaque = bit < alpha.length && alpha[bit] > 10;
+		check(Boolean(mask.pixels[bit >> 3] & (1 << (bit % 8))) === opaque);
+	}
+}
+
 function checkMovie(
 	sourceId: string,
 	bytes: Uint8Array,
@@ -227,7 +252,7 @@ export async function inspectPackage(
 	const looseImages = getPublishedSkeletonDependencyImageIds(pkg, context.exportedResourceIds);
 	const dependencies = collectPackageResourceReferences(pkg, document).packageIds;
 	const bytes = artifacts.claim('resource', binary, pkg.getName());
-	const decoded = await new OutputIO(bytes).readBinary(binary);
+	const decoded = await new OutputIO(bytes).readBinary(binary, { strictReferences: true });
 	const actual = decoded.getRoot().listPackages()[0];
 	check(actual.getName() === pkg.getName() && actual.getId() === pkg.getId());
 	check(isDeepStrictEqual(selection.includeBranches ? pkg.listBranchNames() : [], actual.listBranchNames()));
@@ -271,6 +296,17 @@ export async function inspectPackage(
 		const published = actual.getResourceById(id)!;
 		const loose = looseOutputName(pkg, original, context, looseImages);
 		check(item.sourceBytes?.length);
+		if (published.propertyType === 'ImageResource')
+			await checkPixelMask(published, item.sourceBytes, context.pixelHitTestImageIds.delete(item.id), plan);
+		if (original.propertyType === 'SpineResource' || original.propertyType === 'DragonBonesResource') {
+			check(
+				published.propertyType === original.propertyType &&
+					published.getWidth() === original.getWidth() &&
+					published.getHeight() === original.getHeight() &&
+					published.getAnchorX() === Math.fround(original.getAnchorX()) &&
+					published.getAnchorY() === Math.fround(original.getAnchorY()),
+			);
+		}
 		if (loose) {
 			check(artifacts.claim('resource', loose, pkg.getName()).equals(item.sourceBytes));
 			if ('getPublishedFile' in published) {
@@ -304,8 +340,10 @@ export async function inspectPackage(
 					context.highResolutionItemIds.get(item.id) ?? [],
 				),
 		);
-		if (item.kind === 'movieClip') checkMovie(item.id, item.sourceBytes, output, sprites);
-		else {
+		if (item.kind === 'movieClip') {
+			check(output.kind === 'movieClip' && output.movieClip.smoothing === item.movieClip.smoothing);
+			checkMovie(item.id, item.sourceBytes, output, sprites);
+		} else {
 			check(output.kind === 'image' && !sprites.has(id));
 			const { width, height } = await pixels(item.sourceBytes);
 			check(output.dimensions?.width === width && output.dimensions.height === height);
@@ -318,7 +356,7 @@ export async function inspectPackage(
 			sprites.set(id, item.sourceBytes);
 		}
 	}
-	check(!pending.size && !inputs.size);
+	check(!pending.size && !inputs.size && !context.pixelHitTestImageIds.size);
 	const atlas = pkg.getSourceAtlasSettings();
 	const splitAlpha =
 		plan.profile.target === 'Unity' &&

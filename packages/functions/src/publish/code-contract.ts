@@ -32,6 +32,20 @@ function builtInCode(document: Document, pkg: Package): ExpectedCode[] {
 		packageNamespace: settings.packageName ? `${settings.packageName}.${folder}` : folder,
 	};
 	const classes = buildCodegenClasses(document, pkg, plan);
+	if (settings.getMemberByName) {
+		for (const component of classes) {
+			// Field suffixes disambiguate declarations, not runtime lookup by the original name.
+			const counts = new Map<string, number>();
+			for (const { kind, originalName } of component.members) {
+				const key = `${kind}:${originalName}`;
+				counts.set(key, (counts.get(key) ?? 0) + 1);
+			}
+			for (const { kind, originalName, ignored } of component.members) {
+				if (!ignored && counts.get(`${kind}:${originalName}`) !== 1)
+					throw new Error(`Ambiguous native ${kind} lookup in ${component.encodedClassName}.`);
+			}
+		}
+	}
 	const variant = resolveFguiTypescriptVariant(document);
 	const names = new Set(classes.map((c) => c.encodedClassName));
 	const expected: ExpectedCode[] = [];
