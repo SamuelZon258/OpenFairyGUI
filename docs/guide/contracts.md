@@ -50,6 +50,17 @@ if (!bytes.ok) throw new Error(bytes.error.code);
 
 `packages/cli/src/contracts.ts` 是输出事实源。生成器提供全部命令路径（含 `ofgui`/`docs` 的解析失败）的 schema，`test:repo` 检查命令注册遗漏，消费者按生成 schema 校验真实输出。运行 `ofgui docs schema cli/validate --json` 或 `ofgui docs cat "cli/docs cat" --json` 读取自包含 schema；内容位于 envelope 的 `result.text`。MCP 对应 `openfairygui://docs/cli/{command}`，空格用 `%20` 编码。生成快照只收集类型，不增加 Backend 到 CLI 的运行时依赖。
 
+## 设计准备
+
+`ofgui design <sourceId> --json` 和仅在 `createOpenFairyGuiMcpServer({ designHost })` 注入后可见的 `openfairygui_host_design`（参数仅 `{sourceId}`）调用 Backend Node 的 `prepareRegisteredDesign`。CLI 由受信启动器预载 `globalThis[Symbol.for('openfairygui.cli.designHost')]`。只接受 1–96 个字母、数字、下划线或连字符组成的登记 ID，不接受路径、链接、凭据或授权参数。CLI 的 `result` 与 MCP 的 `structuredContent` 都是 `DesignResult`；见 `ofgui docs schema cli/design --json` 与 `getInstalledContractSnapshot().design.output`。这不是新增的 Backend 会话方法。
+
+宿主在同一个 `@openfairygui/backend/node` 实例中把 `DesignSource` 放入 `designHost.sources`，调用 `grantDesign(source, permissions, authorized)`，再用 `prepareDesign(source.input, designHost)` 调查与准备。`input` 为 `{kind, sourceId}`；`kind` 为 `intent`、`component`、`screenshot`、`lanhu` 或 `psd`。Agent 先把自然语言转成明确意图。宿主绑定具体输入和适配器；这里没有内置视觉模型、联网服务或通用 PSD 解析器。适配器必须只返回可公开的图层文字、标识和样式，不能把私有信息放入这些字段。
+
+- 清单列出版本、源 SHA-256、`unit: 'project-px'`、未能表达的 `effects`、已知 `assets`、`fonts`、`availableFonts`、`offers` 和访问要求 `access`。`inspect` 只能做免费的本地只读检查；`read` 负责核对实际输入并返回图层。图层用整数 `[x,y,width,height]`、唯一 ID 和父 ID（根为 `null`）；支持 `font`、`fontSize`、`color`。过期来源、未知单位、无法转换的效果、缺失父节点或环均阻断。提供器必须如实声明全部已知需求，即使 `read` 本身需要付费。
+- `cost`、`upload`、`network`、`generate` 和 `placeholder` 分别授权，不默认授予。宿主负责实际费用上限、发送范围和次数，`authorized()` 必须持续有效，适配器在延后操作前再查 `grant.current()`。准备前汇总独立缺口；若只能在授权读取后发现新问题，立即停下，不自动扩权或尝试其他来源。
+- 每个素材别名按项目、设计切图、指定库、生成、占位的顺序选择；同级多选需明确裁决。项目来源需宿主工程绑定、原始查询和明确选择的 `{key, identity}`。`shared: false` 不代表可修改。`acquire` 在受控环境返回指定版本的 RGBA8；校验尺寸与像素 SHA-256，仅生成或占位允许首次取得时固定摘要。占位始终标记来源，不代表成品。
+- `blocked` 不返回部分图层或素材。`prepared` 的 `layer.asset` 对应 `assets[].ref`；素材只有不透明引用、摘要、尺寸和来源。宿主可用 `readPreparedAsset(ref, designHost)` 复查并取得像素副本。单批最多 16 MiB，单宿主内存最多 16 批且不超过 32 MiB 像素；淘汰、重新授权或进程退出后需重新准备。CLI 输出的引用不能在另一进程直接读取。此步骤不编辑、不保存、不授予后续使用或发布权限。
+
 ## 隔离创作契约
 
 `intent` 是 [CLI 示例](./getting-started.md)中的请求数据。Node 宿主配置授权根、独立的私有存储和权限版本；授权变更时必须更新 `permissionId`。`privateRoot` 是绝对路径，父目录须存在且可信；宿主负责 ACL 和保留期限，POSIX 已有目录必须归当前用户且组和其他用户无权限。链接、与工程重叠的存储、已知会话锁都会阻塞。
@@ -185,7 +196,7 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 下表只摘要顶层参数；嵌套字段和具体结果请读取对应 schema。SHA-256 变化表示生成契约发生变化，不等同于包版本号。
 
 <!-- contracts:start -->
-SHA-256: `6f320adc7d1637fc67c9f7ffa8d18e2614ec37b8fef19a8dae63d4cdb4f1662b`
+SHA-256: `d417ab61172d8e62febf74145c333d91b9221ee18d247f816f3db129ee7264df`
 
 | 操作 | 参数（`?` 表示可选） |
 |---|---|
@@ -255,15 +266,16 @@ SHA-256: `6f320adc7d1637fc67c9f7ffa8d18e2614ec37b8fef19a8dae63d4cdb4f1662b`
 | CLI 命令 | 已安装输出 Schema |
 |---|---|
 | `publish` | `cli/publish` |
+| `design` | `cli/design` |
 | `validate` | `cli/validate` |
 | `restore` | `cli/restore` |
 | `author` | `cli/author` |
+| `inspect` | `cli/inspect` |
 | `tx` | `cli/tx` |
 | `tx preflight` | `cli/tx preflight` |
 | `tx apply` | `cli/tx apply` |
 | `ofgui` | `cli/ofgui` |
 | `docs` | `cli/docs` |
-| `inspect` | `cli/inspect` |
 | `doctor` | `cli/doctor` |
 | `backend-capabilities` | `cli/backend-capabilities` |
 | `docs ls` | `cli/docs ls` |

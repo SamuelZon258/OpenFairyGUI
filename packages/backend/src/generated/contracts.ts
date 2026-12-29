@@ -1074,6 +1074,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		"publish": {
 			"$ref": "#/$defs/CliEnvelope_605d1f5dcd"
 		},
+		"design": {
+			"$ref": "#/$defs/CliEnvelope_c5d2e0c74d"
+		},
 		"validate": {
 			"$ref": "#/$defs/CliEnvelope_dde966be7c"
 		},
@@ -1082,6 +1085,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		},
 		"author": {
 			"$ref": "#/$defs/CliEnvelope_f4fb130faf"
+		},
+		"inspect": {
+			"$ref": "#/$defs/CliEnvelope_54f391b1e9"
 		},
 		"tx": {
 			"$ref": "#/$defs/CliEnvelope_f01ada3ccf"
@@ -1097,9 +1103,6 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		},
 		"docs": {
 			"$ref": "#/$defs/CliEnvelope_9749346e3a"
-		},
-		"inspect": {
-			"$ref": "#/$defs/CliEnvelope_54f391b1e9"
 		},
 		"doctor": {
 			"$ref": "#/$defs/CliEnvelope_5faeabe7ff"
@@ -1195,6 +1198,35 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"status",
 				"blockers",
 				"evidence"
+			],
+			"additionalProperties": false
+		}
+	},
+	"design": {
+		"output": {
+			"type": "object",
+			"properties": {
+				"status": {
+					"enum": [
+						"blocked",
+						"prepared"
+					]
+				},
+				"layers": {
+					"$ref": "#/$defs/Array_237b04695f"
+				},
+				"assets": {
+					"$ref": "#/$defs/Array_f040c0d927"
+				},
+				"blockers": {
+					"$ref": "#/$defs/Array_12ec61a298"
+				}
+			},
+			"required": [
+				"status",
+				"layers",
+				"assets",
+				"blockers"
 			],
 			"additionalProperties": false
 		}
@@ -29243,6 +29275,201 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				}
 			]
 		},
+		"CliEnvelope_c5d2e0c74d": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/__type_951d85ae7c"
+				},
+				{
+					"$ref": "#/$defs/__type_9bc7d7933c"
+				}
+			]
+		},
+		"__type_951d85ae7c": {
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "design"
+				},
+				"success": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"$ref": "#/$defs/DesignResult_7d5f3cf4db"
+				}
+			},
+			"required": [
+				"schemaVersion",
+				"command",
+				"success",
+				"result"
+			],
+			"additionalProperties": false
+		},
+		"DesignResult_7d5f3cf4db": {
+			"type": "object",
+			"properties": {
+				"status": {
+					"enum": [
+						"blocked",
+						"prepared"
+					]
+				},
+				"layers": {
+					"$ref": "#/$defs/Array_237b04695f"
+				},
+				"assets": {
+					"$ref": "#/$defs/Array_f040c0d927"
+				},
+				"blockers": {
+					"$ref": "#/$defs/Array_12ec61a298"
+				}
+			},
+			"required": [
+				"status",
+				"layers",
+				"assets",
+				"blockers"
+			],
+			"additionalProperties": false
+		},
+		"Array_237b04695f": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/DesignLayer_4ae774139f"
+			}
+		},
+		"DesignLayer_4ae774139f": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"parentId": {
+					"$ref": "#/$defs/Shape_5eeb3f060e"
+				},
+				"bounds": {
+					"$ref": "#/$defs/Shape_208406a252"
+				},
+				"text": {
+					"type": "string"
+				},
+				"style": {
+					"$ref": "#/$defs/Record_379e3fa130"
+				},
+				"asset": {
+					"type": "string"
+				},
+				"confidence": {
+					"type": "number"
+				},
+				"version": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"parentId",
+				"bounds",
+				"confidence",
+				"version"
+			],
+			"additionalProperties": false
+		},
+		"Record_379e3fa130": {
+			"type": "object",
+			"properties": {},
+			"required": [],
+			"additionalProperties": {
+				"$ref": "#/$defs/Shape_15e51ab172"
+			}
+		},
+		"Shape_15e51ab172": {
+			"anyOf": [
+				{
+					"type": "string"
+				},
+				{
+					"type": "number"
+				}
+			]
+		},
+		"Array_f040c0d927": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/PreparedAsset_e98e8e7953"
+			}
+		},
+		"PreparedAsset_e98e8e7953": {
+			"type": "object",
+			"properties": {
+				"ref": {
+					"type": "string"
+				},
+				"digest": {
+					"type": "string"
+				},
+				"width": {
+					"type": "number"
+				},
+				"height": {
+					"type": "number"
+				},
+				"source": {
+					"enum": [
+						"slice",
+						"project",
+						"placeholder",
+						"library",
+						"generated"
+					]
+				}
+			},
+			"required": [
+				"ref",
+				"digest",
+				"width",
+				"height",
+				"source"
+			],
+			"additionalProperties": false
+		},
+		"__type_9bc7d7933c": {
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "design"
+				},
+				"success": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/CliError_53076daab4"
+				},
+				"result": {
+					"$ref": "#/$defs/DesignResult_7d5f3cf4db"
+				}
+			},
+			"required": [
+				"schemaVersion",
+				"command",
+				"success",
+				"error"
+			],
+			"additionalProperties": false
+		},
 		"CliEnvelope_dde966be7c": {
 			"anyOf": [
 				{
@@ -29567,6 +29794,289 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"result": {
 					"$ref": "#/$defs/AuthorResult_d4b0b8c716"
+				}
+			},
+			"required": [
+				"schemaVersion",
+				"command",
+				"success",
+				"error"
+			],
+			"additionalProperties": false
+		},
+		"CliEnvelope_54f391b1e9": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/__type_7e665d3dec"
+				},
+				{
+					"$ref": "#/$defs/__type_efd5bc8713"
+				}
+			]
+		},
+		"__type_7e665d3dec": {
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "inspect"
+				},
+				"success": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"$ref": "#/$defs/InspectReport_55a7994c5a"
+				}
+			},
+			"required": [
+				"schemaVersion",
+				"command",
+				"success",
+				"result"
+			],
+			"additionalProperties": false
+		},
+		"InspectReport_55a7994c5a": {
+			"type": "object",
+			"properties": {
+				"projectId": {
+					"type": "string"
+				},
+				"projectType": {
+					"type": "number"
+				},
+				"version": {
+					"type": "string"
+				},
+				"packages": {
+					"$ref": "#/$defs/Array_e92efe2f91"
+				},
+				"totals": {
+					"$ref": "#/$defs/__type_d3553de5d4"
+				}
+			},
+			"required": [
+				"projectId",
+				"projectType",
+				"version",
+				"packages",
+				"totals"
+			],
+			"additionalProperties": false
+		},
+		"Array_e92efe2f91": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__type_31cfcda78c"
+			}
+		},
+		"__type_31cfcda78c": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				},
+				"publishName": {
+					"type": "string"
+				},
+				"resources": {
+					"$ref": "#/$defs/__type_1fdeefbc79"
+				},
+				"componentDetails": {
+					"$ref": "#/$defs/Array_41195aa75b"
+				}
+			},
+			"required": [
+				"name",
+				"id",
+				"publishName",
+				"resources",
+				"componentDetails"
+			],
+			"additionalProperties": false
+		},
+		"__type_1fdeefbc79": {
+			"type": "object",
+			"properties": {
+				"images": {
+					"$ref": "#/$defs/InspectCategoryReport_cbba4d501e"
+				},
+				"sounds": {
+					"$ref": "#/$defs/InspectCategoryReport_cbba4d501e"
+				},
+				"fonts": {
+					"$ref": "#/$defs/InspectCategoryReport_cbba4d501e"
+				},
+				"movieClips": {
+					"$ref": "#/$defs/InspectCategoryReport_cbba4d501e"
+				},
+				"components": {
+					"$ref": "#/$defs/InspectCategoryReport_cbba4d501e"
+				}
+			},
+			"required": [
+				"images",
+				"sounds",
+				"fonts",
+				"movieClips",
+				"components"
+			],
+			"additionalProperties": false
+		},
+		"InspectCategoryReport_cbba4d501e": {
+			"type": "object",
+			"properties": {
+				"count": {
+					"type": "number"
+				},
+				"details": {
+					"$ref": "#/$defs/Array_16326e9364"
+				}
+			},
+			"required": [
+				"count",
+				"details"
+			],
+			"additionalProperties": false
+		},
+		"Array_16326e9364": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__type_895e5d9711"
+			}
+		},
+		"__type_895e5d9711": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				},
+				"path": {
+					"type": "string"
+				},
+				"exported": {
+					"$ref": "#/$defs/Shape_6b49a92435"
+				}
+			},
+			"required": [
+				"name",
+				"id"
+			],
+			"additionalProperties": false
+		},
+		"Array_41195aa75b": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__type_d93579e814"
+			}
+		},
+		"__type_d93579e814": {
+			"type": "object",
+			"properties": {
+				"name": {
+					"type": "string"
+				},
+				"id": {
+					"type": "string"
+				},
+				"childCount": {
+					"type": "number"
+				},
+				"controllerCount": {
+					"type": "number"
+				},
+				"transitionCount": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"name",
+				"id",
+				"childCount",
+				"controllerCount",
+				"transitionCount"
+			],
+			"additionalProperties": false
+		},
+		"__type_d3553de5d4": {
+			"type": "object",
+			"properties": {
+				"packages": {
+					"type": "number"
+				},
+				"images": {
+					"type": "number"
+				},
+				"sounds": {
+					"type": "number"
+				},
+				"fonts": {
+					"type": "number"
+				},
+				"movieClips": {
+					"type": "number"
+				},
+				"components": {
+					"type": "number"
+				},
+				"displayObjects": {
+					"type": "number"
+				},
+				"gears": {
+					"type": "number"
+				},
+				"controllers": {
+					"type": "number"
+				},
+				"transitions": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"packages",
+				"images",
+				"sounds",
+				"fonts",
+				"movieClips",
+				"components",
+				"displayObjects",
+				"gears",
+				"controllers",
+				"transitions"
+			],
+			"additionalProperties": false
+		},
+		"__type_efd5bc8713": {
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "inspect"
+				},
+				"success": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/CliError_53076daab4"
+				},
+				"result": {
+					"$ref": "#/$defs/InspectReport_55a7994c5a"
 				}
 			},
 			"required": [
@@ -32621,289 +33131,6 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"CliEnvelope_54f391b1e9": {
-			"anyOf": [
-				{
-					"$ref": "#/$defs/__type_7e665d3dec"
-				},
-				{
-					"$ref": "#/$defs/__type_efd5bc8713"
-				}
-			]
-		},
-		"__type_7e665d3dec": {
-			"type": "object",
-			"properties": {
-				"schemaVersion": {
-					"type": "number",
-					"const": 1
-				},
-				"command": {
-					"type": "string",
-					"const": "inspect"
-				},
-				"success": {
-					"type": "boolean",
-					"const": true
-				},
-				"result": {
-					"$ref": "#/$defs/InspectReport_55a7994c5a"
-				}
-			},
-			"required": [
-				"schemaVersion",
-				"command",
-				"success",
-				"result"
-			],
-			"additionalProperties": false
-		},
-		"InspectReport_55a7994c5a": {
-			"type": "object",
-			"properties": {
-				"projectId": {
-					"type": "string"
-				},
-				"projectType": {
-					"type": "number"
-				},
-				"version": {
-					"type": "string"
-				},
-				"packages": {
-					"$ref": "#/$defs/Array_e92efe2f91"
-				},
-				"totals": {
-					"$ref": "#/$defs/__type_d3553de5d4"
-				}
-			},
-			"required": [
-				"projectId",
-				"projectType",
-				"version",
-				"packages",
-				"totals"
-			],
-			"additionalProperties": false
-		},
-		"Array_e92efe2f91": {
-			"type": "array",
-			"items": {
-				"$ref": "#/$defs/__type_31cfcda78c"
-			}
-		},
-		"__type_31cfcda78c": {
-			"type": "object",
-			"properties": {
-				"name": {
-					"type": "string"
-				},
-				"id": {
-					"type": "string"
-				},
-				"publishName": {
-					"type": "string"
-				},
-				"resources": {
-					"$ref": "#/$defs/__type_1fdeefbc79"
-				},
-				"componentDetails": {
-					"$ref": "#/$defs/Array_41195aa75b"
-				}
-			},
-			"required": [
-				"name",
-				"id",
-				"publishName",
-				"resources",
-				"componentDetails"
-			],
-			"additionalProperties": false
-		},
-		"__type_1fdeefbc79": {
-			"type": "object",
-			"properties": {
-				"images": {
-					"$ref": "#/$defs/InspectCategoryReport_cbba4d501e"
-				},
-				"sounds": {
-					"$ref": "#/$defs/InspectCategoryReport_cbba4d501e"
-				},
-				"fonts": {
-					"$ref": "#/$defs/InspectCategoryReport_cbba4d501e"
-				},
-				"movieClips": {
-					"$ref": "#/$defs/InspectCategoryReport_cbba4d501e"
-				},
-				"components": {
-					"$ref": "#/$defs/InspectCategoryReport_cbba4d501e"
-				}
-			},
-			"required": [
-				"images",
-				"sounds",
-				"fonts",
-				"movieClips",
-				"components"
-			],
-			"additionalProperties": false
-		},
-		"InspectCategoryReport_cbba4d501e": {
-			"type": "object",
-			"properties": {
-				"count": {
-					"type": "number"
-				},
-				"details": {
-					"$ref": "#/$defs/Array_16326e9364"
-				}
-			},
-			"required": [
-				"count",
-				"details"
-			],
-			"additionalProperties": false
-		},
-		"Array_16326e9364": {
-			"type": "array",
-			"items": {
-				"$ref": "#/$defs/__type_895e5d9711"
-			}
-		},
-		"__type_895e5d9711": {
-			"type": "object",
-			"properties": {
-				"name": {
-					"type": "string"
-				},
-				"id": {
-					"type": "string"
-				},
-				"path": {
-					"type": "string"
-				},
-				"exported": {
-					"$ref": "#/$defs/Shape_6b49a92435"
-				}
-			},
-			"required": [
-				"name",
-				"id"
-			],
-			"additionalProperties": false
-		},
-		"Array_41195aa75b": {
-			"type": "array",
-			"items": {
-				"$ref": "#/$defs/__type_d93579e814"
-			}
-		},
-		"__type_d93579e814": {
-			"type": "object",
-			"properties": {
-				"name": {
-					"type": "string"
-				},
-				"id": {
-					"type": "string"
-				},
-				"childCount": {
-					"type": "number"
-				},
-				"controllerCount": {
-					"type": "number"
-				},
-				"transitionCount": {
-					"type": "number"
-				}
-			},
-			"required": [
-				"name",
-				"id",
-				"childCount",
-				"controllerCount",
-				"transitionCount"
-			],
-			"additionalProperties": false
-		},
-		"__type_d3553de5d4": {
-			"type": "object",
-			"properties": {
-				"packages": {
-					"type": "number"
-				},
-				"images": {
-					"type": "number"
-				},
-				"sounds": {
-					"type": "number"
-				},
-				"fonts": {
-					"type": "number"
-				},
-				"movieClips": {
-					"type": "number"
-				},
-				"components": {
-					"type": "number"
-				},
-				"displayObjects": {
-					"type": "number"
-				},
-				"gears": {
-					"type": "number"
-				},
-				"controllers": {
-					"type": "number"
-				},
-				"transitions": {
-					"type": "number"
-				}
-			},
-			"required": [
-				"packages",
-				"images",
-				"sounds",
-				"fonts",
-				"movieClips",
-				"components",
-				"displayObjects",
-				"gears",
-				"controllers",
-				"transitions"
-			],
-			"additionalProperties": false
-		},
-		"__type_efd5bc8713": {
-			"type": "object",
-			"properties": {
-				"schemaVersion": {
-					"type": "number",
-					"const": 1
-				},
-				"command": {
-					"type": "string",
-					"const": "inspect"
-				},
-				"success": {
-					"type": "boolean",
-					"const": false
-				},
-				"error": {
-					"$ref": "#/$defs/CliError_53076daab4"
-				},
-				"result": {
-					"$ref": "#/$defs/InspectReport_55a7994c5a"
-				}
-			},
-			"required": [
-				"schemaVersion",
-				"command",
-				"success",
-				"error"
-			],
-			"additionalProperties": false
-		},
 		"CliEnvelope_5faeabe7ff": {
 			"anyOf": [
 				{
@@ -35255,5 +35482,5 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		}
 	],
-	"digest": "6f320adc7d1637fc67c9f7ffa8d18e2614ec37b8fef19a8dae63d4cdb4f1662b"
+	"digest": "d417ab61172d8e62febf74145c333d91b9221ee18d247f816f3db129ee7264df"
 };

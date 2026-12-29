@@ -7,7 +7,9 @@ import type { AuthorHost, AuthorRequest, AuthorResult, Draft } from './runtime/a
 import { prepareNodeOwnership, type VerifiedPublication } from './services/output-ownership.js';
 import type { CommitHost, RecoveryAction } from './services/commit-storage.js';
 import { pendingNodeCommit, recoverNode } from './services/commit-journal.js';
-import { runNodeAuthoring } from './services/authoring-run.js';
+import { prepareNodeDesign } from './services/design-intake.js';
+import type { DesignInput, DesignHost } from './runtime/design.js';
+import { runNodeAuthoring, runRegisteredDesign } from './services/authoring-run.js';
 import { stageNodeDraft } from './services/authoring-draft.js';
 import {
 	preflightNodePublish,
@@ -455,4 +457,35 @@ export function resolveReuse(
 			'resolve',
 		),
 	);
+}
+
+export type {
+	DesignGrant,
+	DesignHost,
+	DesignInput,
+	DesignLayer,
+	DesignManifest,
+	DesignPermission,
+	DesignProvider,
+	DesignResult,
+	DesignSource,
+	DesignVersion,
+	PreparedAsset,
+	AssetOffer,
+} from './runtime/design.js';
+export { grantDesign, readPreparedAsset } from './services/design-intake.js';
+export function prepareDesign(input: DesignInput, host: DesignHost) {
+	return prepareNodeDesign(input, host, (path, project) =>
+		readNodeIndex(
+			path,
+			project,
+			createNodeBackendFileSystem(),
+			project.createRuntime ?? createNodeBackendRuntime,
+			'resolve',
+		),
+	);
+}
+
+export function prepareRegisteredDesign(sourceId: string, host?: DesignHost) {
+	return runRegisteredDesign(sourceId, host, prepareDesign);
 }

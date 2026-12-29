@@ -3,7 +3,15 @@ import { readFile, lstat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { isAlias, isMap, isScalar, parseDocument, visit } from 'yaml';
-import { runAuthoring, type AuthorHost, type AuthorRequest, type AuthorResult } from '@openfairygui/backend/node';
+import { designId } from '@openfairygui/functions';
+import {
+	prepareRegisteredDesign,
+	type DesignHost,
+	runAuthoring,
+	type AuthorHost,
+	type AuthorRequest,
+	type AuthorResult,
+} from '@openfairygui/backend/node';
 import { printJson } from '../utils/json-output.js';
 
 function parseRequest(bytes: Uint8Array): AuthorRequest {
@@ -78,6 +86,27 @@ export function printAuthorResult(command: 'author' | 'publish', result: AuthorR
 }
 
 export function registerAuthorCommand(program: Command): void {
+	program
+		.command('design')
+		.description('Prepare layers and asset metadata using a host-registered design source ID; never edit.')
+		.argument('<sourceId>', 'Registered ID, never a path or URL')
+		.option('--json', 'Print one machine-readable envelope')
+		.action(async (sourceId: string, options: { json?: boolean }) => {
+			if (!designId(sourceId)) throw new InvalidArgumentError('Expected a registered design source ID.');
+			const host = Reflect.get(globalThis, Symbol.for('openfairygui.cli.designHost')) as DesignHost | undefined;
+			const result = await prepareRegisteredDesign(sourceId, host);
+			const blocked = result.status === 'blocked';
+			if (options.json)
+				printJson(
+					'design',
+					result,
+					blocked
+						? { code: 'command_failed', message: 'Design preparation blocked; inspect result.blockers.' }
+						: undefined,
+				);
+			else console.log(JSON.stringify(result, null, 2));
+			process.exitCode = blocked ? 1 : 0;
+		});
 	program
 		.command('author')
 		.description('Plan or draft in isolation; preview needs a bound renderer. Only save and publish may commit.')

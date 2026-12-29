@@ -96,3 +96,21 @@ export {
 	type ReuseCapability,
 } from './authoring/index-project.js';
 export { findReuse, type ReuseQuery, type Candidate } from './authoring/find-reuse.js';
+export {
+	checkDesignLayers,
+	designId,
+	designQuestion,
+	designApprovals,
+	type DesignInput,
+	type DesignLayer,
+	type DesignPermission,
+} from './authoring/design.js';
+export {
+	inspectAssets,
+	prepareAssets,
+	type DesignReuse,
+	type AssetInventory,
+	type AssetOffer,
+	type AssetGrants,
+	type PreparedAsset,
+} from './authoring/assets.js';

@@ -142,7 +142,13 @@ export function generateContract(program = createContractProgram()) {
 		output: dereference(emitter.schema(exported(program, AUTHORING, 'AuthorResult').type), emitter.definitions),
 	};
 	boundInput(author.input, emitter.definitions);
-	const snapshot = { schemaVersion: 2, versions, operations, tools, cli, author, $defs: emitter.definitions };
+	const design = {
+		output: dereference(
+			emitter.schema(exported(program, 'packages/backend/src/runtime/design.ts', 'DesignResult').type),
+			emitter.definitions,
+		),
+	};
+	const snapshot = { schemaVersion: 2, versions, operations, tools, cli, author, design, $defs: emitter.definitions };
 	const guides = exported(program, 'packages/backend/src/diagnostics.ts', 'BACKEND_DIAGNOSTIC_GUIDES');
 	snapshot.diagnostics = constantValue(checker, checker.getTypeOfSymbolAtLocation(guides.symbol, guides.declaration));
 	assert.equal(

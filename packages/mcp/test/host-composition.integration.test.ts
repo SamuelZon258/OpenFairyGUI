@@ -602,3 +602,110 @@ test('MCP blocked preview retains actionable safe node and receiver details', as
 		await Promise.all([client.close(), server.close()]);
 	}
 });
+
+test('same source across hosts: CLI bin and opt-in MCP prepare only the registered ID, no grant or provider override', async (t) => {
+	const { spawnSync } = await import('node:child_process');
+	const { pathToFileURL } = await import('node:url');
+	const { grantDesign } = await import('@openfairygui/backend/node');
+	const name = 'openfairygui_host_design';
+	const layer = {
+		id: 'heading',
+		parentId: null,
+		bounds: [10, 20, 80, 30] as [number, number, number, number],
+		text: 'Hello',
+		style: { fontSize: 18 },
+		confidence: 1,
+		version: 'v1',
+	};
+	const input = { kind: 'screenshot' as const, sourceId: 'demo' };
+	const manifest = {
+		version: 'v1',
+		digest: 'a'.repeat(64),
+		access: [],
+		effects: [],
+		unit: 'project-px',
+		assets: [],
+		fonts: [],
+		offers: [],
+		availableFonts: [],
+	};
+	const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-design-'));
+	t.teardown(() => fs.rm(dir, { recursive: true, force: true }));
+	const module = pathToFileURL(path.resolve('packages/backend/dist/node.mjs')).href;
+	const preload = path.join(dir, 'host.mjs');
+	await fs.writeFile(
+		preload,
+		`import {grantDesign} from '${module}';
+ const source=${JSON.stringify({ input, manifest })};
+ source.provider={async inspect(){return source.manifest},async read(){return [${JSON.stringify(layer)}]}};
+ grantDesign(source,[],()=>true);
+ globalThis[Symbol.for('openfairygui.cli.designHost')]={sources:new Map([['demo',source]])};`,
+	);
+	const run = spawnSync(
+		process.execPath,
+		['--import', pathToFileURL(preload).href, path.resolve('packages/cli/bin/cli.cjs'), 'design', 'demo', '--json'],
+		{ encoding: 'utf8' },
+	);
+	t.is(run.status, 0, run.stdout + run.stderr);
+	const cli = JSON.parse(run.stdout);
+	t.like(cli, { command: 'design', success: true, result: { status: 'prepared', layers: [layer] } });
+	let calls = 0;
+	const source = {
+		input,
+		manifest,
+		provider: {
+			async inspect() {
+				return manifest;
+			},
+			async read() {
+				calls++;
+				return [layer];
+			},
+		},
+	};
+	grantDesign(source, [], () => true);
+	const missing = { input: { ...input, sourceId: 'other' }, manifest };
+	grantDesign(missing, [], () => true);
+	const sources = new Map<string, import('@openfairygui/backend/node').DesignSource>([
+		['demo', source],
+		['other', missing],
+	]);
+	for (const enabled of [false, true]) {
+		const server = createOpenFairyGuiMcpServer({ designHost: enabled ? { sources } : undefined });
+		const client = createMcpTestClient('design');
+		const [ct, st] = InMemoryTransport.createLinkedPair();
+		await Promise.all([client.connect(ct), server.connect(st)]);
+		try {
+			const tool = (await client.listTools()).tools.find((tool) => tool.name === name);
+			t.is(Boolean(tool), enabled);
+			if (!tool) continue;
+			t.truthy(tool.outputSchema);
+			t.deepEqual(Object.keys(tool.inputSchema.properties ?? {}), ['sourceId']);
+			const call = (args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+			for (const args of [
+				{ sourceId: '../x' },
+				{ sourceId: 'https://example.invalid' },
+				{ sourceId: 'unknown' },
+				{ sourceId: 'other' },
+				{ sourceId: 'demo', grant: true },
+				{ sourceId: 'demo', provider: 'x' },
+			])
+				t.true((await call(args)).isError);
+			t.is(calls, 0);
+			const result = await call({ sourceId: 'demo' });
+			t.falsy(result.isError, JSON.stringify(result));
+			t.deepEqual(result.structuredContent, cli.result);
+			source.provider = { ...source.provider };
+			grantDesign(source, [], () => true);
+			t.true((await call({ sourceId: 'demo' })).isError);
+			const replacement = { ...source };
+			grantDesign(replacement, [], () => true);
+			sources.set('demo', replacement);
+			t.true((await call({ sourceId: 'demo' })).isError);
+			t.is(calls, 1);
+		} finally {
+			await client.close();
+			await server.close();
+		}
+	}
+});

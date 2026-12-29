@@ -1,4 +1,4 @@
-import type { AuthorResult } from '@openfairygui/backend/node';
+import type { AuthorResult, DesignResult } from '@openfairygui/backend/node';
 import type { ProjectValidationReport } from '@openfairygui/core';
 import type { InspectReport } from '@openfairygui/functions';
 import type { PublishNodeResult } from '@openfairygui/functions/node';
@@ -46,6 +46,7 @@ export interface TransactionReport {
 }
 export interface CliCommandResults {
 	author: AuthorResult;
+	design: DesignResult;
 	tx: never;
 	'tx preflight': TransactionReport;
 	'tx apply': TransactionReport;

@@ -36,6 +36,8 @@ Functions 的 `indexProject(project, key)` 从可读 UAM 重建项目索引，`k
 
 Backend Node 的 `readAuthoringIndex` 用宿主指定的分支（空串为主干）打开新的已保存工程会话，核对授权范围和源文件清单。使用前，将原查询和明确选定的 `{key, identity}` 交给 `resolveReuse`：它重新读取、验证并核对同一页，不信任缓存中的 `usable`。来源、分支或授权过期必须重新调查。匹配结果和图片缩略图索引都不授予读取素材、修改共享定义或发布的权限；仍需独立的宿主授权与事务检查。
 
+设计准备独立于编辑。Functions 校验结构化图层、单位转换后的矩形和父子关系，`inspectAssets` 只调查需求和候选，`prepareAssets` 仅在无阻塞项时调用宿主暂存。Backend Node 的 [设计输入契约](./guide/contracts.md#设计准备) 把登记源、适配器、版本、摘要和实时授权绑定在一起；已有组件和图片经新会话复查。CLI 和 MCP 只传登记 ID，拿不到宿主路径、凭据或原始像素。此入口不生成编辑操作。
+
 高层 `author` 入口由 Backend Node 宿主协调：仅复制所选 `.fairy`、`settings`、`assets` 与 `assets_<分支>`，在私有副本中通过 Functions 的 `compileIntent` 生成同一批 UAM 操作。CLI 和显式注入的 MCP 共用[隔离创作契约](./guide/contracts.md)。除会话 revision 外还核对源和授权摘要。要求源可逐字节重写、验证完整且有效、实际差异与预演的目标文件一致、回读模型与已应用模型一致；非规范格式也可能被保守拒绝。预演和暂存不运行项目插件。副本不是系统沙箱。
 
 创作编译器按资源身份检查原生组件依赖。滚动区域只追踪启用的资源；`clearOnPublish` 只清除 Loader 基础 URL，不取消 Icon Gear 或嵌套覆盖。编译器保守检查所有可选页面和未覆盖页面的默认图标，不只看编辑器当前页；保留对未清除 Loader3D 基础 URL 的检查。这是静态预检，不等于运行时验证。

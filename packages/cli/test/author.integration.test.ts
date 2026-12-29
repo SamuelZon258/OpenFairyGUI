@@ -1250,3 +1250,22 @@ test.serial('CLI blocked preview retains actionable safe node and receiver detai
 	t.false(JSON.stringify(result).includes('private/'));
 	t.deepEqual(await liveTree(root), before);
 });
+
+test('design launcher: help, JSON errors, no host by default, no path, URL or authority flags', (t) => {
+	const invoke = (...args: string[]) => spawnSync(process.execPath, [cli, 'design', ...args], { encoding: 'utf8' });
+	t.regex(invoke('--help').stdout, /registered design source ID/);
+	for (const args of [[], ['../file'], ['https://example.invalid'], ['one', 'two'], ['one', '--upload']]) {
+		const run = invoke(...args, '--json');
+		t.is(run.status, 2, run.stdout + run.stderr);
+		t.false(run.stdout.includes('example.invalid'));
+		t.like(JSON.parse(run.stdout), { command: 'design', success: false, error: { code: 'invalid_arguments' } });
+	}
+	const run = invoke('missing', '--json');
+	t.is(run.status, 1);
+	t.like(JSON.parse(run.stdout), {
+		schemaVersion: 1,
+		command: 'design',
+		success: false,
+		result: { status: 'blocked', layers: [], assets: [] },
+	});
+});

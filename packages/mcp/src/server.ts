@@ -2,6 +2,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
 	createNodeBackendRuntime,
+	prepareRegisteredDesign,
+	type DesignHost,
 	runAuthoring,
 	runSavedPublish,
 	type AuthorResult,
@@ -56,6 +58,8 @@ export const DEFAULT_INSTRUCTIONS = [
 ].join('\n');
 
 export interface CreateOpenFairyGuiMcpServerOptions {
+	/** Separate intake only; no project, service or credential arguments. */
+	designHost?: DesignHost;
 	/** Opt-in host authority, independent of the low-level runtime and publish hook. */
 	authorHost?: Omit<AuthorHost, 'planId'>;
 	/** Separate opt-in: publish saved sources using only the host's fixed scope. */
@@ -179,6 +183,46 @@ export function createOpenFairyGuiMcpServer(options: CreateOpenFairyGuiMcpServer
 	);
 
 	registerOpenFairyGuiBackendResources(server, runtime);
+	if (options.designHost) {
+		const host = options.designHost;
+		const registered = new Map(
+			[...host.sources].map(([id, source]) => [id, { source, provider: source.provider }]),
+		);
+		const output = contractObjectSchema(CONTRACT_SNAPSHOT.design.output);
+		server.registerTool(
+			'openfairygui_host_design',
+			{
+				title: 'Prepare a registered design',
+				description:
+					'Prepare structured layers and staged asset metadata only. May use services explicitly approved by the host; never edits the project.',
+				inputSchema: z.strictObject({ sourceId: z.string().min(1).max(96) }),
+				outputSchema: compactToolSchema(() => output, 'output'),
+				_meta: { 'openfairygui/contractDigest': CONTRACT_SNAPSHOT.digest },
+				annotations: {
+					readOnlyHint: false,
+					destructiveHint: false,
+					idempotentHint: false,
+					openWorldHint: true,
+				},
+			},
+			async ({ sourceId }) => {
+				const registration = registered.get(sourceId);
+				const result = await prepareRegisteredDesign(
+					sourceId,
+					registration &&
+						registration.source === host.sources.get(sourceId) &&
+						registration.provider === registration.source.provider
+						? host
+						: undefined,
+				);
+				return {
+					isError: result.status === 'blocked',
+					structuredContent: { ...result },
+					content: [{ type: 'text' as const, text: result.blockers[0]?.code ?? result.status }],
+				};
+			},
+		);
+	}
 	if (options.authorHost) {
 		const host = options.authorHost;
 		// Registration caps authority; a live grant may be revoked but not enlarged behind the advertised tool.

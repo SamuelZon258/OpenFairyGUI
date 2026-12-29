@@ -50,6 +50,17 @@ Exit codes are 0 for success, 1 for workflow failure, 2 for argument errors and 
 
 `packages/cli/src/contracts.ts` owns output types. Generation covers all command paths, including parser-only `ofgui`/`docs` failures. `test:repo` checks registration coverage and installed consumers validate actual outputs against generated schemas. Read `ofgui docs schema cli/validate --json` or `ofgui docs cat "cli/docs cat" --json`; the self-contained schema is in `result.text`. MCP exposes `openfairygui://docs/cli/{command}`, with spaces encoded as `%20`. Type collection adds no runtime Backend-to-CLI dependency.
 
+## Design preparation
+
+`ofgui design <sourceId> --json` and the opt-in `openfairygui_host_design` tool (`{sourceId}` only) call Backend Node's `prepareRegisteredDesign`. Use `createOpenFairyGuiMcpServer({ designHost })` or a trusted CLI preload setting `globalThis[Symbol.for('openfairygui.cli.designHost')]`. Use a registered ID of 1–96 letters, digits, underscores or hyphens, never paths, links, credentials or grant arguments. CLI `result` and MCP `structuredContent` carry `DesignResult`; see `ofgui docs schema cli/design --json` and `getInstalledContractSnapshot().design.output`. This adds no Backend session method.
+
+In the same instance of `@openfairygui/backend/node`, register a `DesignSource` in `designHost.sources`, call `grantDesign(source, permissions, authorized)`, then `prepareDesign(source.input, designHost)`. The input is `{kind, sourceId}` where `kind` is `intent`, `component`, `screenshot`, `lanhu` or `psd`. The agent turns natural language into explicit intent first. The host binds the actual input and adapter; there is no built-in vision model, online service or general PSD decoder. Adapters must supply only public layer text, identifiers and styles, never private data in these fields.
+
+- The manifest declares version, source SHA-256, `unit: 'project-px'`, unrepresented `effects`, known `assets`, `fonts`, `availableFonts`, `offers` and required `access`. `inspect` is a free, local, read-only check. `read` must verify the actual input and return layers with integer `[x,y,width,height]`, unique IDs and parent IDs (`null` at roots). Supported styles are `font`, `fontSize` and `color`. Stale sources, unknown units, unsupported effects, missing parents and cycles block preparation. Providers must declare all known requirements even when `read` itself costs money.
+- `cost`, `upload`, `network`, `generate` and `placeholder` are separate opt-ins. Hosts enforce actual budgets, outbound scope and usage counts. `authorized()` must remain live; adapters recheck `grant.current()` before deferred actions. Known independent gaps are collected before preparation. A gap discoverable only after authorized reading stops further work without expanding permission or trying other sources.
+- Each asset alias prefers project, design slice, designated library, generation, then placeholder. Ties require explicit selection. Project sources require a bound project host, the original query and an explicit `{key, identity}`. `shared: false` is not mutation authority. A confined `acquire` returns versioned RGBA8. Dimensions and pixel SHA-256 are checked; only generated content and placeholders may pin the first acquired digest. Placeholders stay labeled, not treated as final assets.
+- `blocked` returns no partial layers or assets. On `prepared`, `layer.asset` matches `assets[].ref`; assets contain only an opaque reference, digest, dimensions and source. Hosts can recheck and copy pixels via `readPreparedAsset(ref, designHost)`. The memory stage holds at most 16 MiB per batch and 16 batches totaling at most 32 MiB of pixels per host. Eviction, renewed authorization or process exit requires fresh preparation. CLI handles cannot be read directly in another process. Preparation does not edit, save or grant subsequent use or publication rights.
+
 ## Isolated authoring contract
 
 `intent` is the request data from the [CLI example](./getting-started.md). The Node host configures allowed roots, separate private storage and an authorization version. Update `permissionId` whenever permission changes. Use an absolute `privateRoot` with an existing trusted parent. The host owns ACLs and retention. On POSIX an existing store must belong to the current user and deny group/other permissions. Links, overlapping storage and known session locks block staging.
@@ -185,7 +196,7 @@ A preview reserves no revision and does not guarantee later apply/save or public
 The tables summarize top-level parameters only; read schemas for nested fields and concrete results. SHA-256 identifies generated contract content, not a package version.
 
 <!-- contracts:start -->
-SHA-256: `6f320adc7d1637fc67c9f7ffa8d18e2614ec37b8fef19a8dae63d4cdb4f1662b`
+SHA-256: `d417ab61172d8e62febf74145c333d91b9221ee18d247f816f3db129ee7264df`
 
 | Operation | Parameters (`?` = optional) |
 |---|---|
@@ -255,15 +266,16 @@ SHA-256: `6f320adc7d1637fc67c9f7ffa8d18e2614ec37b8fef19a8dae63d4cdb4f1662b`
 | CLI command | Installed output schema |
 |---|---|
 | `publish` | `cli/publish` |
+| `design` | `cli/design` |
 | `validate` | `cli/validate` |
 | `restore` | `cli/restore` |
 | `author` | `cli/author` |
+| `inspect` | `cli/inspect` |
 | `tx` | `cli/tx` |
 | `tx preflight` | `cli/tx preflight` |
 | `tx apply` | `cli/tx apply` |
 | `ofgui` | `cli/ofgui` |
 | `docs` | `cli/docs` |
-| `inspect` | `cli/inspect` |
 | `doctor` | `cli/doctor` |
 | `backend-capabilities` | `cli/backend-capabilities` |
 | `docs ls` | `cli/docs ls` |

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { isDeepStrictEqual as equal } from 'node:util';
 import type { UamComponentResource, UamProject } from '@openfairygui/core/uam';
-import { isPublishPath, type Blocker, type PublishPlan } from '@openfairygui/functions';
+import { designId, isPublishPath, type Blocker, type PublishPlan } from '@openfairygui/functions';
 import {
 	inspectOutput,
 	runPublisher,
@@ -11,6 +11,8 @@ import {
 } from '@openfairygui/functions/node';
 import type { BackendFileSystem } from '../runtime.js';
 import type { AuthorHost, AuthorRequest, AuthorResult, AuthorWorkflow, Draft } from '../runtime/authoring.js';
+import type { DesignInput, DesignHost, DesignResult } from '../runtime/design.js';
+import { designBlocked } from './design-intake.js';
 import { authorEvidence, draftOrigin, requestData, stageNodeDraft } from './authoring-draft.js';
 import { authorize, inventory } from './authoring-storage.js';
 import { commitChanges, CommitOutcomeError } from './commit-journal.js';
@@ -42,6 +44,22 @@ import { preflightNodePublish, type PublishPreflight } from './publish-preflight
 function issue(code: string, target: string, next: string): Blocker {
 	return { code, target, next, candidates: [] };
 }
+
+/** Registered intake is preparation only. Never pass a design ID to the editing or publishing paths. */
+export async function runRegisteredDesign(
+	sourceId: string,
+	host: DesignHost | undefined,
+	prepare: (input: DesignInput, host: DesignHost) => Promise<DesignResult>,
+): Promise<DesignResult> {
+	try {
+		const source = designId(sourceId) && host?.sources.get(sourceId);
+		if (host && source && source.input.sourceId === sourceId) return await prepare(source.input, host);
+	} catch {
+		/* Registration failures are private. */
+	}
+	return designBlocked(issue('source_unavailable', 'design', 'Choose a registered design source ID.'));
+}
+
 function blocked(...blockers: Blocker[]): AuthorResult {
 	return { status: 'blocked', blockers, evidence: [] };
 }
