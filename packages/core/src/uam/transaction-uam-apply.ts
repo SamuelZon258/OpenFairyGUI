@@ -392,16 +392,17 @@ function applyUamNativeOperation(project: UamProject, operation: UamTransactionO
 		case 'removeGear': {
 			const gears = findDisplayNodeSpecWithPath(project, operation.selector)?.node.gears;
 			if (!gears) throw new Error('Missing gear owner.');
-			if (operation.kind !== 'addGear' && operation.kind !== 'addLookGear') {
-				const index = gears.findIndex(
-					(gear) =>
-						gear.kind === operation.selector.kind &&
-						gear.controllerName === operation.selector.controllerName,
-				);
-				if (index < 0) throw new Error('Missing gear.');
-				gears.splice(index, 1);
+			if (operation.kind === 'addGear' || operation.kind === 'addLookGear') {
+				gears.push(structuredClone(operation.gear));
+				return;
 			}
-			if ('gear' in operation) gears.push(structuredClone(operation.gear));
+			const index = gears.findIndex(
+				(gear) =>
+					gear.kind === operation.selector.kind && gear.controllerName === operation.selector.controllerName,
+			);
+			if (index < 0) throw new Error('Missing gear.');
+			if ('gear' in operation) gears[index] = structuredClone(operation.gear);
+			else gears.splice(index, 1);
 			return;
 		}
 		// Mixed preflight checks URLs against the same component names and primary files as Document.

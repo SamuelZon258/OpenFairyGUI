@@ -361,13 +361,17 @@ function replaceGearOnDisplayNode(
 	selector: UamGearSelector,
 	gear: UamGearBinding,
 ): void {
-	node.removeGear(resolveUniqueGear(node, selector));
+	const previous = resolveUniqueGear(node, selector);
 	resolveUniqueController(component, {
 		packageId: selector.packageId,
 		componentResourceId: selector.componentResourceId,
 		controllerName: selector.controllerName,
 	});
+	// GObject only appends gears. Move the existing suffix behind the replacement, in order.
+	const gears = node.listGears();
 	materializeUamGear(doc, component, node, gear);
+	node.removeGear(previous);
+	for (const sibling of gears.slice(gears.indexOf(previous) + 1)) node.removeGear(sibling).addGear(sibling);
 }
 
 /** A mixed directory move must see all original bindings, not partially rewritten Document children. */

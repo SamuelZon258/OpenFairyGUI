@@ -19,7 +19,7 @@ import {
 	isValidUamComponentInstanceProperties,
 	isValidUamComponentPropertyOverride,
 } from '../src/uam/property-rules/component-instance.js';
-import { canApplyOperationsInUam } from '../src/uam/transaction-uam-apply.js';
+import { applyUamNativeOperations, canApplyOperationsInUam } from '../src/uam/transaction-uam-apply.js';
 import {
 	createControllerModel,
 	createLifecycleComponent,
@@ -66,6 +66,31 @@ function parityProject() {
 	resource.component.controllers.push(createControllerModel());
 	resource.component.displayList[1]!.gears.push(createLookGear());
 	return project;
+}
+
+for (const kind of ['updateGear', 'updateLookGear'] as const) {
+	test(`${kind} preserves the edited slot and siblings in projection and Document, replay and inverse`, (t) => {
+		const project = parityProject();
+		const gears = (model: typeof project) => {
+			const owner = model.packages[0]!.resources.find((entry) => entry.id === selector.componentResourceId)!;
+			if (owner.kind !== 'component') throw new Error('Missing parity component');
+			return owner.component.displayList.find((node) => node.id === 'n1')!.gears;
+		};
+		const siblings = createNonLookGears();
+		gears(project).unshift(siblings[0]!);
+		gears(project).push(siblings[2]!, siblings[6]!);
+		const expected = [...gears(project)];
+		expected[1] = createLookGear('state', 0.2);
+		const target = { ...selector, displayNodeId: 'n1', controllerName: 'state', kind: 'look' as const };
+		const edit: UamTransactionOperation = { kind, selector: target, gear: createLookGear('state', 0.2) };
+		t.deepEqual(validateTransactionSupport(project, [edit]), []);
+		for (const apply of [applyUamNativeOperations, applyUamTransaction]) {
+			const changed = apply(project, [edit]);
+			t.deepEqual(gears(changed), expected);
+			t.deepEqual(apply(changed, [edit]), changed);
+			t.deepEqual(gears(apply(changed, [{ kind, selector: target, gear: createLookGear() }])), gears(project));
+		}
+	});
 }
 
 test('native and mixed Document batches preserve the same properties and existing behavior bindings', (t) => {
