@@ -5,6 +5,7 @@ import { prepareAssets, findReuse, type DesignLayer, type DesignInput, type Asse
 import test from 'ava';
 import {
 	grantDesign,
+	createNodeBackendRuntime,
 	prepareDesign,
 	readPreparedAsset,
 	readAuthoringIndex,
@@ -556,4 +557,135 @@ test('invalid provider data and malformed manifest cannot run getters or grant u
 	f.grant();
 	t.is((await f.run()).status, 'blocked');
 	t.deepEqual(f.calls, []);
+});
+
+for (const boundary of ['read', 'acquire', 'release'] as const) {
+	test(`source drift during project validation stops ${boundary} and the final probe respects revocation`, async (t) => {
+		const { host, root } = await authorFixture(t);
+		const projectHost = { ...host, branch: '' };
+		const query = { targetPackageId: 'bag00001', purpose: 'component' } as const;
+		const [{ key, identity }] = findReuse(await readAuthoringIndex(root, projectHost), query);
+		for (const fault of ['digest', 'revoke']) {
+			const f = fixture('component', [{ ...layer, asset: 'gold' }]);
+			f.source.manifest.component = { query, selection: { key, identity } };
+			f.source.manifest.access = ['cost'];
+			f.source.manifest.offers = [{ ...icon, access: ['cost'] }];
+			let releasing = false,
+				changed = false;
+			f.source.project = {
+				projectPath: root,
+				host: {
+					...projectHost,
+					createRuntime(options) {
+						if (boundary === 'read' || (boundary === 'acquire' && f.calls.includes('read')) || releasing) {
+							changed = true;
+							if (fault === 'digest') f.version.digest = sum('changed during validation');
+						}
+						return createNodeBackendRuntime(options);
+					},
+				},
+			};
+			f.provider.inspect = async () => {
+				if (changed && fault === 'revoke') f.revoke();
+				return { ...f.version };
+			};
+			f.grant('cost');
+			const result = await f.run();
+			if (boundary === 'release') {
+				t.is(result.status, 'prepared');
+				releasing = true;
+				await t.throwsAsync(readPreparedAsset(result.assets[0].ref, f.host), {
+					message: 'Prepared asset unavailable',
+				});
+				t.deepEqual(f.calls, ['read', 'slice']);
+			} else {
+				t.is(result.status, 'blocked');
+				t.deepEqual(result.assets, []);
+				t.deepEqual(f.calls, boundary === 'read' ? [] : ['read']);
+			}
+			t.true(changed);
+		}
+	});
+}
+
+for (const reason of ['stale', 'revoked']) {
+	test(`${reason} binding surveys only current requirements without permissions or provider actions`, async (t) => {
+		const f = fixture('lanhu');
+		f.provider.inspect = async () => {
+			f.calls.push('inspect');
+			return f.version;
+		};
+		const requirements = {
+			assets: ['gold', 'silver'],
+			fonts: ['Missing'],
+			access: ['cost', 'upload'],
+			offers: [{ ...icon, asset: 'silver', access: ['network'] }],
+		};
+		if (reason === 'revoked') Object.assign(f.source.manifest, requirements);
+		f.grant('cost', 'upload', 'network');
+		if (reason === 'revoked') f.revoke();
+		else Object.assign(f.source.manifest, requirements);
+		const result = await f.run();
+		t.is(result.status, 'blocked');
+		t.deepEqual(result.blockers.map((b) => `${b.code}:${b.target}`).sort(), [
+			'asset_missing:gold',
+			'cost_approval:design',
+			'design_approval:design',
+			'font_missing:Missing',
+			'network_approval:silver',
+			'upload_approval:design',
+		]);
+		t.deepEqual(f.calls, []);
+	});
+}
+
+test('ambiguous highest priority offers ask only unavoidable explicit and implicit approvals', async (t) => {
+	const f = fixture('intent');
+	f.source.manifest.assets = ['coin', 'frame', 'marker'];
+	f.source.manifest.offers = [
+		{ ...icon, asset: 'coin', source: 'library', access: ['cost', 'upload', 'network'] },
+		{ ...icon, asset: 'coin', source: 'library', version: 'other', access: ['upload', 'cost'] },
+		{ ...icon, asset: 'coin', source: 'generated' },
+		{ ...icon, asset: 'frame', source: 'generated', access: ['network'] },
+		{ ...icon, asset: 'frame', source: 'generated', version: 'other', access: ['cost'] },
+		{ ...icon, asset: 'marker', source: 'placeholder' },
+		{ ...icon, asset: 'marker', source: 'placeholder', version: 'other' },
+	];
+	f.grant();
+	const result = await f.run();
+	t.deepEqual(result.blockers.map((b) => `${b.code}:${b.target}`).sort(), [
+		'asset_ambiguous:coin',
+		'asset_ambiguous:frame',
+		'asset_ambiguous:marker',
+		'cost_approval:coin',
+		'generate_approval:frame',
+		'placeholder_approval:marker',
+		'upload_approval:coin',
+	]);
+	f.grant('cost', 'upload', 'generate', 'placeholder');
+	t.deepEqual(
+		(await f.run()).blockers.map((b) => b.code),
+		Array(3).fill('asset_ambiguous'),
+	);
+	t.deepEqual(f.calls, ['read', 'read']);
+});
+
+test('invalid records preserve independent diagnostics on both sides without traversing a broken forest', async (t) => {
+	const f = fixture('psd', [
+		{ ...layer, style: { shadow: 'soft' }, asset: 'gold' },
+		layer,
+		{ ...layer, id: 'bad', bounds: [0, 0, 0, 1] },
+		{ ...layer, id: 'last', parentId: 'bad', version: 'r4', style: { glow: 1 } },
+	]);
+	f.source.manifest.offers = [{ ...icon, access: ['cost'] }];
+	f.grant('cost');
+	const result = await f.run();
+	t.deepEqual(result.blockers.map((b) => `${b.code}:${b.target}`).sort(), [
+		'invalid_layers:design',
+		'stale_design:last',
+		'unsupported_effect:badge',
+		'unsupported_effect:last',
+	]);
+	t.deepEqual(f.calls, ['read']);
+	t.deepEqual(result.assets, []);
 });

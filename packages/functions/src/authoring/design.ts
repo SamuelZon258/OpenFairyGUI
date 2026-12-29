@@ -79,7 +79,6 @@ export function checkDesignLayers(layers: DesignLayer[], version?: string): Bloc
 		if (
 			!record(layer, ['id', 'parentId', 'bounds', 'text', 'style', 'asset', 'confidence', 'version']) ||
 			!designId(layer.id) ||
-			parents.has(layer.id) ||
 			(layer.parentId !== null && !designId(layer.parentId)) ||
 			!tuple(layer.bounds, 4) ||
 			!layer.bounds.every(Number.isSafeInteger) ||
@@ -91,7 +90,7 @@ export function checkDesignLayers(layers: DesignLayer[], version?: string): Bloc
 			(layer.text !== undefined && !display(layer.text)) ||
 			(layer.asset !== undefined && !designId(layer.asset))
 		)
-			return [invalid()];
+			continue;
 		parents.set(layer.id, layer.parentId);
 		version ??= layer.version;
 		if (!designId(layer.version) || layer.version !== version)
@@ -103,6 +102,8 @@ export function checkDesignLayers(layers: DesignLayer[], version?: string): Bloc
 				designQuestion('unsupported_effect', layer.id, 'Resolve the unsupported text style or effect.'),
 			);
 	}
+	// A skipped record or duplicate ID leaves an incomplete graph. Keep the independent diagnostics only.
+	if (parents.size !== layers.length) return [...blockers, invalid()];
 	const done = new Set<string>();
 	for (const id of parents.keys()) {
 		const path = new Set<string>();

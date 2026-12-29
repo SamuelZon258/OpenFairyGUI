@@ -136,7 +136,10 @@ export async function prepareNodeDesign(
 				designQuestion('source_unavailable', 'design', 'Choose a registered design source ID.'),
 			);
 		const binding = grants.get(source);
-		const { manifest, permissions } = binding ?? { manifest: data(source.manifest), permissions: [] };
+		const current = () => host.sources.get(sourceId) === source && binding?.current() === true;
+		const approved = current();
+		const { manifest, permissions } =
+			approved && binding ? binding : { manifest: data(source.manifest), permissions: [] };
 		const { provider, project } = source;
 		const { version, digest, component } = manifest;
 		const lists = [
@@ -159,7 +162,6 @@ export async function prepareNodeDesign(
 					'Use bounded lists of requirements, offers and explicit access declarations.',
 				),
 			);
-		const current = () => host.sources.get(sourceId) === source && binding?.current() === true;
 		const requireCurrent = () => {
 			if (!current()) throw new Error('Design authorization changed');
 		};
@@ -170,7 +172,7 @@ export async function prepareNodeDesign(
 			current,
 		});
 		const blockers: Blocker[] = [];
-		if (!binding || !current())
+		if (!approved)
 			blockers.push(designQuestion('design_approval', 'design', 'Bind a live grant for the selected source.'));
 		if (!provider || typeof provider.inspect !== 'function' || typeof provider.read !== 'function')
 			blockers.push(
@@ -242,10 +244,12 @@ export async function prepareNodeDesign(
 			const index = await checkProject();
 			if (index && inspectAssets(layers, index, inventory).blockers.length)
 				throw new Error('Asset selection changed');
+			// The independent design source can change while the project session is open.
+			if (index) await checkSource();
 			requireCurrent();
 		}
 		let index: ProjectIndex | undefined;
-		if (current()) {
+		if (approved) {
 			if (provider) {
 				try {
 					await checkSource();
@@ -264,6 +268,7 @@ export async function prepareNodeDesign(
 		const known = inspectAssets([], index, inventory);
 		if (blockers.length || !provider || (manifest.access.length && known.blockers.length))
 			return designBlocked(...blockers, ...known.blockers);
+		if (index) await checkSource();
 		requireCurrent();
 		try {
 			layers = data(await provider.read({ ...input }, grant(manifest.access)));

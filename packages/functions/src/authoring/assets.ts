@@ -111,16 +111,20 @@ export function inspectAssets(layers: DesignLayer[], index: ProjectIndex | undef
 			);
 			continue;
 		}
-		if (choices.length !== 1) {
-			blockers.push(designQuestion('asset_ambiguous', asset, 'Choose one exact source.'));
-			continue;
-		}
 		const [offer] = choices;
-		const { width, height, digest } = offer;
-		const access = [...offer.access];
+		// Tied offers share their source kind, but not necessarily their explicit permissions.
+		let access = [...offer.access];
+		if (choices.length > 1) {
+			blockers.push(designQuestion('asset_ambiguous', asset, 'Choose one exact source.'));
+			access = [...new Set(access)].filter((permission) =>
+				choices.every((choice) => choice.access.includes(permission)),
+			);
+		}
 		if (source === 'generated') access.push('generate');
 		if (source === 'placeholder') access.push('placeholder');
 		blockers.push(...designApprovals(access, grants.permissions, asset));
+		if (choices.length > 1) continue;
+		const { width, height, digest } = offer;
 		if (
 			!designId(offer.version) ||
 			![width, height].every((x) => Number.isSafeInteger(x) && x > 0) ||
