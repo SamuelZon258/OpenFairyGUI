@@ -1014,3 +1014,32 @@ test('direct moveResource keeps enabled high-resolution slots on the final batch
 	project.settings.publish.includeHighResolution = 2;
 	t.notThrows(() => applyUamTransaction(project, [move('icon')]));
 });
+
+for (const behavior of ['gear', 'transition']) {
+	test(`sibling removal cannot hide an unchanged ${behavior} URL during an image name swap`, (t) => {
+		const { project, component, transition, node, gear } = behaviorImageProject('ui://Shared/blue');
+		const shared = project.packages[1]!;
+		const blue = shared.resources[0]!;
+		if (blue.kind !== 'image') throw new Error('Missing blue image');
+		shared.resources.push({ ...blue, id: 'two', name: 'red', fileName: 'red.png', sourcePath: '/images/red.png' });
+		const operations: UamTransactionOperation[] = [];
+		if (behavior === 'gear') {
+			node.gears.push(createLookGear(), gear);
+			operations.push({
+				kind: 'removeGear',
+				selector: { ...imageSelector, kind: 'look', controllerName: 'state' },
+			});
+		} else {
+			component.component.transitions.push({ ...createTransitionModel(), name: 'other' }, transition);
+			operations.push({ kind: 'removeTransition', selector: { ...host, transitionName: 'other' } });
+		}
+		t.notThrows(() => applyUamTransaction(project, operations));
+		operations.push(
+			{ kind: 'renameResource', selector: icon, newName: 'red' },
+			{ kind: 'renameResource', selector: { ...icon, resourceId: 'two' }, newName: 'blue' },
+		);
+		const before = structuredClone(project);
+		t.throws(() => applyUamTransaction(project, operations), { message: /ui:\/\/Shared\/blue/ });
+		t.deepEqual(project, before);
+	});
+}

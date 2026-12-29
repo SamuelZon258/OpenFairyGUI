@@ -306,7 +306,7 @@ function collectProjectedResourceReferenceIssues(
 				for (const [gearIndex, gear] of node.gears.entries()) {
 					for (const [referenceIndex, reference] of collectUiReferences(gear).entries()) {
 						pushMissingUi(
-							`${nodeKey}/gears/${gearIndex}/${reference}`,
+							`${nodeKey}/gears/${gear.kind}/${gear.controllerName}/${reference}`,
 							`${nodePath}.gears.${gearIndex}.${referenceIndex}`,
 							reference,
 							resourceKinds,
@@ -322,7 +322,7 @@ function collectProjectedResourceReferenceIssues(
 					] as const) {
 						for (const [referenceIndex, reference] of collectUiReferences(value).entries()) {
 							pushMissingUi(
-								`${describeValue(pkg.id)}/${describeValue(resource.id)}/transitions/${transitionIndex}/${itemIndex}/${field}/${reference}`,
+								`${describeValue(pkg.id)}/${describeValue(resource.id)}/transitions/${transition.name}/${itemIndex}/${field}/${reference}`,
 								`${componentPath}.transitions.${transitionIndex}.items.${itemIndex}.${field}.${referenceIndex}`,
 								reference,
 								resourceKinds,
