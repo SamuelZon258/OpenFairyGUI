@@ -6,6 +6,8 @@ import { normalizeComparablePath } from '../path-policy.js';
 import type { BackendFileSystem } from '../runtime.js';
 import { hash, inventory } from './authoring-storage.js';
 import {
+	bootstrapRevision,
+	encodeJournal,
 	context,
 	digest,
 	directory,
@@ -29,20 +31,36 @@ import { SessionOperationQueue } from './session-operation-queue.js';
 
 const queue = new SessionOperationQueue();
 type Guard = () => void;
-export class CommitInterruptedError extends Error {
+const outcomes = { commit: 'committed', rollback: 'rolledBack', undo: 'undone', redo: 'redone' } as const;
+type InstalledOutcome = (typeof outcomes)[keyof typeof outcomes];
+/** The operation rejected. A known outcome describes the installed head, not durability or successful release. */
+export class CommitOutcomeError extends Error {
+	releaseError?: unknown;
+	recoveryError?: unknown;
 	constructor(
 		readonly id: string,
-		readonly unrecovered: string[],
+		readonly outcome: InstalledOutcome | 'unknown',
 		cause: unknown,
+		readonly unrecovered: string[] = [],
 	) {
-		super('Recovery required. Retain the draft and private transaction directory.', { cause });
+		super(
+			outcome === 'unknown'
+				? 'Recovery required. Retain the draft and private transaction directory.'
+				: 'Operation failed; journal outcome installed.',
+			{ cause },
+		);
 	}
 }
-async function exclusive<T>(
+export class CommitInterruptedError extends CommitOutcomeError {
+	constructor(id: string, unrecovered: string[], cause: unknown) {
+		super(id, 'unknown', cause, unrecovered);
+	}
+}
+async function exclusive(
 	host: CommitHost,
 	id: string,
 	action: 'commit' | RecoveryAction,
-	work: (guard: Guard) => Promise<T>,
+	work: (guard: Guard) => Promise<InstalledOutcome>,
 ) {
 	ensure(uuid(id) && typeof host.acquireExclusive === 'function');
 	const grant = grants(host);
@@ -56,12 +74,26 @@ async function exclusive<T>(
 			ensure(lease.current() === true && grants(host) === grant, 'Exclusive commit authorization lost.');
 			lost = false;
 		}
+		let outcome: InstalledOutcome | undefined;
+		let primary: unknown;
 		try {
 			guard();
-			return await work(guard);
-		} finally {
-			await lease.release();
+			outcome = await work(guard);
+		} catch (error) {
+			primary = error;
 		}
+		try {
+			await lease.release();
+		} catch (error) {
+			const failure =
+				primary instanceof CommitOutcomeError
+					? primary
+					: new CommitOutcomeError(id, outcome ?? 'unknown', outcome ? error : primary);
+			failure.releaseError = error;
+			throw failure;
+		}
+		if (!outcome) throw primary;
+		return id;
 	});
 }
 async function syncDirectory(dir: string) {
@@ -79,9 +111,19 @@ async function create(file: string, data: Buffer | string, guard: Guard) {
 	await fs.writeFile(file, data, { flag: 'wx', mode: 0o600, flush: true });
 }
 async function persist(ctx: Context, state: Journal, guard: Guard) {
-	state.revision = randomUUID();
+	const bootstrap = state.revision ? undefined : await bootstrapRevision(ctx);
+	state.revision = bootstrap ?? randomUUID();
 	const temp = path.join(ctx.journalRoot, state.revision + '.tmp');
-	await create(temp, JSON.stringify({ state, checksum: digest(state) }), guard);
+	if (bootstrap) {
+		// A crash may have left complete bytes before the original flush. Discovery itself never writes.
+		guard();
+		const handle = await fs.open(temp, 'r+');
+		try {
+			await handle.sync();
+		} finally {
+			await handle.close();
+		}
+	} else await create(temp, encodeJournal(state), guard);
 	guard();
 	await fs.rename(temp, path.join(ctx.journalRoot, 'state.json'));
 	await syncDirectory(ctx.journalRoot);
@@ -147,7 +189,7 @@ async function reconcile(ctx: Context, tx: Transaction, pending: Pending) {
 			}
 		}
 	if (conflicts.size)
-		throw new CommitInterruptedError(tx.id, [...conflicts], new Error('Conflicting live contents.'));
+		throw await interrupted(ctx, tx, pending.action, new Error('Conflicting live contents.'), undefined, conflicts);
 	pending.count = count;
 	pending.inFlight = false;
 }
@@ -206,33 +248,65 @@ async function replay(ctx: Context, state: Journal, tx: Transaction, guard: Guar
 	}
 	await reconcile(ctx, tx, pending);
 	finish(state, pending);
-	await persist(ctx, state, guard);
+	const outcome = outcomes[state.last!.action];
+	try {
+		await persist(ctx, state, guard);
+	} catch (error) {
+		// A rejected sync does not imply the head rename failed. Only this exact revision proves installation.
+		let head: Journal;
+		try {
+			head = await readJournal(ctx);
+		} catch (readError) {
+			throw await interrupted(ctx, tx, pending.action, error, readError);
+		}
+		if (equal(head, state)) throw new CommitOutcomeError(tx.id, outcome, error);
+		if (!equal(head.pending?.ref, pending.ref)) throw await interrupted(ctx, tx, pending.action, error);
+		throw error;
+	}
+	return outcome;
 }
-async function interrupted(ctx: Context, tx: Transaction, action: Pending['action'], cause: unknown) {
-	const names = new Set<string>();
-	if (cause instanceof CommitInterruptedError) for (const name of cause.unrecovered) names.add(name);
+async function interrupted(
+	ctx: Context,
+	tx: Transaction,
+	action: Pending['action'],
+	cause: unknown,
+	recoveryError?: unknown,
+	names = new Set<string>(),
+) {
+	for (const failure of [cause, recoveryError])
+		if (failure instanceof CommitInterruptedError) for (const name of failure.unrecovered) names.add(name);
 	for (const step of tx.steps) {
 		const expected = action === 'undo' ? step.after : step.before;
 		if ((await actual(ctx, step.target).catch(() => undefined)) !== expected) names.add(step.target);
 	}
-	return new CommitInterruptedError(tx.id, [...names].sort(), cause);
+	const failure = new CommitInterruptedError(tx.id, [...names].sort(), cause);
+	failure.recoveryError = recoveryError;
+	return failure;
 }
 async function run(ctx: Context, state: Journal, tx: Transaction, guard: Guard, current?: Guard) {
 	const pending = state.pending!;
 	try {
-		await replay(ctx, state, tx, () => {
+		return await replay(ctx, state, tx, () => {
 			current?.();
 			guard();
 		});
 	} catch (error) {
-		// Reload the durable cursor: rename may have succeeded before the failure was reported.
+		if (error instanceof CommitOutcomeError) throw error;
+		// A step's rename may have succeeded before the failure was reported.
+		let restored: InstalledOutcome | undefined;
 		try {
 			guard();
 			const stored = await readJournal(ctx);
-			if (stored.pending?.ref.id === tx.id) await replay(ctx, stored, tx, guard, true);
-		} catch (cause) {
-			throw await interrupted(ctx, tx, pending.action, cause);
+			if (equal(stored.pending?.ref, pending.ref)) restored = await replay(ctx, stored, tx, guard, true);
+		} catch (recoveryError) {
+			if (recoveryError instanceof CommitOutcomeError && recoveryError.outcome !== 'unknown') {
+				const failure = new CommitOutcomeError(tx.id, recoveryError.outcome, error);
+				failure.recoveryError = recoveryError;
+				throw failure;
+			}
+			throw await interrupted(ctx, tx, pending.action, error, recoveryError);
 		}
+		if (restored) throw new CommitOutcomeError(tx.id, restored, error);
 		throw error;
 	}
 }
@@ -273,8 +347,7 @@ export async function commitChanges(changes: ChangeSet, host: CommitHost): Promi
 		ensure(equal(state, await readJournal(ctx)) && equal(tx, await readTransaction(ctx, ref)));
 		await confirm();
 		state.pending = { ref, action: 'commit', count: 0, inFlight: false, reverting: false };
-		await run(ctx, state, tx, guard, current);
-		return id;
+		return run(ctx, state, tx, guard, current);
 	});
 }
 function repeated(state: Journal, id: string, action: RecoveryAction) {
@@ -318,8 +391,8 @@ export async function recoverNode(id: string, action: RecoveryAction, host: Comm
 			const pendingAction = state.pending.action;
 			try {
 				await validateBlobs(ctx, tx);
-				if (action === 'rollback') await replay(ctx, state, tx, guard, true);
-				else if (pendingAction === 'commit') {
+				if (action === 'rollback') return await replay(ctx, state, tx, guard, true);
+				if (pendingAction === 'commit') {
 					ensure(uuid(tx.draftId));
 					const project = path.join(ctx.scope.privateRoot, tx.draftId, 'project');
 					await directory(project);
@@ -327,16 +400,16 @@ export async function recoverNode(id: string, action: RecoveryAction, host: Comm
 					ensure(digest({ baseline: tx.baseline, files: [...files] }) === tx.digest, 'Stale draft.');
 				}
 			} catch (error) {
+				if (error instanceof CommitOutcomeError) throw error;
 				throw await interrupted(ctx, tx, pendingAction, error);
 			}
-			if (action !== 'rollback') await run(ctx, state, tx, guard);
-			return;
+			return run(ctx, state, tx, guard);
 		}
 		await validateBlobs(ctx, tx);
 		if (repeated(state, id, action)) {
 			const count = state.done.at(-1)?.id === id ? tx.steps.length : 0;
 			await reconcile(ctx, tx, { ref, action: 'commit', count, inFlight: false, reverting: false });
-			return;
+			return outcomes[state.last!.action];
 		}
 		ensure(action === 'undo' || action === 'redo');
 		state.pending = {
@@ -346,6 +419,6 @@ export async function recoverNode(id: string, action: RecoveryAction, host: Comm
 			inFlight: false,
 			reverting: false,
 		};
-		await run(ctx, state, tx, guard);
+		return run(ctx, state, tx, guard);
 	});
 }

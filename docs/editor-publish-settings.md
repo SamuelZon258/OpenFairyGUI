@@ -273,6 +273,8 @@ if (!changes.blockers.length) {
 - 不序列化权限。`recheckVerifiedOutput` 只重读原验收作业。接管要求相对目标、归属、角色和字节一致；只有首次接管 UTF-8 生成代码时可容许统一 CRLF/LF 差异，替换保留原风格。后续检查一律比较原始字节。集中处理全部冲突后再重试。不镜像目录、不按扩展名认领、不因缺少产物而删除：只有宿主在 `host.obsolete` 逐项确认已过期、能证明归属且本次验收重建了所属包的产物才可移除。不删除共享或未选包的产物。
 - 宿主须在工程和草稿存储之外、目标同一设备上提供专用、私有、持久的 `journalRoot`，防止篡改、替换和倒退。`acquireExclusive(id, action)` 要独立复核该操作的授权，直至释放都须排除输入、作业、目标、日志的其他写入者，包括回滚期间。不能保证时不授予租约。`current()` 必须跟踪撤权。普通失败逆序恢复；失去独占则停止写入，等待重新授权。
 - 中断后用 `pendingCommit(host)` 取 ID，调用 `recover(id, 'resume', host)` 或 `'rollback'`；回滚中断后只能以 `'rollback'` 完成。仅当前历史项能用 `'undo'` / `'redo'` 撤销或重做。恢复复核授权、文件集合、备份和实际前后字节；继续中断的提交还须核对保留的原草稿。冲突时保留草稿及私有日志下以 ID 命名的事务目录；`CommitInterruptedError.unrecovered` 列出未恢复的相对路径。不覆盖后续人工修改。保留期由宿主管理。
+- 重启后授权对象的键顺序可以不同，但授权值和数组顺序必须一致。首次初始化中断时，仅能复用唯一、完整、属于该存储的空初始快照。查询只读，安装须等到独占提交。已建立的日志缺少当前记录或存在不明残留时阻断。
+- 调用报错时工程可能已改变。遇到 `CommitOutcomeError` 要保留 `id` 并检查 `outcome`：`committed`、`undone`、`redone` 或 `rolledBack` 表示已落下的日志结果，**不代表收尾成功**，不能盲目重试。`unknown`（包括 `CommitInterruptedError`）必须核查，不得报告成功。原始 `cause`、可能的 `recoveryError` 和 `releaseError` 以及 `unrecovered` 路径只在宿主私下保留。
 - 提交前刷新文件数据和日志快照，非 Windows 宿主另同步目录；Windows Node 此处不提供目录同步。支持进程重启，不承诺跨目录瞬时原子性或断电持久性。覆盖文件内容和名称，不保证 ACL、时间戳。
 
 ## 当前发布输出路径解析

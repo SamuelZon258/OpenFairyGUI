@@ -136,15 +136,46 @@ export function fingerprint(entry: Awaited<ReturnType<typeof readEntry>>) {
 }
 export function grants(host: CommitHost) {
 	const { author, publish, profileDigest, toolchainId, journalRoot, obsolete } = host;
+	// Grant data is reconstructed on restart. Project keys in a fixed order, never sort permission arrays.
+	const { outputRoots, isolation, official } = publish;
+	const policy: PublishPreflightHost = {
+		permissionId: publish.permissionId,
+		projectRoot: publish.projectRoot,
+		projectPath: publish.projectPath,
+		profilePath: publish.profilePath,
+		publisher: publish.publisher,
+		target: publish.target,
+		branch: publish.branch,
+		packages: publish.packages,
+		allowFull: publish.allowFull,
+		outputRoots: { resource: outputRoots.resource, code: outputRoots.code },
+		isolation: {
+			project: isolation.project,
+			outputs: isolation.outputs,
+			globalPlugins: isolation.globalPlugins,
+			delayedWrites: isolation.delayedWrites,
+		},
+		plugins: publish.plugins.map(({ name, publisher, allowed, dependencies }) => ({
+			name,
+			publisher,
+			allowed,
+			dependencies,
+		})),
+		official: official && {
+			executable: official.executable,
+			version: official.version,
+			licensed: official.licensed,
+		},
+	};
 	return digest({
 		roots: author.allowedProjectRoots,
 		privateRoot: author.privateRoot,
 		permissionId: author.permissionId,
-		publish,
+		publish: policy,
 		profileDigest,
 		toolchainId,
 		journalRoot,
-		obsolete,
+		obsolete: obsolete?.map(({ root, path, role, package: owner }) => ({ root, path, role, package: owner })),
 	});
 }
 export async function context(host: CommitHost, system: BackendFileSystem) {
@@ -200,11 +231,31 @@ export async function context(host: CommitHost, system: BackendFileSystem) {
 	};
 }
 export type Context = Awaited<ReturnType<typeof context>>;
+export function encodeJournal(state: Journal) {
+	return JSON.stringify({ state, checksum: digest(state) });
+}
+function initialState(ctx: Context, revision = ''): Journal {
+	return { project: ctx.project, revision, done: [], undone: [] };
+}
+/** The only possible pre-head remnant is one complete, empty initial snapshot for this exact store. */
+export async function bootstrapRevision(ctx: Context) {
+	const entries = await fs.readdir(ctx.journalRoot);
+	if (!entries.length) return;
+	const [name] = entries;
+	const revision = name.slice(0, -4);
+	ensure(entries.length === 1 && name.endsWith('.tmp') && uuid(revision), 'Missing journal.');
+	const bytes = await readEntry(ctx.journalRoot, name, ctx.dev);
+	ensure(
+		Buffer.isBuffer(bytes) && bytes.equals(Buffer.from(encodeJournal(initialState(ctx, revision)))),
+		'Invalid journal bootstrap.',
+	);
+	return revision;
+}
 export async function readJournal(ctx: Context): Promise<Journal> {
 	const head = await readEntry(ctx.journalRoot, 'state.json', ctx.dev);
 	if (head === null) {
-		ensure(!(await fs.readdir(ctx.journalRoot)).length, 'Missing journal.');
-		return { project: ctx.project, revision: '', done: [], undone: [] };
+		await bootstrapRevision(ctx);
+		return initialState(ctx);
 	}
 	ensure(Buffer.isBuffer(head));
 	const { state, checksum } = JSON.parse(head.toString('utf8'));

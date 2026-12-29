@@ -379,7 +379,7 @@ export function preflightPublish(
 
 export type { CommitHost, RecoveryAction, VerifiedPublication };
 export { planCommit, type Ownership, type ChangeSet } from './services/output-ownership.js';
-export { commitChanges, CommitInterruptedError } from './services/commit-journal.js';
+export { commitChanges, CommitOutcomeError, CommitInterruptedError } from './services/commit-journal.js';
 export function prepareOwnership(
 	draft: Draft,
 	candidate: VerifiedPublication,

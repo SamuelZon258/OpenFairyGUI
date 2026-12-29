@@ -99,13 +99,13 @@ async function publication(job: VerifiedPublication, input: Input, ctx: Context,
 }
 
 function normalized(bytes: Buffer) {
-	return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes).replaceAll('\r\n', '\n');
+	const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+	ensure(!/\r(?!\n)/.test(text) && !(text.includes('\r\n') && /(^|[^\r])\n/.test(text)), 'Mixed line endings.');
+	return text.replaceAll('\r\n', '\n');
 }
 function generated(bytes: Buffer, live: Buffer) {
-	const text = live.toString('utf8');
-	if (!text.includes('\n')) return bytes;
-	const crlf = text.includes('\r\n');
-	ensure(!/\r(?!\n)/.test(text) && !(crlf && /(^|[^\r])\n/.test(text)), 'Mixed line endings.');
+	if (!normalized(live).includes('\n')) return bytes;
+	const crlf = live.includes('\r\n');
 	const source = normalized(bytes);
 	return Buffer.from(crlf ? source.replaceAll('\n', '\r\n') : source);
 }
@@ -253,8 +253,7 @@ async function prepare(input: Input) {
 						first(entry) &&
 							base &&
 							sameOwner(base.entry, entry) &&
-							(live.equals(base.bytes) ||
-								(root === 'code' && normalized(live) === normalized(base.bytes))),
+							(root === 'code' ? normalized(live) === normalized(base.bytes) : live.equals(base.bytes)),
 					);
 					owned.set(id, { ...entry, digest: hash(live) });
 				}

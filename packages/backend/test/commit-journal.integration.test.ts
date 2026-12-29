@@ -8,10 +8,18 @@ import { Document, ProjectType } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import { liftDocumentToUamProject } from '@openfairygui/core/uam';
 import { planPublish, type PublishProfile } from '@openfairygui/functions';
-import { inspectOutput, runPublisher, verifyOutput, type PublisherLease } from '@openfairygui/functions/node';
+import {
+	inspectOutput,
+	runPublisher,
+	verifyOutput,
+	type ExpectedCode,
+	type PublisherLease,
+} from '@openfairygui/functions/node';
 import test, { type ExecutionContext } from 'ava';
 import {
 	commitChanges,
+	CommitInterruptedError,
+	CommitOutcomeError,
 	pendingCommit,
 	planCommit,
 	prepareOwnership,
@@ -42,7 +50,56 @@ async function snapshot(root: string) {
 	return files;
 }
 
-async function fixture(t: ExecutionContext) {
+const oldBinder = 'Bag/OldBinder.cs';
+// An inline test generator with an optional package file only in the unedited job.
+function optionalBinder(lease: PublisherLease, unedited: boolean) {
+	const url = 'ui://bag00001panel';
+	const contract: ExpectedCode[] = [
+		{
+			path: 'Bag/UI_Panel.cs',
+			role: 'code',
+			package: 'Bag',
+			text: 'class Panel { string URL = "ui://bag00001panel"; }\n',
+			declaration: 'class Panel',
+			url,
+			members: [],
+		},
+		{
+			path: 'Bag/BagBinder.cs',
+			role: 'binder',
+			package: 'Bag',
+			text: 'class BagBinder { void Bind(){ Register(Panel.URL); } }\n',
+			declaration: 'class BagBinder',
+			registrations: [{ url, statement: 'Register(Panel.URL)' }],
+		},
+	];
+	if (unedited)
+		contract.push({
+			path: oldBinder,
+			role: 'binder',
+			package: 'Bag',
+			text: 'class OldBinder\n{\n}\n',
+			declaration: 'class OldBinder',
+			registrations: [],
+		});
+	lease.inspection!.expectedCode = () => contract;
+	lease.plugins = [
+		{
+			name: 'fixture',
+			publisher: 'native',
+			allowed: true,
+			dependencies: [],
+			hooks: {
+				async genCode() {
+					await fs.mkdir(path.join(lease.sandbox.codeRoot, 'Bag'));
+					for (const entry of contract)
+						await fs.writeFile(path.join(lease.sandbox.codeRoot, entry.path), entry.text);
+				},
+			},
+		},
+	];
+}
+async function fixture(t: ExecutionContext, legacy = false) {
 	const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-journal-')));
 	t.teardown(() => fs.rm(base, { recursive: true, force: true }));
 	const live = path.join(base, 'saved');
@@ -73,6 +130,11 @@ async function fixture(t: ExecutionContext) {
 			{ role: 'binder', owner: 'package', template: 'Bag/BagBinder.cs', required: true },
 		],
 	};
+	if (legacy) {
+		profile.requiredPlugins = ['fixture'];
+		profile.outputs[1].template = 'Bag/UI_Panel.cs';
+		profile.outputs.push({ role: 'binder', owner: 'package', template: oldBinder, required: false });
+	}
 	const profilePath = file('openfairygui.json');
 	await fs.writeFile(profilePath, JSON.stringify(profile));
 	let exclusive = true;
@@ -99,6 +161,7 @@ async function fixture(t: ExecutionContext) {
 			return { current: () => exclusive, async release() {} };
 		},
 	};
+	if (legacy) host.publish.plugins = [{ name: 'fixture', publisher: 'native', allowed: true, dependencies: [] }];
 	await fs.mkdir(host.journalRoot, { mode: 0o700 });
 	async function stage(name: string) {
 		const draft = await stageAuthoring(
@@ -153,6 +216,7 @@ async function fixture(t: ExecutionContext) {
 				},
 			},
 		};
+		if (legacy) optionalBinder(lease, source === live);
 		const plan = planPublish(
 			liftDocumentToUamProject(await io.readProject(sandbox.projectPath)),
 			lease.changed,
@@ -639,3 +703,214 @@ test.serial(
 		t.deepEqual(await snapshot(f.live), before);
 	},
 );
+
+function failRelease(host: CommitHost) {
+	const acquire = host.acquireExclusive;
+	const failure = new Error('injected release');
+	host.acquireExclusive = async (...args) => ({
+		...(await acquire(...args)),
+		async release() {
+			throw failure;
+		},
+	});
+	return failure;
+}
+
+for (const fault of ['terminal sync', 'release', 'terminal sync and release', 'unreadable terminal'] as const) {
+	test.serial(`T4 P1-1: ${fault} cannot hide the installed commit or imply success`, async (t) => {
+		const f = await fixture(t);
+		const before = await snapshot(f.live);
+		const changes = await f.plan();
+		const acquire = f.host.acquireExclusive;
+		const release = fault.includes('release') ? failRelease(f.host) : undefined;
+		const syncFailure = new Error('injected terminal directory sync');
+		const head = path.join(f.host.journalRoot, 'state.json');
+		const hidden = head + '.hidden';
+		const rename = fs.rename;
+		let id = '';
+		const hook = mock.method(fs, 'rename', async (from: string, to: string) => {
+			await rename(from, to);
+			if (to !== head) return;
+			const { state } = JSON.parse(await fs.readFile(head, 'utf8'));
+			if (!state.last || state.pending) return;
+			id = state.last.ref.id;
+			if (fault === 'unreadable terminal') await rename(head, hidden);
+			// Windows cannot sync directories. Inject the sync failure just after the real terminal rename.
+			if (fault !== 'release') throw syncFailure;
+		});
+		const failure = await t.throwsAsync(commitChanges(changes, f.host)).finally(() => hook.mock.restore());
+		f.host.acquireExclusive = acquire;
+		assert(id && failure instanceof CommitOutcomeError);
+		t.is(failure.id, id);
+		t.is(failure.outcome, fault === 'unreadable terminal' ? 'unknown' : 'committed');
+		if (fault === 'unreadable terminal') {
+			await t.throwsAsync(pendingCommit(f.host));
+			await rename(hidden, head);
+		} else {
+			t.is(failure.cause, fault === 'release' ? release : syncFailure);
+			if (release) {
+				t.is(failure.releaseError, release);
+			}
+		}
+		t.is(await pendingCommit(f.host), undefined);
+		t.true((await f.read(code)).includes('m_count'));
+		await recover(id, 'undo', f.host);
+		t.deepEqual(await snapshot(f.live), before);
+	});
+}
+
+test.serial('T4 P1-1: release failure preserves interruption, primary error and unresolved paths', async (t) => {
+	const f = await fixture(t);
+	const release = failRelease(f.host);
+	const failure = await interrupt(t, f);
+	assert(failure instanceof CommitInterruptedError);
+	t.is(await pendingCommit(f.host), failure.id);
+	t.deepEqual(failure.unrecovered, [xml, binary]);
+	t.is(failure.releaseError, release);
+	assert(failure.cause instanceof Error);
+	t.regex(failure.cause.message, /Exclusive commit authorization lost/);
+});
+
+test.serial(
+	'T4 P1-1: confirmed reversal keeps the original IO error alongside rollback sync and release errors',
+	async (t) => {
+		const f = await fixture(t);
+		const before = await snapshot(f.live);
+		const changes = await f.plan();
+		const release = failRelease(f.host);
+		const writeError = new Error('code write failed');
+		const syncError = new Error('rollback sync failed');
+		const head = path.join(f.host.journalRoot, 'state.json');
+		const rename = fs.rename;
+		const hook = mock.method(fs, 'rename', async (from: string, to: string) => {
+			if (to === f.file(code)) throw writeError;
+			await rename(from, to);
+			if (to === head && JSON.parse(await fs.readFile(head, 'utf8')).state.last?.action === 'rollback')
+				throw syncError;
+		});
+		const failure = await t.throwsAsync(commitChanges(changes, f.host)).finally(() => hook.mock.restore());
+		assert(failure instanceof CommitOutcomeError);
+		t.is(failure.outcome, 'rolledBack');
+		t.is(failure.cause, writeError);
+		assert(failure.recoveryError instanceof CommitOutcomeError);
+		t.is(failure.recoveryError.cause, syncError);
+		t.is(failure.releaseError, release);
+		t.deepEqual(await snapshot(f.live), before);
+		t.is(await pendingCommit(f.host), undefined);
+	},
+);
+
+test.serial('T4 P1-1: release after successful undo reports undone, not a failed undo', async (t) => {
+	const f = await fixture(t);
+	const before = await snapshot(f.live);
+	const id = await commitChanges(await f.plan(), f.host);
+	const release = failRelease(f.host);
+	const failure = await t.throwsAsync(recover(id, 'undo', f.host));
+	assert(failure instanceof CommitOutcomeError);
+	t.is(failure.id, id);
+	t.is(failure.outcome, 'undone');
+	t.is(failure.cause, release);
+	t.deepEqual(await snapshot(f.live), before);
+});
+
+test.serial(
+	'T4 P1-2: intact bootstrap temporary head survives restart; only an exclusive commit installs it',
+	async (t) => {
+		const f = await fixture(t);
+		const before = await snapshot(f.live);
+		const changes = await f.plan();
+		const head = path.join(f.host.journalRoot, 'state.json');
+		const rename = fs.rename;
+		const hook = mock.method(fs, 'rename', async (from: string, to: string) => {
+			if (to === head) throw new Error('interrupted bootstrap');
+			await rename(from, to);
+		});
+		await t
+			.throwsAsync(commitChanges(changes, f.host), { message: 'interrupted bootstrap' })
+			.finally(() => hook.mock.restore());
+		const files = await fs.readdir(f.host.journalRoot);
+		t.is(files.length, 1);
+		t.regex(files[0], /\.tmp$/);
+		t.is(await pendingCommit({ ...f.host }), undefined);
+		const fresh = await f.plan();
+		f.exclusive(false);
+		await t.throwsAsync(commitChanges(fresh, f.host));
+		t.deepEqual(await fs.readdir(f.host.journalRoot), files);
+		t.deepEqual(await snapshot(f.live), before);
+		f.exclusive(true);
+		const id = await commitChanges(fresh, f.host);
+		t.false((await fs.readdir(f.host.journalRoot)).includes(files[0]));
+		await recover(id, 'undo', f.host);
+		t.deepEqual(await snapshot(f.live), before);
+	},
+);
+
+test.serial('T4 P1-2: established history without its head and malformed bootstrap cannot initialize', async (t) => {
+	const f = await fixture(t);
+	const changes = await f.plan();
+	const dir = f.host.journalRoot;
+	const tmp = path.join(dir, '11111111-1111-4111-8111-111111111111.tmp');
+	await fs.writeFile(tmp, '{}');
+	await t.throwsAsync(pendingCommit(f.host));
+	await t.throwsAsync(commitChanges(changes, f.host));
+	await fs.unlink(tmp);
+	const id = await commitChanges(changes, f.host);
+	const before = await snapshot(f.live);
+	await fs.rename(path.join(dir, 'state.json'), tmp);
+	await t.throwsAsync(pendingCommit(f.host));
+	await t.throwsAsync(recover(id, 'undo', f.host));
+	t.deepEqual(await snapshot(f.live), before);
+});
+
+test.serial(
+	'T4 P1-3: fresh grant key ordering permits rollback; reordered arrays or changed values do not',
+	async (t) => {
+		const f = await fixture(t);
+		const before = await snapshot(f.live);
+		f.host.publish.packages.push('Other');
+		const failure = await interrupt(t, f);
+		assert(failure instanceof CommitInterruptedError);
+		f.exclusive(true);
+		const { branch, ...p } = f.host.publish;
+		const fresh = {
+			...f.host,
+			publish: {
+				branch,
+				...p,
+				outputRoots: { code: p.outputRoots.code, resource: p.outputRoots.resource },
+				isolation: { outputs: true, project: true, delayedWrites: true, globalPlugins: true },
+			},
+		};
+		const half = await snapshot(f.live);
+		for (const change of [{ packages: ['Other', 'Bag'] }, { permissionId: 'replaced' }, { allowFull: true }]) {
+			await t.throwsAsync(
+				recover(failure.id, 'rollback', { ...fresh, publish: { ...fresh.publish, ...change } }),
+			);
+			t.deepEqual(await snapshot(f.live), half);
+		}
+		await recover(failure.id, 'rollback', fresh);
+		t.deepEqual(await snapshot(f.live), before);
+	},
+);
+
+test.serial('T4 P1-4: mixed EOL baseline-only obsolete code conflicts before adoption or deletion', async (t) => {
+	const f = await fixture(t, true);
+	const name = 'code/' + oldBinder;
+	f.host.obsolete = [{ root: 'code', path: oldBinder, package: 'Bag', role: 'binder' }];
+	const original = await fs.readFile(path.join(f.baseline.dir, name), 'utf8');
+	await fs.writeFile(f.file(name), original.replace('\n', '\r\n'));
+	const before = await snapshot(f.live);
+	const blocked = await f.plan();
+	t.deepEqual(
+		blocked.blockers.map(({ code, target }) => ({ code, target })),
+		[{ code: 'output_conflict', target: name }],
+	);
+	t.false(blocked.changes.some((file) => file.path === oldBinder));
+	await t.throwsAsync(commitChanges(blocked, f.host));
+	t.deepEqual(await snapshot(f.live), before);
+	t.deepEqual(await fs.readdir(f.host.journalRoot), []);
+	await fs.writeFile(f.file(name), original.replaceAll('\n', '\r\n'));
+	const uniform = await f.plan();
+	t.deepEqual(uniform.blockers, []);
+	t.true(uniform.changes.some((c) => c.path === oldBinder && c.kind === 'delete'));
+});
