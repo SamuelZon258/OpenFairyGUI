@@ -847,3 +847,78 @@ test('publish: compound Text Gear URLs select local items and foreign dependenci
 		['exact', 'used'],
 	);
 });
+
+for (const owner of ['component', 'list item']) {
+	test(`publish: ${owner} Icon override alone selects the full bracketed resource name`, async (t) => {
+		const doc = new Document();
+		const main = doc.createPackage('Main').setId('main0001');
+		const output = await fs.mkdtemp(path.join(os.tmpdir(), 'ofgui-icon-override-'));
+		t.teardown(() => fs.rm(output, { recursive: true, force: true }));
+		const basePath = path.join(output, 'assets');
+		await fs.mkdir(path.join(basePath, 'Main'), { recursive: true });
+		for (const [id, name] of [
+			['unused', 'icon'],
+			['exact', 'icon[1]'],
+		] as const) {
+			main.addResource(doc.createImageResource(`${name}.png`).setId(id).setPath('/').setWidth(8).setHeight(8));
+			await sharp({ create: { width: 8, height: 8, channels: 4, background: '#ff0000' } })
+				.png()
+				.toFile(path.join(basePath, 'Main', `${name}.png`));
+		}
+		const item = doc.createComponent('Item').setId('item').setSize(8, 8);
+		item.addChild(doc.createGLoader('icon').setId('icon'));
+		main.addResource(item);
+		const host = doc.createComponent('Host').setId('host').setSize(100, 100).setExported(true);
+		main.addResource(host);
+		const propertyOverrides = [{ target: 'icon', propertyId: 1, value: 'ui://Main/icon[1]' }];
+		if (owner === 'component') {
+			host.addChild(
+				doc
+					.createGComponent('instance')
+					.setId('instance')
+					.setSrc('item')
+					.setPropertyOverrides(propertyOverrides),
+			);
+		} else {
+			host.addChild(
+				doc
+					.createGList('list')
+					.setId('list')
+					.setListItems([
+						{
+							url: 'ui://main0001item',
+							title: null,
+							icon: null,
+							name: null,
+							selectedTitle: null,
+							selectedIcon: null,
+							level: 0,
+							isFolder: null,
+							propertyOverrides,
+						},
+					]),
+			);
+		}
+		await doc.transform(
+			publish({
+				output,
+				packages: ['Main'],
+				basePath,
+				fileExtension: 'fui',
+				compressed: false,
+				encoder: sharp,
+				fs: createFs(),
+				codeGeneration: false,
+			}),
+		);
+		const ids = parseItemIds(await fs.readFile(path.join(output, 'Main.fui')));
+		t.deepEqual(
+			ids.filter((id) => id === 'exact' || id === 'unused'),
+			['exact'],
+		);
+		t.deepEqual(
+			main.listAtlases().flatMap((atlas) => atlas.listSprites().map((sprite) => sprite.getItemId())),
+			['exact'],
+		);
+	});
+}

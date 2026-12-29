@@ -1,11 +1,21 @@
-import { GearType, parseURL, type Component, type Document, type Gear, type Package } from '@openfairygui/core';
+import {
+	GearType,
+	parseURL,
+	type Component,
+	type Document,
+	type GComponent,
+	type Gear,
+	type Package,
+} from '@openfairygui/core';
 import type { HasOptionalFont } from '../shared-types.js';
+
+type PropertyOverrides = ReturnType<GComponent['getPropertyOverrides']>;
 
 interface ReferenceItem {
 	icon?: string | null;
 	selectedIcon?: string | null;
 	url?: string | null;
-	propertyOverrides?: Array<{ value: string }>;
+	propertyOverrides?: PropertyOverrides;
 }
 
 interface ReferenceTransitionItem {
@@ -40,7 +50,7 @@ interface ReferenceChild extends HasOptionalFont {
 	getInstanceAutoClearItems?(): boolean;
 	getListItems?(): ReferenceItem[];
 	getAutoClearItems?(): boolean;
-	getPropertyOverrides?(): Array<{ value: string }>;
+	getPropertyOverrides?(): PropertyOverrides;
 	listGears?(): Gear[];
 }
 
@@ -119,6 +129,13 @@ function addUnknownReferences(target: ReferenceScan, ownerPackageId: string, val
 	}
 }
 
+function addOverrideReferences(target: ReferenceScan, ownerPackageId: string, overrides?: PropertyOverrides): void {
+	for (const { propertyId, value } of overrides ?? []) {
+		if (propertyId === 1) addUiReference(target, ownerPackageId, value);
+		else addUnknownReferences(target, ownerPackageId, value);
+	}
+}
+
 function addFontReferences(
 	target: ReferenceScan,
 	ownerPackageId: string,
@@ -174,17 +191,9 @@ function collectComponentReferences(
 			addUiReference(target, ownerPackageId, item.icon);
 			addUiReference(target, ownerPackageId, item.selectedIcon);
 			addUiReference(target, ownerPackageId, item.url);
-			addUnknownReferences(
-				target,
-				ownerPackageId,
-				item.propertyOverrides?.map((property) => property.value),
-			);
+			addOverrideReferences(target, ownerPackageId, item.propertyOverrides);
 		}
-		addUnknownReferences(
-			target,
-			ownerPackageId,
-			child.getPropertyOverrides?.().map((property) => property.value),
-		);
+		addOverrideReferences(target, ownerPackageId, child.getPropertyOverrides?.());
 		for (const gear of child.listGears?.() ?? []) {
 			if (gear.getGearType() === GearType.Icon) {
 				for (const value of [...Object.values(gear.getPageValues()), gear.getDefaultValue()]) {
