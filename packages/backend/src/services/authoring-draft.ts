@@ -71,7 +71,7 @@ function data<T>(result: BackendResult<T>) {
 	return result.data;
 }
 
-function validatedProject(runtime: BackendRuntime, sessionId: string, revision: number) {
+export function validatedProject(runtime: BackendRuntime, sessionId: string, revision: number) {
 	const state = data(runtime.readSessionState({ sessionId, expectedRevision: revision }));
 	if (state.revision !== revision) stale();
 	if (!state.readComplete) fail('validation_incomplete', 'Resolve incomplete source reads before retrying.');
@@ -85,7 +85,7 @@ function validatedProject(runtime: BackendRuntime, sessionId: string, revision: 
 	return state.project;
 }
 
-async function withSession<T>(
+export async function withSession<T>(
 	runtime: BackendRuntime,
 	projectPath: string,
 	work: (sessionId: string, revision: number) => Promise<T>,

@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import type { Candidate, ReuseQuery } from '@openfairygui/functions';
+import { readNodeIndex, resolveNodeReuse, type AuthoringIndexHost } from './services/authoring-index.js';
 import type { AuthorHost, AuthorRequest, AuthorResult, Draft } from './runtime/authoring.js';
 import { prepareNodeOwnership, type VerifiedPublication } from './services/output-ownership.js';
 import type { CommitHost, RecoveryAction } from './services/commit-storage.js';
@@ -425,4 +427,32 @@ export function pendingCommit(host: CommitHost) {
 }
 export function recover(id: string, action: RecoveryAction, host: CommitHost) {
 	return recoverNode(id, action, host, createNodeBackendFileSystem());
+}
+
+export type { AuthoringIndexHost };
+export function readAuthoringIndex(projectPath: string, host: AuthoringIndexHost) {
+	return readNodeIndex(
+		projectPath,
+		host,
+		createNodeBackendFileSystem(),
+		host.createRuntime ?? createNodeBackendRuntime,
+	);
+}
+
+/** Read-only compatibility check, not permission to read bytes, edit, publish or replace a shared definition. */
+export function resolveReuse(
+	projectPath: string,
+	host: AuthoringIndexHost,
+	query: ReuseQuery,
+	selection: Pick<Candidate, 'key' | 'identity'>,
+) {
+	return resolveNodeReuse(query, selection, () =>
+		readNodeIndex(
+			projectPath,
+			host,
+			createNodeBackendFileSystem(),
+			host.createRuntime ?? createNodeBackendRuntime,
+			'resolve',
+		),
+	);
 }

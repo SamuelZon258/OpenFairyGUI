@@ -87,3 +87,12 @@ export { compileTransitions } from './authoring/transitions.js';
 export { scale9 } from './authoring/images.js';
 export { planPublish, type PlannedOutput, type PublishPlan } from './publish/impact.js';
 export { parsePublishProfile, isPublishPath, type OutputRule, type PublishProfile } from './publish/profile.js';
+export {
+	indexProject,
+	type IndexKey,
+	type ResourceIdentity,
+	type IndexedResource,
+	type ProjectIndex,
+	type ReuseCapability,
+} from './authoring/index-project.js';
+export { findReuse, type ReuseQuery, type Candidate } from './authoring/find-reuse.js';
