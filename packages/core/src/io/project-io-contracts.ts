@@ -11,6 +11,8 @@ export interface ProjectReadOptions {
 }
 
 export interface ProjectReadResult {
+	/** Exact projectDescription type attribute before legacy target fallback. */
+	projectTypeName?: string;
 	document: Document | null;
 	diagnostics: ProjectDiagnostic[];
 	complete: boolean;

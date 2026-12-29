@@ -1,4 +1,4 @@
-import type { UamPackage, UamPackageSettings } from '../model.js';
+import type { UamPackage, UamPackageSettings, UamProject } from '../model.js';
 import type { UamTransactionOperation, UamTransactionSupportIssue } from '../transaction-contracts.js';
 import { pushSupportIssue } from './support.js';
 import {
@@ -495,4 +495,26 @@ export function canonicalProjectSettings(settings: Record<string, unknown>): Rec
 		common: settings.common ?? {},
 		adaptation: settings.adaptation ?? {},
 	});
+}
+
+/** Validate saved publish data without synthesizing an editing transaction or requiring optional settings. */
+export function validatePublishSettings(project: UamProject): UamTransactionSupportIssue[] {
+	const issues: UamTransactionSupportIssue[] = [];
+	if (project.settings.publish !== undefined)
+		validateProjectSettingsPayload(
+			{ publish: project.settings.publish },
+			'settings',
+			issues,
+			'updateProjectSettings',
+		);
+	for (const [index, { compressPNG, jpegQuality, publish }] of project.packages.entries()) {
+		if (publish === null) continue;
+		validatePackageSettingsPayload(
+			{ compressPNG, jpegQuality, publish },
+			'packages[' + index + ']',
+			issues,
+			'updatePackageSettings',
+		);
+	}
+	return issues;
 }

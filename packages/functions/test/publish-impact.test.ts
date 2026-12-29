@@ -234,3 +234,45 @@ test('inactive branch overrides cannot add consumers to an active-only rebuild',
 	profile.branch = 'night';
 	t.deepEqual(planPublish(project, ['type:main0001/button'], profile).publishPackages, ['Main', 'Shop']);
 });
+
+function nativeFixture() {
+	const doc = new Document();
+	doc.getRoot().setProjectType(ProjectType.Unity).setProjectId('demo').setVersion('3.0');
+	const pkg = doc.createPackage('Main').setId('main0001');
+	const profile: PublishProfile = {
+		publisher: 'native',
+		target: 'Unity',
+		branch: '',
+		preview: 'none',
+		requiredPlugins: [],
+		outputs: [],
+	};
+	function declare(...paths: string[]) {
+		for (const template of paths)
+			profile.outputs.push({ role: 'resource', owner: 'package', template, required: true });
+	}
+	declare('{publishName}_fui.bytes');
+	const run = () => planPublish(liftDocumentToUamProject(doc), ['Main'], profile);
+	return { doc, pkg, profile, declare, run };
+}
+
+test('P1-7: malformed typed publish snapshots fail before switches or generated destinations are used', (t) => {
+	const { doc, pkg, profile, run } = nativeFixture();
+	pkg.setGenCode(true);
+	profile.outputs.push({ role: 'binder', owner: 'package', template: 'Main/MainBinder.cs', required: true });
+	t.deepEqual(run().blockers, []);
+	for (const publish of [
+		{ codeGeneration: { allowGenCode: 'false' } },
+		{ codeGeneration: [] },
+		{ codeGeneration: null },
+		{ atlasSetting: { paging: 1 } },
+		'false',
+	]) {
+		doc.getRoot().setSettings({ publish } as never);
+		t.true(run().blockers.some((b) => b.code === 'invalid_project_settings'));
+	}
+	doc.getRoot().setSettings({});
+	const project = liftDocumentToUamProject(doc);
+	project.packages[0].publish!.genCode = 'false' as never;
+	t.true(planPublish(project, ['Main'], profile).blockers.some((b) => b.code === 'invalid_package_settings'));
+});

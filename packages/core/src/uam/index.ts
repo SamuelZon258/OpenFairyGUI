@@ -171,3 +171,4 @@ export {
 	createUamTransaction,
 	validateTransactionSupport,
 } from './transaction.js';
+export { validatePublishSettings } from './preflight/settings.js';

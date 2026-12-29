@@ -2,7 +2,7 @@ import { ProjectIOError } from './errors.js';
 import { Document } from '../document.js';
 import type { Component } from '../properties/component.js';
 import type { ProjectSettings } from '../types/settings.js';
-import { assertWellFormedXml, getXmlNode, parseXML } from '../utils/xml-utils.js';
+import { assertWellFormedXml, getXmlNode, parseXML, parseXMLPreserveOrderRaw } from '../utils/xml-utils.js';
 import { ReaderContext } from './reader-context.js';
 import type { FileSystem } from './file-system.js';
 import { readComponentXml } from './component-xml-reader.js';
@@ -15,7 +15,10 @@ import { validateComponentXmlValues } from './project-component-xml-validation.j
 
 export type { ProjectReadOptions, ProjectReadResult } from './project-io-contracts.js';
 
-type ImportedComponent = NonNullable<ProjectReadResult['componentSourceNames']>[number];
+interface ProjectSourceNames {
+	projectTypeName?: string;
+	componentSourceNames: NonNullable<ProjectReadResult['componentSourceNames']>[number][];
+}
 type XmlNode = Record<string, unknown>;
 type ProjectSettingKey = 'publish' | 'common' | 'adaptation' | 'customProperties' | 'i18n';
 
@@ -80,10 +83,10 @@ export class ProjectReader {
 	async readDetailed(projectPath: string, options: ProjectReadOptions = {}): Promise<ProjectReadResult> {
 		const diagnostics: ProjectDiagnostic[] = [];
 		try {
-			const componentSourceNames: ImportedComponent[] = [];
-			const document = await this._read(projectPath, options, diagnostics, componentSourceNames);
+			const source: ProjectSourceNames = { componentSourceNames: [] };
+			const document = await this._read(projectPath, options, diagnostics, source);
 			return {
-				componentSourceNames,
+				...source,
 				document,
 				diagnostics,
 				complete: !diagnostics.some((diagnostic) =>
@@ -115,7 +118,7 @@ export class ProjectReader {
 		projectPath: string,
 		options: ProjectReadOptions,
 		diagnostics?: ProjectDiagnostic[],
-		componentSourceNames?: ImportedComponent[],
+		sourceNames?: ProjectSourceNames,
 	): Promise<Document> {
 		const fs = this._fs;
 		const doc = new Document();
@@ -126,6 +129,13 @@ export class ProjectReader {
 		// 1. Parse .fairy file
 		const fairyContent = await fs.readFile(projectPath);
 		if (diagnostics) assertWellFormedXml(fairyContent);
+		if (sourceNames) {
+			const descriptions = parseXMLPreserveOrderRaw(fairyContent).filter(
+				(entry) => 'projectDescription' in entry,
+			);
+			const type = getXmlNode(descriptions[0]?.[':@'])?.type;
+			if (descriptions.length === 1 && typeof type === 'string') sourceNames.projectTypeName = type;
+		}
 		const fairyXML = parseXML(fairyContent);
 		const projDesc = getXmlNode<FairyProjectDescriptionNode>(fairyXML.projectDescription);
 		if (projDesc) {
@@ -192,7 +202,7 @@ export class ProjectReader {
 					validateComponentXmlValues(ctx, comp, compPath, componentNode);
 				}
 				readComponentXml(ctx, comp, compContent);
-				componentSourceNames?.push({
+				sourceNames?.componentSourceNames.push({
 					packageId: source.packageId,
 					resourceId: comp.getId(),
 					branch: comp.getBranch(),

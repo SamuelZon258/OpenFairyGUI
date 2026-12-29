@@ -1,5 +1,5 @@
 import { type Document, type Package, ProjectType } from '@openfairygui/core';
-import { materializeUamProject, type UamProject } from '@openfairygui/core/uam';
+import { materializeUamProject, validatePublishSettings, type UamProject } from '@openfairygui/core/uam';
 import { blocker } from '../authoring/resolve.js';
 import { array, type Blocker } from '../authoring/types.js';
 import { buildCodegenClasses, normalizeTypeName } from '../codegen-model.js';
@@ -241,6 +241,9 @@ export function planPublish(project: UamProject, changed: string[], profile: Pub
 	const { branch, target, publisher } = profile;
 	if (ProjectType[project.projectType] !== target)
 		blockers.push(blocker('target_mismatch', 'target', 'Select the saved project target.'));
+	const issues = validatePublishSettings(project);
+	for (const issue of issues) blockers.push(blocker(issue.code, issue.path, issue.message));
+	if (issues.length) return plan;
 	const mode = project.settings.publish?.branchProcessing ?? 0;
 	if (
 		![0, 1].includes(mode) ||

@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { ProjectType } from '@openfairygui/core';
 import { ProjectReader } from '@openfairygui/core/project-io';
 import { liftDocumentToUamProject, type UamProject } from '@openfairygui/core/uam';
 import {
@@ -201,6 +202,9 @@ export async function preflightNodePublish(
 		const read = await reader.readDetailed(projectPath);
 		if (!read.complete || !read.document) throw new Error('Incomplete source.');
 		project = liftDocumentToUamProject(read.document);
+		const target = read.projectTypeName === 'Layabox' ? 'LayaBox' : read.projectTypeName;
+		if (!target || target !== ProjectType[project.projectType])
+			report('target_mismatch', 'target', 'Use a recognized saved project type.');
 	} catch {
 		report('project_not_allowed', 'project', 'Select the exact authorized and completely readable saved project.');
 		return result;

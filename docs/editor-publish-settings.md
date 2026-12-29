@@ -221,7 +221,7 @@ ProjectWriter 会为每个工程分支保留 `assets_<branch>/`，并为包内�
 }
 ```
 
-- `publisher` 只选 `native` 或 `official`，不降级。`target` 使用 Core 的 `ProjectType` 名称。空分支按工程设置处理；非空分支要求合并模式及唯一已保存分支。官方预检仅接受默认分支、Windows 上宿主确认的 Editor 6.1.4 程序和授权证据。`preview` 为 `none`、`web` 或 `unity`，这里只记录需求。
+- `publisher` 只选 `native` 或 `official`，不降级。`target` 使用 Core 的 `ProjectType` 名称。预检核对 `readDetailed` 的可选 `projectTypeName` 原始属性；缺失、未知或多余空格均阻断，`Layabox` 和 `LayaBox` 均对应 `LayaBox`。低层读取的数字默认值不表示授权。发布设置先按正式类型校验；允许省略可选值，但字符串 `"false"` 不等于布尔值。空分支按工程设置处理；非空分支要求合并模式及唯一已保存分支。官方预检仅接受默认分支、Windows 上宿主确认的 Editor 6.1.4 程序和授权证据。`preview` 为 `none`、`web` 或 `unity`，这里只记录需求。
 - `packages` 可选，只能缩小重建授权，不能丢弃必要的消费者。`resource`、`atlas` 使用资源根，`code` 和 `binder` 使用代码根，归属均为 `package`；可为单条规则指定 `packages`。`shared` 归属 `project`，在代码根仅声明一次，例如插件枚举。模板是相对文件名，包规则支持 `{package}` 和 `{publishName}`，无插件原生代码规则另支持 `{component}`（实际生成类名）。官方和插件文件需明确声明，不能假定原生命名。检查必需角色、代码开关和路径冲突；有图集输入时声明所需图集文件，不对其他包强加页数。`atlasInputs` 是资源身份，不预测装箱页数。声明不证明实际文件、完整性或归属。
 - 宿主提供 `PublishPreflightHost`，包括非空授权标识、确切工程根和文件、策略路径、发布器、目标、分支、获准包、全量许可、分离的输出根、[插件闭包](./publish-plugins.md)和隔离证据。工程、输出、全局插件与延迟写入必须可控。当前只接受工程内非源目录；全局和每包的非空资源、分支和代码路径必须是匹配对应授权根的相对路径，不接受变量、绝对路径、链接或越界。预检不锁定或保留文件，执行前仍须复核。
 

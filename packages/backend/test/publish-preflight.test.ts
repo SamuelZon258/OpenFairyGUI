@@ -247,3 +247,43 @@ test('official evidence is host-only and no editor is probed or launched', async
 	host.official.version = 'unverified';
 	t.is((await run()).plan, undefined);
 });
+
+test('P1-6: exact saved target evidence is required before accepting Unity; both Laya spellings work', async (t) => {
+	const { host, profile, profilePath, run } = await fixture(t);
+	const xml = await fs.readFile(host.projectPath, 'utf8');
+	t.true(xml.includes('type="Unity"'));
+	for (const attr of ['type="UnknownTarget"', '', 'type=" Unity "', 'type="0"']) {
+		await fs.writeFile(host.projectPath, xml.replace('type="Unity"', attr));
+		const result = await run();
+		t.true(
+			result.blockers.some((b) => b.code === 'target_mismatch'),
+			attr,
+		);
+		t.is(result.plan, undefined);
+	}
+	profile.target = host.target = 'LayaBox';
+	profile.outputs[0].template = '{package}.fui';
+	await fs.writeFile(profilePath, JSON.stringify(profile));
+	for (const spelling of ['Layabox', 'LayaBox']) {
+		await fs.writeFile(host.projectPath, xml.replace('type="Unity"', `type="${spelling}"`));
+		t.deepEqual((await run()).blockers, []);
+	}
+});
+
+test('P1-7: saved codeGeneration must be a typed object even with matching outputs and roots', async (t) => {
+	const { root, pkg, profile, host, save, run } = await fixture(t);
+	pkg.setGenCode(true).setCodePath('code');
+	host.outputRoots.code = path.join(root, 'code');
+	profile.outputs.push({ role: 'binder', owner: 'package', template: 'Main/MainBinder.cs', required: true });
+	await save();
+	t.deepEqual((await run()).blockers, []);
+	const file = path.join(root, 'settings', 'Publish.json');
+	for (const codeGeneration of [{ allowGenCode: 'false' }, null, [], true, { ignoreNoname: 1 }]) {
+		await fs.writeFile(file, JSON.stringify({ path: 'out', codeGeneration }));
+		const result = await run();
+		t.true(result.blockers.some((b) => b.code === 'invalid_project_settings'));
+		t.is(result.plan, undefined);
+	}
+	await fs.writeFile(file, JSON.stringify({ path: 'out', codeGeneration: { allowGenCode: false } }));
+	t.true((await run()).blockers.some((b) => b.code === 'codegen_disabled'));
+});
