@@ -1,0 +1,1658 @@
+[
+  {
+    "id": "atlas.index.set", "domain": "image", "verb": "设置", "subject": "纹理集最大编号", "sourceVersion": "6.1.4",
+    "preconditions": ["已有包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updatePackageSettings"], "defaultEvidence": "docs/editor-publish-settings.md#工程资源树元数据：未配置时最大编号为 10，6.1.4 未验证", "counterexample": "超出范围的引用仍保留"
+  },
+  {
+    "id": "atlas.members.inspect", "domain": "image", "verb": "查看", "subject": "图集成员", "sourceVersion": "6.1.4",
+    "preconditions": ["包中有多张图片"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "显示了其他纹理集成员"
+  },
+  {
+    "id": "atlas.package.rotate", "domain": "image", "verb": "覆盖", "subject": "包级图集旋转设置", "sourceVersion": "6.1.4",
+    "preconditions": ["使用包独立图集设置"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updatePackageSettings"], "defaultEvidence": "未验证", "counterexample": "其他包随之改变"
+  },
+  {
+    "id": "atlas.rotate.set", "domain": "image", "verb": "允许", "subject": "图集旋转", "sourceVersion": "6.1.4",
+    "preconditions": ["目标可消费旋转图块"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}, {"target": "Layabox", "publisher": "native"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md#默认值：atlasSetting.allowRotation=false，6.1.4 未验证", "counterexample": "UV 未随旋转调整"
+  },
+  {
+    "id": "atlas.size.set", "domain": "image", "verb": "设置", "subject": "全局图集尺寸上限", "sourceVersion": "6.1.4",
+    "preconditions": ["启用图集"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md#默认值：atlasSetting.maxSize=2048，6.1.4 未验证", "counterexample": "包级覆盖被忽略"
+  },
+  {
+    "id": "atlas.trim.set", "domain": "image", "verb": "启用", "subject": "图集发布裁剪", "sourceVersion": "6.1.4",
+    "preconditions": ["图集中有透明边界"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md#默认值：项目版本号 >=500 时为 true，6.1.4 未验证", "counterexample": "裁剪后丢失原始偏移"
+  },
+  {
+    "id": "branch.create", "domain": "project", "verb": "创建", "subject": "项目分支", "sourceVersion": "6.1.4",
+    "preconditions": ["主干存在"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addBranch"], "defaultEvidence": "未验证", "counterexample": "重用现有分支名"
+  },
+  {
+    "id": "branch.remove", "domain": "project", "verb": "删除", "subject": "项目分支", "sourceVersion": "6.1.4",
+    "preconditions": ["已知分支"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["removeBranch"], "defaultEvidence": "未验证", "counterexample": "误删主干资源"
+  },
+  {
+    "id": "branch.rename", "domain": "project", "verb": "重命名", "subject": "项目分支", "sourceVersion": "6.1.4",
+    "preconditions": ["存在分支资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["renameBranch"], "defaultEvidence": "未验证", "counterexample": "只改列表未改分支映射"
+  },
+  {
+    "id": "branch.select", "domain": "project", "verb": "切换", "subject": "活动分支", "sourceVersion": "6.1.4",
+    "preconditions": ["两个分支有同名资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "仍查看上一分支"
+  },
+  {
+    "id": "button.create", "domain": "component", "verb": "创建", "subject": "按钮组件", "sourceVersion": "6.1.4",
+    "preconditions": ["有目标包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addComponent"], "defaultEvidence": "未验证", "counterexample": "仅创建普通组件"
+  },
+  {
+    "id": "button.icon.create", "domain": "component", "verb": "添加", "subject": "按钮图标插槽", "sourceVersion": "6.1.4",
+    "preconditions": ["按钮启用图标"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只添加标题"
+  },
+  {
+    "id": "button.mode.set", "domain": "component", "verb": "设置", "subject": "按钮模式", "sourceVersion": "6.1.4",
+    "preconditions": ["已有按钮定义"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "单选误作复选"
+  },
+  {
+    "id": "button.relations.create", "domain": "component", "verb": "自动创建", "subject": "按钮子项关联", "sourceVersion": "6.1.4",
+    "preconditions": ["按钮向导有子项"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "调整按钮后标题不跟随"
+  },
+  {
+    "id": "button.stateImages.set", "domain": "component", "verb": "分配", "subject": "按钮状态图片", "sourceVersion": "6.1.4",
+    "preconditions": ["按钮向导与多张图片"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "按下与常态图片互换"
+  },
+  {
+    "id": "button.title.override", "domain": "component", "verb": "覆盖", "subject": "实例按钮标题", "sourceVersion": "6.1.4",
+    "preconditions": ["有按钮实例"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "影响同组件其他实例"
+  },
+  {
+    "id": "comboBox.button.set", "domain": "component", "verb": "设计", "subject": "下拉框按钮", "sourceVersion": "6.1.4",
+    "preconditions": ["向导第一步"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "把项目图用于按钮"
+  },
+  {
+    "id": "comboBox.create", "domain": "component", "verb": "创建", "subject": "下拉框组件", "sourceVersion": "6.1.4",
+    "preconditions": ["有目标包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addComponent"], "defaultEvidence": "未验证", "counterexample": "只有按钮没有下拉组件"
+  },
+  {
+    "id": "comboBox.direction.set", "domain": "component", "verb": "设置", "subject": "下拉框展开方向", "sourceVersion": "6.1.4",
+    "preconditions": ["已有下拉框"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "向下误作向上"
+  },
+  {
+    "id": "comboBox.dropdown.set", "domain": "component", "verb": "设计", "subject": "下拉框弹出组件", "sourceVersion": "6.1.4",
+    "preconditions": ["向导第二步"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "下拉组件引用为空"
+  },
+  {
+    "id": "comboBox.item.add", "domain": "component", "verb": "添加", "subject": "下拉框选项", "sourceVersion": "6.1.4",
+    "preconditions": ["已有下拉框"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "显示名和值互换"
+  },
+  {
+    "id": "comboBox.item.set", "domain": "component", "verb": "设计", "subject": "下拉列表项目", "sourceVersion": "6.1.4",
+    "preconditions": ["向导第三步"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "项目缺少选中态"
+  },
+  {
+    "id": "component.create", "domain": "component", "verb": "创建", "subject": "普通组件", "sourceVersion": "6.1.4",
+    "preconditions": ["目标包和组件尺寸"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addComponent"], "defaultEvidence": "未验证", "counterexample": "意外创建扩展组件"
+  },
+  {
+    "id": "component.customProperty.add", "domain": "component", "verb": "声明", "subject": "组件自定义属性", "sourceVersion": "6.1.4",
+    "preconditions": ["有可公开的子元件属性"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "指向已删子元件"
+  },
+  {
+    "id": "component.designImage.set", "domain": "component", "verb": "设置", "subject": "设计参考图透明度", "sourceVersion": "6.1.4",
+    "preconditions": ["已关联设计图"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "docs/project-xml-attribute-reference.md：designImageAlpha 缺省 50，6.1.4 未验证", "counterexample": "改变运行时元件透明度"
+  },
+  {
+    "id": "component.hitTest.pixel", "domain": "component", "verb": "指定", "subject": "像素命中来源", "sourceVersion": "6.1.4",
+    "preconditions": ["含透明像素的图片"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "矩形内所有位置均命中"
+  },
+  {
+    "id": "component.instance.insert", "domain": "component", "verb": "插入", "subject": "组件实例", "sourceVersion": "6.1.4",
+    "preconditions": ["可引用的组件资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "递归包含自身"
+  },
+  {
+    "id": "component.instance.override", "domain": "component", "verb": "覆盖", "subject": "实例子元件属性", "sourceVersion": "6.1.4",
+    "preconditions": ["有自定义属性的组件实例"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "改写组件定义影响所有实例"
+  },
+  {
+    "id": "component.margin.set", "domain": "component", "verb": "设置", "subject": "组件边距", "sourceVersion": "6.1.4",
+    "preconditions": ["存在可裁剪内容"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "上边距作用到左侧"
+  },
+  {
+    "id": "component.mask.reverse", "domain": "component", "verb": "反转", "subject": "组件遮罩", "sourceVersion": "6.1.4",
+    "preconditions": ["存在遮罩"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "仍只显示遮罩内区域"
+  },
+  {
+    "id": "component.mask.set", "domain": "component", "verb": "指定", "subject": "组件遮罩", "sourceVersion": "6.1.4",
+    "preconditions": ["组件有可用子元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "掩码指向其他组件的子项"
+  },
+  {
+    "id": "component.scroll.bar", "domain": "component", "verb": "指定", "subject": "垂直滚动条", "sourceVersion": "6.1.4",
+    "preconditions": ["可用滚动条组件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "水平滚动条被替换"
+  },
+  {
+    "id": "component.scroll.controller", "domain": "component", "verb": "绑定", "subject": "分页滚动控制器", "sourceVersion": "6.1.4",
+    "preconditions": ["已开启分页"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "翻页与控制器不同步"
+  },
+  {
+    "id": "component.scroll.enable", "domain": "component", "verb": "启用", "subject": "组件滚动", "sourceVersion": "6.1.4",
+    "preconditions": ["内容超出视口"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "只裁剪而不可滚动"
+  },
+  {
+    "id": "component.scroll.page", "domain": "component", "verb": "切换", "subject": "分页滚动", "sourceVersion": "6.1.4",
+    "preconditions": ["已启用滚动"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "停在两页中间"
+  },
+  {
+    "id": "component.size.set", "domain": "component", "verb": "调整", "subject": "组件尺寸", "sourceVersion": "6.1.4",
+    "preconditions": ["已打开组件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只调整某个实例"
+  },
+  {
+    "id": "controller.action.changePage", "domain": "interaction", "verb": "联动", "subject": "另一控制器页面", "sourceVersion": "6.1.4",
+    "preconditions": ["目标控制器和页面存在"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "递归互相切页"
+  },
+  {
+    "id": "controller.action.delay", "domain": "interaction", "verb": "设置", "subject": "切页动效延迟", "sourceVersion": "6.1.4",
+    "preconditions": ["存在播放动效动作"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "动效立刻开始"
+  },
+  {
+    "id": "controller.action.repeat", "domain": "interaction", "verb": "指定", "subject": "切页动效重复次数", "sourceVersion": "6.1.4",
+    "preconditions": ["存在播放动效动作"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "UI 提示：-1 表示循环，6.1.4 缺省未验证", "counterexample": "误改了时间轴插值循环"
+  },
+  {
+    "id": "controller.action.stop", "domain": "interaction", "verb": "配置", "subject": "离页停止动效", "sourceVersion": "6.1.4",
+    "preconditions": ["已有切页动效"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "离开后仍播放"
+  },
+  {
+    "id": "controller.action.transition", "domain": "interaction", "verb": "触发", "subject": "切页动效", "sourceVersion": "6.1.4",
+    "preconditions": ["有匹配页面和动效"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "反向切页意外触发"
+  },
+  {
+    "id": "controller.create", "domain": "interaction", "verb": "添加", "subject": "控制器", "sourceVersion": "6.1.4",
+    "preconditions": ["已打开组件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addController"], "defaultEvidence": "未验证", "counterexample": "重用同名控制器"
+  },
+  {
+    "id": "controller.export", "domain": "interaction", "verb": "公开", "subject": "控制器实例属性", "sourceVersion": "6.1.4",
+    "preconditions": ["组件有控制器"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "实例不能选择页面"
+  },
+  {
+    "id": "controller.home.branch", "domain": "interaction", "verb": "按分支匹配", "subject": "控制器首页", "sourceVersion": "6.1.4",
+    "preconditions": ["分支名对应页面"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "始终打开第一页"
+  },
+  {
+    "id": "controller.home.set", "domain": "interaction", "verb": "指定", "subject": "控制器首页", "sourceVersion": "6.1.4",
+    "preconditions": ["两个以上页面"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "页 ID 误作索引"
+  },
+  {
+    "id": "controller.home.variable", "domain": "interaction", "verb": "按变量匹配", "subject": "控制器首页", "sourceVersion": "6.1.4",
+    "preconditions": ["有匹配的变量值"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "变量名误作变量值"
+  },
+  {
+    "id": "controller.nested.link", "domain": "interaction", "verb": "联动", "subject": "子组件控制器", "sourceVersion": "6.1.4",
+    "preconditions": ["子组件含控制器"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "误切父组件同名控制器"
+  },
+  {
+    "id": "controller.page.add", "domain": "interaction", "verb": "增加", "subject": "控制器页面", "sourceVersion": "6.1.4",
+    "preconditions": ["已有控制器"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "新页面复用旧 ID"
+  },
+  {
+    "id": "controller.page.remove", "domain": "interaction", "verb": "删除", "subject": "控制器页面", "sourceVersion": "6.1.4",
+    "preconditions": ["存在多个页面"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "遗留切页动作引用"
+  },
+  {
+    "id": "controller.page.reorder", "domain": "interaction", "verb": "调整", "subject": "页面顺序", "sourceVersion": "6.1.4",
+    "preconditions": ["至少两页"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateController"], "defaultEvidence": "未验证", "counterexample": "交换了页面 ID"
+  },
+  {
+    "id": "controller.page.switch", "domain": "interaction", "verb": "切换", "subject": "活动页面", "sourceVersion": "6.1.4",
+    "preconditions": ["存在目标页"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只改了首页配置"
+  },
+  {
+    "id": "controller.remove", "domain": "interaction", "verb": "移除", "subject": "控制器", "sourceVersion": "6.1.4",
+    "preconditions": ["已有控制器"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["removeController"], "defaultEvidence": "未验证", "counterexample": "Gear 仍引用已删除控制器"
+  },
+  {
+    "id": "dragonBones.dependencies.set", "domain": "media", "verb": "关联", "subject": "DragonBones 依赖文件", "sourceVersion": "6.1.4",
+    "preconditions": ["骨架及配套纹理"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "纹理描述对应其他图集"
+  },
+  {
+    "id": "dragonBones.import", "domain": "media", "verb": "导入", "subject": "DragonBones 骨骼", "sourceVersion": "6.1.4",
+    "preconditions": ["有骨架和纹理"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addResource"], "defaultEvidence": "未验证", "counterexample": "误判为 Spine"
+  },
+  {
+    "id": "folder.atlas.set", "domain": "project", "verb": "指定", "subject": "文件夹图集", "sourceVersion": "6.1.4",
+    "preconditions": ["有图集定义"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setResourceFolderAtlas"], "defaultEvidence": "未验证", "counterexample": "修改了兄弟目录"
+  },
+  {
+    "id": "folder.create", "domain": "project", "verb": "新建", "subject": "资源文件夹", "sourceVersion": "6.1.4",
+    "preconditions": ["目标包可写"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addResourceFolder"], "defaultEvidence": "未验证", "counterexample": "同级重名"
+  },
+  {
+    "id": "folder.favorite.set", "domain": "project", "verb": "收藏", "subject": "资源文件夹", "sourceVersion": "6.1.4",
+    "preconditions": ["文件夹已存在"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setResourceFolderFavorite"], "defaultEvidence": "未验证", "counterexample": "仅收藏单个文件"
+  },
+  {
+    "id": "folder.move", "domain": "project", "verb": "移动", "subject": "资源文件夹", "sourceVersion": "6.1.4",
+    "preconditions": ["有目标父目录"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["moveResourceFolder"], "defaultEvidence": "未验证", "counterexample": "移动到自身后代"
+  },
+  {
+    "id": "folder.remove", "domain": "project", "verb": "删除", "subject": "资源文件夹", "sourceVersion": "6.1.4",
+    "preconditions": ["目标不是包根"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["removeResourceFolder"], "defaultEvidence": "未验证", "counterexample": "孤立子资源"
+  },
+  {
+    "id": "folder.rename", "domain": "project", "verb": "重命名", "subject": "资源文件夹", "sourceVersion": "6.1.4",
+    "preconditions": ["已有非根文件夹"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["renameResourceFolder"], "defaultEvidence": "未验证", "counterexample": "子资源路径仍指向旧目录"
+  },
+  {
+    "id": "font.bitmap.create", "domain": "media", "verb": "创建", "subject": "位图字体", "sourceVersion": "6.1.4",
+    "preconditions": ["有目标目录"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addResource"], "defaultEvidence": "未验证", "counterexample": "仅导入普通图片"
+  },
+  {
+    "id": "font.bitmap.texture", "domain": "media", "verb": "指定", "subject": "位图字体纹理", "sourceVersion": "6.1.4",
+    "preconditions": ["有字体和纹理"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "引用不存在的图片"
+  },
+  {
+    "id": "font.glyph.advance", "domain": "media", "verb": "设置", "subject": "字形步进", "sourceVersion": "6.1.4",
+    "preconditions": ["至少两个连续字符"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "用纹理宽度覆盖自定义步进"
+  },
+  {
+    "id": "font.glyph.map", "domain": "media", "verb": "绑定", "subject": "字形和字符", "sourceVersion": "6.1.4",
+    "preconditions": ["有可用字形"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "同一字符意外重复"
+  },
+  {
+    "id": "font.glyph.offset", "domain": "media", "verb": "移动", "subject": "字形基线偏移", "sourceVersion": "6.1.4",
+    "preconditions": ["选中字形"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "改变字距而非偏移"
+  },
+  {
+    "id": "font.glyph.remove", "domain": "media", "verb": "删除", "subject": "字形", "sourceVersion": "6.1.4",
+    "preconditions": ["字体包含该字符"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "其他字符映射也丢失"
+  },
+  {
+    "id": "font.system.select", "domain": "media", "verb": "选择", "subject": "系统字体", "sourceVersion": "6.1.4",
+    "preconditions": ["设备有已安装字体"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "项目同名字体被误选"
+  },
+  {
+    "id": "font.ttf.import", "domain": "media", "verb": "导入", "subject": "TTF 字体", "sourceVersion": "6.1.4",
+    "preconditions": ["可读取字体文件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addResource"], "defaultEvidence": "未验证", "counterexample": "只记录本机字体名"
+  },
+  {
+    "id": "font.ttf.padding", "domain": "media", "verb": "设置", "subject": "TTF 图集留白", "sourceVersion": "6.1.4",
+    "preconditions": ["已导入 TTF"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "字形边缘截断"
+  },
+  {
+    "id": "font.ttf.render", "domain": "media", "verb": "设置", "subject": "TTF 渲染模式", "sourceVersion": "6.1.4",
+    "preconditions": ["已导入 TTF"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "更改字号而非渲染模式"
+  },
+  {
+    "id": "font.ttf.size", "domain": "media", "verb": "设置", "subject": "TTF 采样字号", "sourceVersion": "6.1.4",
+    "preconditions": ["已导入 TTF"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "误改实例字号"
+  },
+  {
+    "id": "gear.animation.set", "domain": "interaction", "verb": "绑定", "subject": "Animation 播放状态", "sourceVersion": "6.1.4",
+    "preconditions": ["有可播放元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addGear", "updateGear"], "defaultEvidence": "未验证", "counterexample": "切页只换帧不切换播放状态"
+  },
+  {
+    "id": "gear.color.set", "domain": "interaction", "verb": "绑定", "subject": "Color 颜色", "sourceVersion": "6.1.4",
+    "preconditions": ["有可着色元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addGear", "updateGear"], "defaultEvidence": "未验证", "counterexample": "遗漏描边颜色"
+  },
+  {
+    "id": "gear.display.set", "domain": "interaction", "verb": "绑定", "subject": "Display 显示页", "sourceVersion": "6.1.4",
+    "preconditions": ["控制器有多页"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addGear", "updateGear"], "defaultEvidence": "未验证", "counterexample": "未绑定页面仍显示"
+  },
+  {
+    "id": "gear.display2.set", "domain": "interaction", "verb": "绑定", "subject": "Display2 二级显示条件", "sourceVersion": "6.1.4",
+    "preconditions": ["两个显示条件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addGear", "updateGear"], "defaultEvidence": "未验证", "counterexample": "忽略组合条件"
+  },
+  {
+    "id": "gear.fontSize.set", "domain": "interaction", "verb": "绑定", "subject": "FontSize 字号", "sourceVersion": "6.1.4",
+    "preconditions": ["有文本元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addGear", "updateGear"], "defaultEvidence": "未验证", "counterexample": "缩放代替字号"
+  },
+  {
+    "id": "gear.icon.set", "domain": "interaction", "verb": "绑定", "subject": "Icon 图标", "sourceVersion": "6.1.4",
+    "preconditions": ["有图标插槽"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addGear", "updateGear"], "defaultEvidence": "未验证", "counterexample": "切页仍使用前一图标"
+  },
+  {
+    "id": "gear.look.set", "domain": "interaction", "verb": "绑定", "subject": "Look 外观", "sourceVersion": "6.1.4",
+    "preconditions": ["可设置交互和灰度"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addGear", "updateGear"], "defaultEvidence": "未验证", "counterexample": "灰态失去交互配置"
+  },
+  {
+    "id": "gear.remove", "domain": "interaction", "verb": "删除", "subject": "Gear 绑定", "sourceVersion": "6.1.4",
+    "preconditions": ["目标已有 Gear"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["removeGear"], "defaultEvidence": "未验证", "counterexample": "其他绑定也被移除"
+  },
+  {
+    "id": "gear.size.set", "domain": "interaction", "verb": "绑定", "subject": "Size 尺寸和缩放", "sourceVersion": "6.1.4",
+    "preconditions": ["页面尺寸不同"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addGear", "updateGear"], "defaultEvidence": "docs/editor-publish-settings.md：gearSize 缺省缩放为 1，6.1.4 未验证", "counterexample": "切页丢失缩放"
+  },
+  {
+    "id": "gear.text.set", "domain": "interaction", "verb": "绑定", "subject": "Text 文本", "sourceVersion": "6.1.4",
+    "preconditions": ["各页标题不同"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addGear", "updateGear"], "defaultEvidence": "未验证", "counterexample": "空串误作未覆盖"
+  },
+  {
+    "id": "gear.tween.set", "domain": "interaction", "verb": "设置", "subject": "Gear 缓动", "sourceVersion": "6.1.4",
+    "preconditions": ["有可插值的 Gear"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateGear"], "defaultEvidence": "未验证", "counterexample": "切页后立刻跳变"
+  },
+  {
+    "id": "gear.xy.set", "domain": "interaction", "verb": "绑定", "subject": "XY 位置", "sourceVersion": "6.1.4",
+    "preconditions": ["目标可移动"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addGear", "updateGear"], "defaultEvidence": "未验证", "counterexample": "切页仅改变尺寸"
+  },
+  {
+    "id": "graph.create", "domain": "component", "verb": "创建", "subject": "图形", "sourceVersion": "6.1.4",
+    "preconditions": ["组件已打开"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "创建位图"
+  },
+  {
+    "id": "graph.vertices.set", "domain": "component", "verb": "移动", "subject": "多边形顶点", "sourceVersion": "6.1.4",
+    "preconditions": ["可编辑多边形"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "错误地整体平移"
+  },
+  {
+    "id": "group.create", "domain": "component", "verb": "组合", "subject": "选中元件", "sourceVersion": "6.1.4",
+    "preconditions": ["多个同级元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode", "setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "仅新增空组"
+  },
+  {
+    "id": "group.layout.set", "domain": "component", "verb": "设置", "subject": "高级组布局", "sourceVersion": "6.1.4",
+    "preconditions": ["组内有多个对象"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "成员没有随布局重排"
+  },
+  {
+    "id": "group.remove", "domain": "component", "verb": "取消组合", "subject": "组内元件", "sourceVersion": "6.1.4",
+    "preconditions": ["已有组和成员"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps", "detachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "成员随组一起删除"
+  },
+  {
+    "id": "history.redo", "domain": "interaction", "verb": "恢复", "subject": "刚撤销的编辑", "sourceVersion": "6.1.4",
+    "preconditions": ["存在可重做操作"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "重复执行两次"
+  },
+  {
+    "id": "history.undo", "domain": "interaction", "verb": "撤销", "subject": "文档编辑", "sourceVersion": "6.1.4",
+    "preconditions": ["有可撤销操作"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "回退了其他文档"
+  },
+  {
+    "id": "image.atlas.assign", "domain": "image", "verb": "分配", "subject": "单图纹理集", "sourceVersion": "6.1.4",
+    "preconditions": ["有多个纹理集"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setImageResourceProps"], "defaultEvidence": "packages/core/src/properties/image-resource.ts · getDefaults · textureSetMode: ''（仅模型初值，编辑器缺省未验证）", "counterexample": "只修改文件夹默认图集"
+  },
+  {
+    "id": "image.instance.fill", "domain": "image", "verb": "设置", "subject": "实例填充方式", "sourceVersion": "6.1.4",
+    "preconditions": ["组件内有图片"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-image.ts · getDefaults · fillMethod: FillMethod.None（仅模型初值，编辑器缺省未验证）", "counterexample": "误作 Loader 缩放方式"
+  },
+  {
+    "id": "image.instance.fillAmount", "domain": "image", "verb": "设置", "subject": "实例填充量", "sourceVersion": "6.1.4",
+    "preconditions": ["已启用填充"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-image.ts · getDefaults · fillAmount: 100（仅模型初值，编辑器缺省未验证）", "counterexample": "只改透明度"
+  },
+  {
+    "id": "image.instance.fillDirection", "domain": "image", "verb": "设置", "subject": "实例填充方向", "sourceVersion": "6.1.4",
+    "preconditions": ["径向填充"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-image.ts · getDefaults · fillClockwise: true（仅模型初值，编辑器缺省未验证）", "counterexample": "逆时针误作顺时针"
+  },
+  {
+    "id": "image.instance.fillOrigin", "domain": "image", "verb": "设置", "subject": "实例填充起点", "sourceVersion": "6.1.4",
+    "preconditions": ["已选填充方式"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-image.ts · getDefaults · fillOrigin: FillOrigin.Top（仅模型初值，编辑器缺省未验证）", "counterexample": "从相反一边开始"
+  },
+  {
+    "id": "image.instance.flip", "domain": "image", "verb": "翻转", "subject": "图片实例", "sourceVersion": "6.1.4",
+    "preconditions": ["非对称图片"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-image.ts · getDefaults · flip: FlipType.None（仅模型初值，编辑器缺省未验证）", "counterexample": "水平与垂直方向互换"
+  },
+  {
+    "id": "image.instance.insert", "domain": "image", "verb": "插入", "subject": "图片实例", "sourceVersion": "6.1.4",
+    "preconditions": ["已有可用图片资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "只导入资源而未加入显示列表"
+  },
+  {
+    "id": "image.instance.tint", "domain": "image", "verb": "着色", "subject": "图片实例", "sourceVersion": "6.1.4",
+    "preconditions": ["组件内有图片"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-image.ts · getDefaults · color: '#FFFFFF'（仅模型初值，编辑器缺省未验证）", "counterexample": "改写源图像素"
+  },
+  {
+    "id": "image.padding.duplicate", "domain": "image", "verb": "重复", "subject": "图集边缘像素", "sourceVersion": "6.1.4",
+    "preconditions": ["图片参与图集打包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setImageResourceProps"], "defaultEvidence": "packages/core/src/properties/image-resource.ts · getDefaults · duplicatePadding: false（仅模型初值，编辑器缺省未验证）", "counterexample": "透明留白冒充重复边缘"
+  },
+  {
+    "id": "image.quality.mode", "domain": "image", "verb": "选择", "subject": "图片质量模式", "sourceVersion": "6.1.4",
+    "preconditions": ["图片资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setImageResourceProps"], "defaultEvidence": "UI 初态：qualityOption selected=0（default），编码质量未验证", "counterexample": "原始数据模式误作自定义"
+  },
+  {
+    "id": "image.quality.set", "domain": "image", "verb": "设置", "subject": "自定义图片质量", "sourceVersion": "6.1.4",
+    "preconditions": ["自定义质量模式"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setImageResourceProps"], "defaultEvidence": "packages/core/src/properties/image-resource.ts · getDefaults · quality: 80（仅模型初值，编辑器缺省未验证）", "counterexample": "更改全局 JPEG 参数而非单图"
+  },
+  {
+    "id": "image.scale9.set", "domain": "image", "verb": "设置", "subject": "图片九宫格", "sourceVersion": "6.1.4",
+    "preconditions": ["图片与有效分割矩形"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setImageResourceProps"], "defaultEvidence": "UI 初态：scaleOption selected=0（none），资源缺省未验证", "counterexample": "分割线越过图片边界"
+  },
+  {
+    "id": "image.scale9.tile", "domain": "image", "verb": "平铺", "subject": "九宫格指定格", "sourceVersion": "6.1.4",
+    "preconditions": ["已启用九宫格"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setImageResourceProps"], "defaultEvidence": "UI 初态：tileGrid selected=0，位掩码缺省未验证", "counterexample": "整图平铺替代分格平铺"
+  },
+  {
+    "id": "image.smoothing.set", "domain": "image", "verb": "切换", "subject": "图片平滑", "sourceVersion": "6.1.4",
+    "preconditions": ["图片资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setImageResourceProps"], "defaultEvidence": "packages/core/src/properties/image-resource.ts · getDefaults · smoothing: true（仅模型初值，编辑器缺省未验证）", "counterexample": "仅改变实例缩放"
+  },
+  {
+    "id": "image.svg.resize", "domain": "image", "verb": "调整", "subject": "SVG 栅格尺寸", "sourceVersion": "6.1.4",
+    "preconditions": ["SVG 图片"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只修改实例尺寸"
+  },
+  {
+    "id": "image.tile.set", "domain": "image", "verb": "平铺", "subject": "整图", "sourceVersion": "6.1.4",
+    "preconditions": ["图片资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setImageResourceProps"], "defaultEvidence": "UI 初态：scaleOption selected=0（none），资源缺省未验证", "counterexample": "仍使用九宫格模式"
+  },
+  {
+    "id": "image.trim.crop", "domain": "image", "verb": "裁剪", "subject": "图片透明边缘", "sourceVersion": "6.1.4",
+    "preconditions": ["有透明边界"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "仅在发布时裁图"
+  },
+  {
+    "id": "image.trim.disable", "domain": "image", "verb": "禁止", "subject": "单图发布裁剪", "sourceVersion": "6.1.4",
+    "preconditions": ["图集允许裁剪"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "禁用整个图集的裁剪"
+  },
+  {
+    "id": "input.create", "domain": "component", "verb": "创建", "subject": "输入文本", "sourceVersion": "6.1.4",
+    "preconditions": ["组件已打开"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "仅创建静态文本"
+  },
+  {
+    "id": "input.password.set", "domain": "component", "verb": "隐藏", "subject": "输入内容", "sourceVersion": "6.1.4",
+    "preconditions": ["已创建输入框"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "原文仍可见"
+  },
+  {
+    "id": "input.prompt.set", "domain": "component", "verb": "设置", "subject": "输入框提示", "sourceVersion": "6.1.4",
+    "preconditions": ["输入框为空"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "提示变成实际内容"
+  },
+  {
+    "id": "input.restrict.set", "domain": "component", "verb": "限制", "subject": "输入字符", "sourceVersion": "6.1.4",
+    "preconditions": ["已创建输入框"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "仍接受禁止字符"
+  },
+  {
+    "id": "label.create", "domain": "component", "verb": "创建", "subject": "标签组件", "sourceVersion": "6.1.4",
+    "preconditions": ["有目标包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addComponent"], "defaultEvidence": "未验证", "counterexample": "缺少标题子项"
+  },
+  {
+    "id": "label.icon.override", "domain": "component", "verb": "覆盖", "subject": "标签实例图标", "sourceVersion": "6.1.4",
+    "preconditions": ["有图标插槽"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "意外修改所有实例"
+  },
+  {
+    "id": "list.create", "domain": "component", "verb": "创建", "subject": "列表", "sourceVersion": "6.1.4",
+    "preconditions": ["组件已打开"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "只生成一个列表项"
+  },
+  {
+    "id": "list.item.add", "domain": "component", "verb": "添加", "subject": "列表项", "sourceVersion": "6.1.4",
+    "preconditions": ["列表有模板"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "原有项目被覆盖"
+  },
+  {
+    "id": "list.item.template", "domain": "component", "verb": "设置", "subject": "列表默认项目", "sourceVersion": "6.1.4",
+    "preconditions": ["可用模板"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "误用另一包同名组件"
+  },
+  {
+    "id": "list.item.title", "domain": "component", "verb": "设置", "subject": "列表项标题", "sourceVersion": "6.1.4",
+    "preconditions": ["列表有多项"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "修改了模板标题"
+  },
+  {
+    "id": "list.layout.set", "domain": "component", "verb": "设置", "subject": "列表布局", "sourceVersion": "6.1.4",
+    "preconditions": ["多个列表项"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "行列方向颠倒"
+  },
+  {
+    "id": "list.resize.set", "domain": "component", "verb": "切换", "subject": "列表项自动适配", "sourceVersion": "6.1.4",
+    "preconditions": ["列表改变尺寸"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "改变了模板而非项尺寸"
+  },
+  {
+    "id": "list.selection.set", "domain": "component", "verb": "选择", "subject": "列表选择模式", "sourceVersion": "6.1.4",
+    "preconditions": ["多项列表"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "单选模式保留多选"
+  },
+  {
+    "id": "loader.create", "domain": "component", "verb": "创建", "subject": "Loader", "sourceVersion": "6.1.4",
+    "preconditions": ["组件已打开"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "创建 Loader3D"
+  },
+  {
+    "id": "loader.fill.set", "domain": "component", "verb": "选择", "subject": "Loader 填充方式", "sourceVersion": "6.1.4",
+    "preconditions": ["内容与视口比例不同"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-loader.ts · getDefaults · fill: LoaderFillType.None（仅模型初值，编辑器缺省未验证）", "counterexample": "误改进度填充方式"
+  },
+  {
+    "id": "loader.group.set", "domain": "component", "verb": "指定", "subject": "Loader 所属组", "sourceVersion": "6.1.4",
+    "preconditions": ["同组件含 Loader 和分组"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "packages/core/src/properties/g-loader.ts · getDefaults · group: ''（仅模型初值，编辑器缺省未验证）", "counterexample": "回读时丢失组 ID"
+  },
+  {
+    "id": "loader.source.set", "domain": "component", "verb": "绑定", "subject": "Loader 来源", "sourceVersion": "6.1.4",
+    "preconditions": ["有可解析的 URL"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-loader.ts · getDefaults · url: ''（仅模型初值，编辑器缺省未验证）", "counterexample": "引用不存在的包"
+  },
+  {
+    "id": "loader3D.animation.set", "domain": "media", "verb": "选择", "subject": "Loader3D 动画", "sourceVersion": "6.1.4",
+    "preconditions": ["骨骼有动画"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-loader-3d.ts · getDefaults · animationName: ''（仅模型初值，编辑器缺省未验证）", "counterexample": "名称不存在"
+  },
+  {
+    "id": "loader3D.create", "domain": "media", "verb": "创建", "subject": "Loader3D", "sourceVersion": "6.1.4",
+    "preconditions": ["打开组件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "创建普通 Loader"
+  },
+  {
+    "id": "loader3D.loop.set", "domain": "media", "verb": "切换", "subject": "Loader3D 循环", "sourceVersion": "6.1.4",
+    "preconditions": ["实例有可播放动画"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-loader-3d.ts · getDefaults · loop: true（仅模型初值，编辑器缺省未验证）", "counterexample": "只播放一次"
+  },
+  {
+    "id": "loader3D.skin.set", "domain": "media", "verb": "选择", "subject": "Loader3D 皮肤", "sourceVersion": "6.1.4",
+    "preconditions": ["资源有多个皮肤"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-loader-3d.ts · getDefaults · skinName: ''（仅模型初值，编辑器缺省未验证）", "counterexample": "切换动画时丢失皮肤"
+  },
+  {
+    "id": "loader3D.source.set", "domain": "media", "verb": "绑定", "subject": "Loader3D 骨骼资源", "sourceVersion": "6.1.4",
+    "preconditions": ["已导入骨骼"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "packages/core/src/properties/g-loader-3d.ts · getDefaults · url: ''（仅模型初值，编辑器缺省未验证）", "counterexample": "URL 指向静态图片"
+  },
+  {
+    "id": "movieClip.create", "domain": "media", "verb": "创建", "subject": "序列帧资源", "sourceVersion": "6.1.4",
+    "preconditions": ["目标包可写"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addResource"], "defaultEvidence": "未验证", "counterexample": "创建了图片对象"
+  },
+  {
+    "id": "movieClip.delay.set", "domain": "media", "verb": "设置", "subject": "单帧附加延迟", "sourceVersion": "6.1.4",
+    "preconditions": ["选中一帧"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "其他帧也增加延迟"
+  },
+  {
+    "id": "movieClip.frames.export", "domain": "media", "verb": "导出", "subject": "图片帧", "sourceVersion": "6.1.4",
+    "preconditions": ["非空序列帧"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "导出帧数不一致"
+  },
+  {
+    "id": "movieClip.frames.import", "domain": "media", "verb": "导入", "subject": "有序图片帧", "sourceVersion": "6.1.4",
+    "preconditions": ["多张有序图片"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "帧次序颠倒"
+  },
+  {
+    "id": "movieClip.instance.frame", "domain": "media", "verb": "设置", "subject": "动画实例当前帧", "sourceVersion": "6.1.4",
+    "preconditions": ["静止的动画实例"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "超出帧范围"
+  },
+  {
+    "id": "movieClip.instance.insert", "domain": "media", "verb": "插入", "subject": "序列帧实例", "sourceVersion": "6.1.4",
+    "preconditions": ["已导入动画资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "只插入第一帧静态图片"
+  },
+  {
+    "id": "movieClip.repeatDelay.set", "domain": "media", "verb": "设置", "subject": "轮次间隔", "sourceVersion": "6.1.4",
+    "preconditions": ["循环播放"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "packages/core/src/properties/movie-clip-resource.ts · getDefaults · repeatDelay: 0（仅模型初值，编辑器缺省未验证）", "counterexample": "每帧都追加间隔"
+  },
+  {
+    "id": "movieClip.sheet.import", "domain": "media", "verb": "导入", "subject": "Sprite 表", "sourceVersion": "6.1.4",
+    "preconditions": ["有分格表"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "整张表只作为一帧"
+  },
+  {
+    "id": "movieClip.smoothing.set", "domain": "media", "verb": "切换", "subject": "动画资源平滑", "sourceVersion": "6.1.4",
+    "preconditions": ["存在序列帧"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "docs/editor-publish-settings.md：movieclip 缺少 smoothing 时按 true 读取，6.1.4 未验证", "counterexample": "只改图片资源平滑"
+  },
+  {
+    "id": "movieClip.speed.set", "domain": "media", "verb": "设置", "subject": "序列帧播放速度", "sourceVersion": "6.1.4",
+    "preconditions": ["存在多帧"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "误改时间轴帧率"
+  },
+  {
+    "id": "movieClip.swing.set", "domain": "media", "verb": "切换", "subject": "往返播放", "sourceVersion": "6.1.4",
+    "preconditions": ["至少三帧"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "packages/core/src/properties/movie-clip-resource.ts · getDefaults · swing: false（仅模型初值，编辑器缺省未验证）", "counterexample": "单向循环代替往返"
+  },
+  {
+    "id": "node.align.left", "domain": "component", "verb": "对齐", "subject": "选中对象左边界", "sourceVersion": "6.1.4",
+    "preconditions": ["多个对象"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "按轴心而非左边界对齐"
+  },
+  {
+    "id": "node.arrange.grid", "domain": "component", "verb": "排列", "subject": "选中对象网格", "sourceVersion": "6.1.4",
+    "preconditions": ["多个对象和列数"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "行距列距互换"
+  },
+  {
+    "id": "node.copy", "domain": "component", "verb": "复制", "subject": "选中元件", "sourceVersion": "6.1.4",
+    "preconditions": ["选区非空"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "剪贴板保留旧选区"
+  },
+  {
+    "id": "node.data.set", "domain": "component", "verb": "填写", "subject": "元件自定义数据", "sourceVersion": "6.1.4",
+    "preconditions": ["组件内有元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "覆盖提示文本"
+  },
+  {
+    "id": "node.depth.set", "domain": "component", "verb": "调整", "subject": "显示层级", "sourceVersion": "6.1.4",
+    "preconditions": ["多个重叠元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只改变层级面板选择"
+  },
+  {
+    "id": "node.filter.brightness", "domain": "component", "verb": "设置", "subject": "滤镜亮度", "sourceVersion": "6.1.4",
+    "preconditions": ["已启用颜色滤镜"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "调整成对比度"
+  },
+  {
+    "id": "node.filter.set", "domain": "component", "verb": "设置", "subject": "元件滤镜", "sourceVersion": "6.1.4",
+    "preconditions": ["元件可见"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "只改混合模式"
+  },
+  {
+    "id": "node.lock", "domain": "component", "verb": "锁定", "subject": "元件", "sourceVersion": "6.1.4",
+    "preconditions": ["可编辑元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "改变运行时触摸响应"
+  },
+  {
+    "id": "node.paste", "domain": "component", "verb": "粘贴", "subject": "元件", "sourceVersion": "6.1.4",
+    "preconditions": ["剪贴板含对象"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "新旧对象 ID 冲突"
+  },
+  {
+    "id": "node.pivot.set", "domain": "component", "verb": "设置", "subject": "元件轴心", "sourceVersion": "6.1.4",
+    "preconditions": ["选中元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "轴心与锚点语义混用"
+  },
+  {
+    "id": "node.position.set", "domain": "component", "verb": "移动", "subject": "元件", "sourceVersion": "6.1.4",
+    "preconditions": ["选中元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "同组其他对象误移"
+  },
+  {
+    "id": "node.remove", "domain": "component", "verb": "删除", "subject": "选中元件", "sourceVersion": "6.1.4",
+    "preconditions": ["组件内有子项"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["detachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "删除后关联仍悬空"
+  },
+  {
+    "id": "node.rename", "domain": "component", "verb": "重命名", "subject": "元件", "sourceVersion": "6.1.4",
+    "preconditions": ["选中子元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "错误地修改资源名"
+  },
+  {
+    "id": "node.replace", "domain": "component", "verb": "替换", "subject": "选中元件", "sourceVersion": "6.1.4",
+    "preconditions": ["目标对象可用"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "引用原元件的动效失效"
+  },
+  {
+    "id": "node.size.set", "domain": "component", "verb": "调整", "subject": "元件尺寸", "sourceVersion": "6.1.4",
+    "preconditions": ["选中元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "只改缩放因子"
+  },
+  {
+    "id": "node.touchable.set", "domain": "component", "verb": "切换", "subject": "元件交互", "sourceVersion": "6.1.4",
+    "preconditions": ["有命中区"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "仅切换灰度"
+  },
+  {
+    "id": "node.visible.set", "domain": "component", "verb": "切换", "subject": "元件可见性", "sourceVersion": "6.1.4",
+    "preconditions": ["已选择元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "仅关闭命中"
+  },
+  {
+    "id": "package.create", "domain": "project", "verb": "创建", "subject": "资源包", "sourceVersion": "6.1.4",
+    "preconditions": ["可用包名"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addPackage"], "defaultEvidence": "未验证", "counterexample": "与现有包同名"
+  },
+  {
+    "id": "package.export", "domain": "project", "verb": "导出", "subject": "资源交换包", "sourceVersion": "6.1.4",
+    "preconditions": ["已选包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "生成运行时发布物而非交换包"
+  },
+  {
+    "id": "package.group.add", "domain": "project", "verb": "添加", "subject": "包分组", "sourceVersion": "6.1.4",
+    "preconditions": ["有多个资源包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "目录移动代替逻辑分组"
+  },
+  {
+    "id": "package.import", "domain": "project", "verb": "导入", "subject": "资源交换包", "sourceVersion": "6.1.4",
+    "preconditions": ["有交换包和目标位置"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "覆盖同名包而未处理冲突"
+  },
+  {
+    "id": "package.remove", "domain": "project", "verb": "删除", "subject": "资源包", "sourceVersion": "6.1.4",
+    "preconditions": ["工程中已有包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["removePackage"], "defaultEvidence": "未验证", "counterexample": "仍被其他包引用"
+  },
+  {
+    "id": "popupMenu.create", "domain": "component", "verb": "创建", "subject": "弹出菜单", "sourceVersion": "6.1.4",
+    "preconditions": ["有列表项按钮"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addComponent"], "defaultEvidence": "未验证", "counterexample": "缺少菜单项目"
+  },
+  {
+    "id": "preview.component.reload", "domain": "interaction", "verb": "重新载入", "subject": "测试组件", "sourceVersion": "6.1.4",
+    "preconditions": ["测试支持刷新"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "仍显示旧组件"
+  },
+  {
+    "id": "preview.component.run", "domain": "interaction", "verb": "测试", "subject": "当前组件", "sourceVersion": "6.1.4",
+    "preconditions": ["有可打开组件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只有编辑画布截图"
+  },
+  {
+    "id": "preview.component.stop", "domain": "interaction", "verb": "退出", "subject": "组件测试", "sourceVersion": "6.1.4",
+    "preconditions": ["测试视图已打开"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "测试状态写回源组件"
+  },
+  {
+    "id": "preview.controller.switch", "domain": "interaction", "verb": "切换", "subject": "测试视图控制器页面", "sourceVersion": "6.1.4",
+    "preconditions": ["测试组件有多页"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "改了工程首页而非预览页"
+  },
+  {
+    "id": "preview.device.set", "domain": "interaction", "verb": "切换", "subject": "预览设备", "sourceVersion": "6.1.4",
+    "preconditions": ["项目有设备列表"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "视口仍使用设计尺寸"
+  },
+  {
+    "id": "preview.resource.open", "domain": "interaction", "verb": "预览", "subject": "库中资源", "sourceVersion": "6.1.4",
+    "preconditions": ["选中可预览资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只显示缩略图"
+  },
+  {
+    "id": "progressBar.create", "domain": "component", "verb": "创建", "subject": "进度条组件", "sourceVersion": "6.1.4",
+    "preconditions": ["有背景和伸缩部分"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addComponent"], "defaultEvidence": "未验证", "counterexample": "缺少伸缩条"
+  },
+  {
+    "id": "progressBar.reverse.set", "domain": "component", "verb": "切换", "subject": "进度条方向", "sourceVersion": "6.1.4",
+    "preconditions": ["非满进度"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "填充起点不变"
+  },
+  {
+    "id": "progressBar.value.set", "domain": "component", "verb": "设置", "subject": "进度条实例数值", "sourceVersion": "6.1.4",
+    "preconditions": ["已知最小值和最大值"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "超出范围"
+  },
+  {
+    "id": "project.colorSpace.set", "domain": "project", "verb": "切换", "subject": "颜色空间", "sourceVersion": "6.1.4",
+    "preconditions": ["有颜色空间选项"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只改预览背景"
+  },
+  {
+    "id": "project.create", "domain": "project", "verb": "创建", "subject": "工程", "sourceVersion": "6.1.4",
+    "preconditions": ["可写空目录与项目类型"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "同名描述文件已存在"
+  },
+  {
+    "id": "project.customProperty.add", "domain": "project", "verb": "添加", "subject": "项目自定义键值", "sourceVersion": "6.1.4",
+    "preconditions": ["工程设置"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "同名键意外覆盖"
+  },
+  {
+    "id": "project.device.add", "domain": "project", "verb": "添加", "subject": "测试设备", "sourceVersion": "6.1.4",
+    "preconditions": ["设备名和尺寸"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "同名设备尺寸被替换"
+  },
+  {
+    "id": "project.font.set", "domain": "project", "verb": "设置", "subject": "默认字体", "sourceVersion": "6.1.4",
+    "preconditions": ["可解析字体"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "改了选中文本而非项目"
+  },
+  {
+    "id": "project.fontSize.set", "domain": "project", "verb": "设置", "subject": "默认字号", "sourceVersion": "6.1.4",
+    "preconditions": ["项目通用设置"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "只改快捷字号列表"
+  },
+  {
+    "id": "project.open", "domain": "project", "verb": "打开", "subject": "工程", "sourceVersion": "6.1.4",
+    "preconditions": ["工程描述文件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只给发布包"
+  },
+  {
+    "id": "project.presets.set", "domain": "project", "verb": "设置", "subject": "快捷配色", "sourceVersion": "6.1.4",
+    "preconditions": ["工程设置"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "只改默认文字颜色"
+  },
+  {
+    "id": "project.rename", "domain": "project", "verb": "重命名", "subject": "工程", "sourceVersion": "6.1.4",
+    "preconditions": ["已打开工程"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只改目录名"
+  },
+  {
+    "id": "project.resolution.set", "domain": "project", "verb": "设置", "subject": "设计分辨率", "sourceVersion": "6.1.4",
+    "preconditions": ["正宽高"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "交换宽高"
+  },
+  {
+    "id": "project.save", "domain": "project", "verb": "保存", "subject": "当前文档", "sourceVersion": "6.1.4",
+    "preconditions": ["有未保存变更"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "其他文档也被提交"
+  },
+  {
+    "id": "project.saveAll", "domain": "project", "verb": "保存", "subject": "所有文档", "sourceVersion": "6.1.4",
+    "preconditions": ["多个文档有变更"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "仅保存活动页"
+  },
+  {
+    "id": "project.scaleMode.set", "domain": "project", "verb": "设置", "subject": "屏幕缩放模式", "sourceVersion": "6.1.4",
+    "preconditions": ["有适配设置"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "仅修改画布缩放"
+  },
+  {
+    "id": "project.screenMatch.set", "domain": "project", "verb": "设置", "subject": "屏幕匹配策略", "sourceVersion": "6.1.4",
+    "preconditions": ["按屏幕缩放"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "适应宽度误作适应高度"
+  },
+  {
+    "id": "project.sound.set", "domain": "project", "verb": "设置", "subject": "默认点击音", "sourceVersion": "6.1.4",
+    "preconditions": ["已导入声音"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "引用已删除声音"
+  },
+  {
+    "id": "project.textColor.set", "domain": "project", "verb": "设置", "subject": "默认文字颜色", "sourceVersion": "6.1.4",
+    "preconditions": ["项目通用设置"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "已有文本被批量改色"
+  },
+  {
+    "id": "publish.all.run", "domain": "interaction", "verb": "发布", "subject": "全部包", "sourceVersion": "6.1.4",
+    "preconditions": ["多个可发布包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只发布选中包"
+  },
+  {
+    "id": "publish.branch.set", "domain": "interaction", "verb": "指定", "subject": "发布分支处理策略", "sourceVersion": "6.1.4",
+    "preconditions": ["分支资源存在"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md#默认值：branchProcessing=0，6.1.4 未验证", "counterexample": "只输出主干"
+  },
+  {
+    "id": "publish.code.allow", "domain": "interaction", "verb": "允许", "subject": "项目代码生成", "sourceVersion": "6.1.4",
+    "preconditions": ["项目支持代码生成"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md#默认值：allowGenCode=true，6.1.4 未验证", "counterexample": "只启用包开关，全局仍禁止"
+  },
+  {
+    "id": "publish.code.generate", "domain": "interaction", "verb": "生成", "subject": "包绑定代码", "sourceVersion": "6.1.4",
+    "preconditions": ["启用代码生成且有可导出组件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "仅生成发布包无绑定代码"
+  },
+  {
+    "id": "publish.code.package", "domain": "interaction", "verb": "启用", "subject": "包级代码生成", "sourceVersion": "6.1.4",
+    "preconditions": ["全局允许生成代码"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updatePackageSettings"], "defaultEvidence": "未验证", "counterexample": "另一个包也被启用"
+  },
+  {
+    "id": "publish.code.path", "domain": "interaction", "verb": "指定", "subject": "代码输出目录", "sourceVersion": "6.1.4",
+    "preconditions": ["允许生成代码"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "未验证", "counterexample": "代码混入资源目录"
+  },
+  {
+    "id": "publish.code.prefix", "domain": "interaction", "verb": "设置", "subject": "生成类名前缀", "sourceVersion": "6.1.4",
+    "preconditions": ["存在导出组件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md#默认值：classNamePrefix=UI_，6.1.4 未验证", "counterexample": "修改了成员前缀"
+  },
+  {
+    "id": "publish.description.run", "domain": "interaction", "verb": "仅发布", "subject": "包定义", "sourceVersion": "6.1.4",
+    "preconditions": ["已有贴图产物"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "重写了图集"
+  },
+  {
+    "id": "publish.extension.set", "domain": "interaction", "verb": "设置", "subject": "描述文件扩展名", "sourceVersion": "6.1.4",
+    "preconditions": ["目标和路径已选择"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}, {"target": "Layabox", "publisher": "native"}, {"target": "CocosCreator", "publisher": "native"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md：当前 Unity 固定 bytes，CocosCreator 缺省 bin，Layabox 缺省 fui；6.1.4 未验证", "counterexample": "把 Unity 的 bytes 规则套到其他平台"
+  },
+  {
+    "id": "publish.package.exclude", "domain": "interaction", "verb": "排除", "subject": "包内资源", "sourceVersion": "6.1.4",
+    "preconditions": ["已指定排除项"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updatePackageSettings"], "defaultEvidence": "未验证", "counterexample": "遗漏传递依赖检查"
+  },
+  {
+    "id": "publish.package.name", "domain": "interaction", "verb": "指定", "subject": "包发布名", "sourceVersion": "6.1.4",
+    "preconditions": ["包有独立发布设置"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updatePackageSettings"], "defaultEvidence": "UI 提示：留空使用包名，6.1.4 未验证", "counterexample": "输出仍用包名"
+  },
+  {
+    "id": "publish.package.run", "domain": "interaction", "verb": "发布", "subject": "指定包", "sourceVersion": "6.1.4",
+    "preconditions": ["已选择目标包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}, {"target": "Layabox", "publisher": "native"}, {"target": "CocosCreator", "publisher": "native"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "无关包被覆盖"
+  },
+  {
+    "id": "publish.path.set", "domain": "interaction", "verb": "指定", "subject": "全局发布路径", "sourceVersion": "6.1.4",
+    "preconditions": ["有独立输出目录"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md#默认值：path 为空串，6.1.4 未验证", "counterexample": "输出到源资源目录"
+  },
+  {
+    "id": "publish.resolution.set", "domain": "interaction", "verb": "选择", "subject": "发布倍率", "sourceVersion": "6.1.4",
+    "preconditions": ["已关联多倍率图片"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}, {"target": "Layabox", "publisher": "native"}],
+    "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md#默认值：includeHighResolution=0，6.1.4 未验证", "counterexample": "配置 2x 却输出 3x"
+  },
+  {
+    "id": "relation.add", "domain": "component", "verb": "添加", "subject": "元件关联", "sourceVersion": "6.1.4",
+    "preconditions": ["有目标对象"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "形成循环关联"
+  },
+  {
+    "id": "relation.percent.set", "domain": "component", "verb": "切换", "subject": "比例关联", "sourceVersion": "6.1.4",
+    "preconditions": ["已配置关联"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "父对象变大后保持固定距离"
+  },
+  {
+    "id": "relation.remove", "domain": "component", "verb": "清除", "subject": "元件关联", "sourceVersion": "6.1.4",
+    "preconditions": ["至少有一条关联"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "删除其他目标的关联"
+  },
+  {
+    "id": "relation.suspend", "domain": "component", "verb": "临时屏蔽", "subject": "设计期关联", "sourceVersion": "6.1.4",
+    "preconditions": ["有尺寸关联"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "永久删除了关联"
+  },
+  {
+    "id": "resource.branch.map", "domain": "project", "verb": "关联", "subject": "资源分支变体", "sourceVersion": "6.1.4",
+    "preconditions": ["主干与分支有对应资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "将分支版本作为无关资源导入"
+  },
+  {
+    "id": "resource.conflict.rename", "domain": "project", "verb": "重命名", "subject": "冲突资源", "sourceVersion": "6.1.4",
+    "preconditions": ["同名资源冲突"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "覆盖原资源"
+  },
+  {
+    "id": "resource.conflict.replace", "domain": "project", "verb": "替换", "subject": "粘贴冲突项", "sourceVersion": "6.1.4",
+    "preconditions": ["粘贴目标同名"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "重命名产生副本"
+  },
+  {
+    "id": "resource.copy", "domain": "project", "verb": "复制", "subject": "资源", "sourceVersion": "6.1.4",
+    "preconditions": ["源资源有依赖"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "缺少关联素材"
+  },
+  {
+    "id": "resource.duplicate.find", "domain": "project", "verb": "查找", "subject": "重复资源", "sourceVersion": "6.1.4",
+    "preconditions": ["多个候选资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "同名不同内容被误判"
+  },
+  {
+    "id": "resource.duplicate.merge", "domain": "project", "verb": "合并", "subject": "重复资源", "sourceVersion": "6.1.4",
+    "preconditions": ["指定保留目标"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "删除副本后仍有悬空引用"
+  },
+  {
+    "id": "resource.export.set", "domain": "project", "verb": "切换", "subject": "资源导出标记", "sourceVersion": "6.1.4",
+    "preconditions": ["选中资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setResourceExported"], "defaultEvidence": "docs/editor-publish-settings.md#工程资源树元数据：未导出、未收藏时省略相应属性，6.1.4 未验证", "counterexample": "同包其他资源也被导出"
+  },
+  {
+    "id": "resource.favorite.set", "domain": "project", "verb": "切换", "subject": "资源收藏", "sourceVersion": "6.1.4",
+    "preconditions": ["选中资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setResourceFavorite"], "defaultEvidence": "docs/editor-publish-settings.md#工程资源树元数据：未导出、未收藏时省略相应属性，6.1.4 未验证", "counterexample": "收藏标记落在文件夹"
+  },
+  {
+    "id": "resource.import.batch", "domain": "project", "verb": "批量导入", "subject": "素材", "sourceVersion": "6.1.4",
+    "preconditions": ["至少两个源文件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addResource"], "defaultEvidence": "未验证", "counterexample": "只导入首个文件"
+  },
+  {
+    "id": "resource.move.crossPackage", "domain": "project", "verb": "跨包移动", "subject": "资源", "sourceVersion": "6.1.4",
+    "preconditions": ["来源包、目标包和引用方"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "移动后引用仍指向旧包"
+  },
+  {
+    "id": "resource.move.withinPackage", "domain": "project", "verb": "包内移动", "subject": "资源", "sourceVersion": "6.1.4",
+    "preconditions": ["同包不同目录"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["moveResource"], "defaultEvidence": "未验证", "counterexample": "移动后源文件仍残留"
+  },
+  {
+    "id": "resource.reference.crossPackage", "domain": "project", "verb": "建立", "subject": "跨包图片引用", "sourceVersion": "6.1.4",
+    "preconditions": ["另一个包有可用图片"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "仅匹配资源 ID 忽略包 ID"
+  },
+  {
+    "id": "resource.reference.find", "domain": "project", "verb": "查找", "subject": "反向引用", "sourceVersion": "6.1.4",
+    "preconditions": ["已选目标资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只列出其直接依赖"
+  },
+  {
+    "id": "resource.reference.replace", "domain": "project", "verb": "替换", "subject": "资源引用", "sourceVersion": "6.1.4",
+    "preconditions": ["有新旧资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "同名其他包的引用也被替换"
+  },
+  {
+    "id": "resource.refresh", "domain": "project", "verb": "刷新", "subject": "项目资源", "sourceVersion": "6.1.4",
+    "preconditions": ["源素材已变动"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "仍显示过期资源"
+  },
+  {
+    "id": "resource.remove", "domain": "project", "verb": "删除", "subject": "资源", "sourceVersion": "6.1.4",
+    "preconditions": ["已有资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["removeResource"], "defaultEvidence": "未验证", "counterexample": "引用仍指向被删除 ID"
+  },
+  {
+    "id": "resource.rename", "domain": "project", "verb": "重命名", "subject": "资源", "sourceVersion": "6.1.4",
+    "preconditions": ["包内已有资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["renameResource"], "defaultEvidence": "未验证", "counterexample": "目标路径重名"
+  },
+  {
+    "id": "resource.resolution.map", "domain": "project", "verb": "关联", "subject": "资源倍率变体", "sourceVersion": "6.1.4",
+    "preconditions": ["有标准和高倍率素材"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "变体归入另一同名资源"
+  },
+  {
+    "id": "resource.search", "domain": "project", "verb": "搜索", "subject": "资源", "sourceVersion": "6.1.4",
+    "preconditions": ["有可检索的资源名"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "返回另一包的无关项"
+  },
+  {
+    "id": "resource.unused.audit", "domain": "project", "verb": "审计", "subject": "未使用资源", "sourceVersion": "6.1.4",
+    "preconditions": ["指定检查范围"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "遗漏跨包使用者"
+  },
+  {
+    "id": "resource.update.batch", "domain": "project", "verb": "批量更新", "subject": "已有素材", "sourceVersion": "6.1.4",
+    "preconditions": ["多个资源和替换文件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["replaceResourceBytes"], "defaultEvidence": "未验证", "counterexample": "追加新 ID 而非更新原资源"
+  },
+  {
+    "id": "richText.create", "domain": "component", "verb": "创建", "subject": "富文本", "sourceVersion": "6.1.4",
+    "preconditions": ["组件已打开"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "普通文本代替富文本"
+  },
+  {
+    "id": "richText.image.insert", "domain": "component", "verb": "插入", "subject": "富文本图片", "sourceVersion": "6.1.4",
+    "preconditions": ["有效图片地址"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "图文顺序改变"
+  },
+  {
+    "id": "richText.link.insert", "domain": "component", "verb": "插入", "subject": "文字超链接", "sourceVersion": "6.1.4",
+    "preconditions": ["可编辑富文本"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "链接标签变成纯文本"
+  },
+  {
+    "id": "scrollBar.background.set", "domain": "component", "verb": "设计", "subject": "滚动条背景", "sourceVersion": "6.1.4",
+    "preconditions": ["向导第三步"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "背景随把手移动"
+  },
+  {
+    "id": "scrollBar.create", "domain": "component", "verb": "创建", "subject": "滚动条组件", "sourceVersion": "6.1.4",
+    "preconditions": ["有目标包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addComponent"], "defaultEvidence": "未验证", "counterexample": "方向与滚动容器不符"
+  },
+  {
+    "id": "scrollBar.end.set", "domain": "component", "verb": "设计", "subject": "滚动条末端箭头", "sourceVersion": "6.1.4",
+    "preconditions": ["向导启用箭头"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "右箭头用于向左滚动"
+  },
+  {
+    "id": "scrollBar.grip.fix", "domain": "component", "verb": "固定", "subject": "滚动条把手尺寸", "sourceVersion": "6.1.4",
+    "preconditions": ["有滚动条定义"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "把手随视口大小缩放"
+  },
+  {
+    "id": "scrollBar.grip.set", "domain": "component", "verb": "设计", "subject": "滚动条把手", "sourceVersion": "6.1.4",
+    "preconditions": ["向导第四步"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "把手图片丢失"
+  },
+  {
+    "id": "scrollBar.start.set", "domain": "component", "verb": "设计", "subject": "滚动条起始箭头", "sourceVersion": "6.1.4",
+    "preconditions": ["向导启用箭头"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "上箭头用于向下滚动"
+  },
+  {
+    "id": "skeleton.anchor.set", "domain": "media", "verb": "设置", "subject": "骨骼锚点", "sourceVersion": "6.1.4",
+    "preconditions": ["骨骼资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "实例坐标替代资源锚点"
+  },
+  {
+    "id": "skeleton.pma.set", "domain": "media", "verb": "切换", "subject": "骨骼贴图预乘", "sourceVersion": "6.1.4",
+    "preconditions": ["已知贴图透明度处理"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "出现错误暗边"
+  },
+  {
+    "id": "slider.background.set", "domain": "component", "verb": "设计", "subject": "滑动条背景", "sourceVersion": "6.1.4",
+    "preconditions": ["向导第一步"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "背景当作伸缩条"
+  },
+  {
+    "id": "slider.bar.set", "domain": "component", "verb": "设计", "subject": "滑动条伸缩部分", "sourceVersion": "6.1.4",
+    "preconditions": ["向导第二步"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "值改变时背景被缩放"
+  },
+  {
+    "id": "slider.create", "domain": "component", "verb": "创建", "subject": "滑动条组件", "sourceVersion": "6.1.4",
+    "preconditions": ["有目标包"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addComponent"], "defaultEvidence": "未验证", "counterexample": "误建滚动条"
+  },
+  {
+    "id": "slider.grip.set", "domain": "component", "verb": "设计", "subject": "滑动条滑块", "sourceVersion": "6.1.4",
+    "preconditions": ["向导第三步"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "把滑块绑定到背景"
+  },
+  {
+    "id": "slider.value.set", "domain": "component", "verb": "设置", "subject": "滑动条实例数值", "sourceVersion": "6.1.4",
+    "preconditions": ["有滑动条实例"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "滑块位置与值不符"
+  },
+  {
+    "id": "slider.wholeNumbers.set", "domain": "component", "verb": "限制", "subject": "滑动条取整", "sourceVersion": "6.1.4",
+    "preconditions": ["有滑动条定义"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setComponentProps"], "defaultEvidence": "未验证", "counterexample": "拖动后仍有小数"
+  },
+  {
+    "id": "sound.import", "domain": "media", "verb": "导入", "subject": "声音资源", "sourceVersion": "6.1.4",
+    "preconditions": ["可读音频"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addResource"], "defaultEvidence": "未验证", "counterexample": "丢失声音文件"
+  },
+  {
+    "id": "sound.preview", "domain": "media", "verb": "试听", "subject": "声音资源", "sourceVersion": "6.1.4",
+    "preconditions": ["已加载声音"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "只有列表选中状态"
+  },
+  {
+    "id": "spine.dependencies.set", "domain": "media", "verb": "关联", "subject": "Spine 依赖文件", "sourceVersion": "6.1.4",
+    "preconditions": ["骨骼及配套纹理"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "缺失图集引用的纹理"
+  },
+  {
+    "id": "spine.import", "domain": "media", "verb": "导入", "subject": "Spine 骨骼", "sourceVersion": "6.1.4",
+    "preconditions": ["有骨骼文件和关联图集"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addResource"], "defaultEvidence": "未验证", "counterexample": "误判为 DragonBones"
+  },
+  {
+    "id": "text.autoSize.set", "domain": "component", "verb": "设置", "subject": "文字自适应", "sourceVersion": "6.1.4",
+    "preconditions": ["文本超出边界"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "仅更改对齐"
+  },
+  {
+    "id": "text.content.set", "domain": "component", "verb": "编辑", "subject": "文本内容", "sourceVersion": "6.1.4",
+    "preconditions": ["存在文本元件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "回读后换行丢失"
+  },
+  {
+    "id": "text.create", "domain": "component", "verb": "创建", "subject": "文本", "sourceVersion": "6.1.4",
+    "preconditions": ["组件已打开"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "创建输入框"
+  },
+  {
+    "id": "text.stroke.set", "domain": "component", "verb": "设置", "subject": "文字描边", "sourceVersion": "6.1.4",
+    "preconditions": ["可见文本"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "只改投影"
+  },
+  {
+    "id": "transition.autoplay.set", "domain": "interaction", "verb": "切换", "subject": "自动播放", "sourceVersion": "6.1.4",
+    "preconditions": ["含动效的组件"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "手动预览误作自动播放"
+  },
+  {
+    "id": "transition.create", "domain": "interaction", "verb": "新建", "subject": "动效时间轴", "sourceVersion": "6.1.4",
+    "preconditions": ["组件已打开"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addTransition"], "defaultEvidence": "未验证", "counterexample": "名称重复"
+  },
+  {
+    "id": "transition.curve.set", "domain": "interaction", "verb": "编辑", "subject": "自定义缓动曲线", "sourceVersion": "6.1.4",
+    "preconditions": ["可编辑曲线"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "控制点被线性化"
+  },
+  {
+    "id": "transition.duplicate", "domain": "interaction", "verb": "复制", "subject": "动效", "sourceVersion": "6.1.4",
+    "preconditions": ["已有关键帧"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "副本与原动效共享可变帧"
+  },
+  {
+    "id": "transition.ease.set", "domain": "interaction", "verb": "选择", "subject": "缓动类型", "sourceVersion": "6.1.4",
+    "preconditions": ["已启用插值"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "缓入误作缓出"
+  },
+  {
+    "id": "transition.frameRate.set", "domain": "interaction", "verb": "指定", "subject": "动效帧率", "sourceVersion": "6.1.4",
+    "preconditions": ["已知帧时间基准"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "按错误帧率换算时长"
+  },
+  {
+    "id": "transition.keyframe.add", "domain": "interaction", "verb": "插入", "subject": "关键帧", "sourceVersion": "6.1.4",
+    "preconditions": ["有目标和时间"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "帧落到错误对象"
+  },
+  {
+    "id": "transition.keyframe.remove", "domain": "interaction", "verb": "删除", "subject": "关键帧", "sourceVersion": "6.1.4",
+    "preconditions": ["已有多个关键帧"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "整条轨道被删除"
+  },
+  {
+    "id": "transition.keyframe.value", "domain": "interaction", "verb": "修改", "subject": "关键帧值", "sourceVersion": "6.1.4",
+    "preconditions": ["目标属性可动画"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "只改静态属性"
+  },
+  {
+    "id": "transition.label.set", "domain": "interaction", "verb": "设置", "subject": "帧标签", "sourceVersion": "6.1.4",
+    "preconditions": ["存在关键帧"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "标签关联到相邻帧"
+  },
+  {
+    "id": "transition.loop.set", "domain": "interaction", "verb": "设置", "subject": "帧段重复次数", "sourceVersion": "6.1.4",
+    "preconditions": ["有缓动帧段"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "重复整个动效"
+  },
+  {
+    "id": "transition.nested.play", "domain": "interaction", "verb": "播放", "subject": "嵌套动效", "sourceVersion": "6.1.4",
+    "preconditions": ["子组件含动效"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "错误引用父动效"
+  },
+  {
+    "id": "transition.path.set", "domain": "interaction", "verb": "编辑", "subject": "位置引导线", "sourceVersion": "6.1.4",
+    "preconditions": ["有位置动画"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "只连起点和终点"
+  },
+  {
+    "id": "transition.remove", "domain": "interaction", "verb": "删除", "subject": "动效", "sourceVersion": "6.1.4",
+    "preconditions": ["组件已有动效"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["removeTransition"], "defaultEvidence": "未验证", "counterexample": "嵌套引用失效"
+  },
+  {
+    "id": "transition.sound.play", "domain": "interaction", "verb": "触发", "subject": "动效声音", "sourceVersion": "6.1.4",
+    "preconditions": ["时间轴有声音资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "声音错位到相邻帧"
+  },
+  {
+    "id": "transition.timeline.open", "domain": "interaction", "verb": "进入", "subject": "时间轴编辑", "sourceVersion": "6.1.4",
+    "preconditions": ["已有动效"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "仍处于静态属性编辑"
+  },
+  {
+    "id": "transition.timeline.seek", "domain": "interaction", "verb": "定位", "subject": "时间轴当前帧", "sourceVersion": "6.1.4",
+    "preconditions": ["时间轴有多个关键帧"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "按秒解释帧号"
+  },
+  {
+    "id": "transition.tween.set", "domain": "interaction", "verb": "启用", "subject": "关键帧插值", "sourceVersion": "6.1.4",
+    "preconditions": ["存在起止帧"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "仅在终点跳变"
+  },
+  {
+    "id": "transition.yoyo.set", "domain": "interaction", "verb": "切换", "subject": "往返循环", "sourceVersion": "6.1.4",
+    "preconditions": ["帧段可重复"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["updateTransition"], "defaultEvidence": "未验证", "counterexample": "重复时直接跳回起点"
+  },
+  {
+    "id": "tree.enable", "domain": "component", "verb": "启用", "subject": "列表树模式", "sourceVersion": "6.1.4",
+    "preconditions": ["列表有分层数据"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["attachDisplayNode"], "defaultEvidence": "未验证", "counterexample": "所有节点平铺"
+  },
+  {
+    "id": "tree.indent.set", "domain": "component", "verb": "设置", "subject": "树节点缩进", "sourceVersion": "6.1.4",
+    "preconditions": ["至少两层"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "所有层级等距左对齐"
+  },
+  {
+    "id": "tree.level.set", "domain": "component", "verb": "设置", "subject": "树节点层级", "sourceVersion": "6.1.4",
+    "preconditions": ["有父子项"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["setDisplayNodeProps"], "defaultEvidence": "未验证", "counterexample": "子节点丢失父级"
+  },
+  {
+    "id": "windowFrame.create", "domain": "component", "verb": "创建", "subject": "窗口框架", "sourceVersion": "6.1.4",
+    "preconditions": ["有窗口背景"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": ["addComponent"], "defaultEvidence": "未验证", "counterexample": "缺少内容区域"
+  }
+]
