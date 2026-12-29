@@ -26,23 +26,21 @@ function diagnosticRule({ code, path, message }) {
 }
 
 export function summarizeValidation({ status, complete, diagnostics }) {
-	if (
-		!['valid', 'invalid', 'incomplete'].includes(status) ||
-		typeof complete !== 'boolean' ||
-		(status === 'valid' && !complete) ||
-		(status === 'incomplete' && complete) ||
-		!Array.isArray(diagnostics)
-	)
-		throw new Error('Invalid validation report.');
+	if (typeof complete !== 'boolean' || !Array.isArray(diagnostics)) throw new Error('Invalid validation report.');
 	const groups = new Map();
+	let expectedStatus = complete ? 'valid' : 'incomplete';
 	for (const diagnostic of diagnostics) {
-		const { code } = diagnostic;
+		const { code, severity, path, message } = diagnostic;
 		if (typeof code !== 'string' || !/^[a-z][a-z0-9_]*$/.test(code)) throw new Error('Invalid diagnostic code.');
+		if (!['error', 'warning', 'info'].includes(severity) || typeof path !== 'string' || typeof message !== 'string')
+			throw new Error('Invalid diagnostic.');
+		if (severity === 'error') expectedStatus = 'invalid';
 		const rule = diagnosticRule(diagnostic);
 		const key = `${code}:${rule}`;
 		if (!groups.has(key)) groups.set(key, { code, rule, count: 0 });
 		groups.get(key).count++;
 	}
+	if (status !== expectedStatus) throw new Error('Invalid validation status.');
 	return {
 		status,
 		complete,

@@ -11,6 +11,7 @@ import { collectBaseline, summarizeCliOutput, summarizeValidation } from './base
 const baseline = path.join(ROOT, 'agent/editor-matrix/baseline.json');
 const projectPath = '/private/work/Secret.fairy';
 const loader = {
+	severity: 'error',
 	code: 'invalid_uam',
 	path: 'packages[0].resources[0].component.displayList[0].group',
 	message: 'loader display nodes must not declare a group reference.',
@@ -22,11 +23,13 @@ const report = {
 		loader,
 		{ ...loader, path: loader.path.replace('displayList[0]', 'displayList[1]') },
 		{
+			severity: 'error',
 			code: 'invalid_uam',
 			path: 'packages[0].resources[0].component.controllers[0].actions[0].targetNodeId',
 			message: 'Unknown target node id "absent".',
 		},
 		{
+			severity: 'error',
 			code: 'dangling_resource_reference',
 			path: 'packages[0].resources[0].component.displayList[2].resource',
 			message: 'Resource reference "pkg/missing" must target image.',
@@ -46,19 +49,56 @@ test('counts are not causes', () => {
 	assert.deepEqual(summarizeValidation({ ...report, diagnostics: report.diagnostics.toReversed() }), summary);
 });
 
-test('no private paths', () => {
-	const unknown = { code: 'future_code', message: projectPath, path: projectPath, sourcePath: projectPath };
-	const summary = summarizeValidation({
-		...report,
-		complete: false,
-		diagnostics: [unknown, { ...unknown, code: 'invalid_uam' }],
-	});
+function cliReport(status, complete, diagnostics) {
+	const result = { status, complete, diagnostics };
+	const stdout = JSON.stringify({ command: 'validate', success: status === 'valid', result });
+	return summarizeCliOutput({ valid: 0, invalid: 1, incomplete: 3 }[status], stdout);
+}
+
+const unknown = {
+	severity: 'error',
+	code: 'future_code',
+	message: projectPath,
+	path: projectPath,
+	sourcePath: projectPath,
+};
+
+test('invalid reports can be incomplete and retain unknown rules without private paths', () => {
+	const summary = cliReport('invalid', false, [unknown, { ...unknown, code: 'invalid_uam' }]);
 	assert.ok(!JSON.stringify(summary).includes(projectPath));
+	assert.equal(summary.status, 'invalid');
 	assert.equal(summary.complete, false);
 	assert.deepEqual(summary.groups, [
 		{ code: 'future_code', rule: 'unknown', count: 1 },
 		{ code: 'invalid_uam', rule: 'unknown', count: 1 },
 	]);
+});
+
+test('CLI rejects malformed diagnostics even for unknown codes', () => {
+	for (const diagnostic of [
+		{ code: 'future_code' },
+		{ ...unknown, code: undefined },
+		{ ...unknown, severity: undefined },
+		{ ...unknown, severity: 'fatal' },
+		{ ...unknown, path: undefined },
+		{ ...unknown, path: 1 },
+		{ ...unknown, message: undefined },
+		{ ...unknown, message: null },
+	]) {
+		assert.throws(() => cliReport('invalid', true, [loader, diagnostic]), {
+			message: 'Validation failed without a usable report.',
+		});
+	}
+});
+
+test('CLI status must reflect error severity before completeness', () => {
+	const notices = ['warning', 'info'].map((severity) => ({ ...unknown, severity }));
+	assert.equal(cliReport('valid', true, notices).total, 2);
+	assert.equal(cliReport('incomplete', false, notices).total, 2);
+	assert.throws(() => cliReport('valid', true, [...notices, loader]));
+	assert.throws(() => cliReport('incomplete', false, [loader]));
+	assert.throws(() => cliReport('invalid', true, notices));
+	assert.throws(() => cliReport('invalid', false, []));
 });
 
 test('incomplete is not valid', () => {

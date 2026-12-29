@@ -91,6 +91,12 @@ Agent 评测共用 tarball 安装流程。`pnpm eval:agent --runner reference` �
 
 发布命名与设置结合对应版本的公开文档、工程样本和配对发布物核对；字段落点先统计 source XML 的标签分布。不同版本的行为应分别验证，运行时兼容性不能单独证明工程或发布协议。二进制优先源工程/发布物成对验证，不凭单个包或包头 Version 差异下结论。
 
+### 编辑器动作覆盖矩阵
+
+先用 `pnpm refs:verify` 确认固定版本的公开样例就绪，再运行 `node scripts/editor-matrix/report.mjs --json`。`unmapped` 列出尚未登记的编辑器面板文件，非空时命令退出 1。各矩阵的 `gaps` 列出适用但尚未完全验证的动作与维度，本身不会导致命令失败。
+
+在 `agent/editor-matrix/` 下，`surfaces.json` 将来源锚点映射到动作编号或注明排除理由，`actions.json` 定义动作及适用的目标和发布器，`evidence.json` 按动作、目标、发布器和维度记录证据。来源、样例或测试变化后，先核对动作的 `sourceVersion` 和测试依赖的 `fixturePins`，重跑引用的测试并检查断言确实覆盖该项，再更新证据。报告只查找测试标题，不执行测试。
+
 ### 公开工程诊断基线
 
 `agent/editor-matrix/baseline.json` 只记录输入版本、动作索引和只读 `ofgui validate --json` 的汇总。`pnpm test:repo` 在构建前只运行基线的纯测试；完整重放需单独执行：

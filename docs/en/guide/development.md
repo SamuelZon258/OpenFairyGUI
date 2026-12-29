@@ -91,6 +91,12 @@ Base protocol conclusions on maintained repository documentation, pinned public 
 
 Check output naming and settings against public documentation, source projects and paired published artifacts for the relevant version; establish field ownership through real XML tags. Verify behavior separately for each version; runtime compatibility alone does not establish a project or publishing protocol. Prefer paired semantic binary checks, not a lone package or header Version difference.
 
+### Editor action coverage matrix
+
+Run `pnpm refs:verify` to check the pinned public fixtures, then `node scripts/editor-matrix/report.mjs --json`. `unmapped` lists unaccounted editor panel files; the command exits 1 if this list is nonempty. Each matrix's `gaps` lists applicable action/axis pairs that are not fully verified. These gaps alone do not fail the command.
+
+In `agent/editor-matrix/`, `surfaces.json` maps source anchors to action IDs or explains exclusions, `actions.json` defines actions and their applicable targets and publishers, and `evidence.json` records proof by action, target, publisher and axis. When sources, fixtures or tests change, recheck the action's `sourceVersion` and the test's `fixturePins`, rerun the referenced test and confirm its assertions support the claim before updating evidence. The report looks up test titles but does not run tests.
+
 ### Public project diagnostics baseline
 
 `agent/editor-matrix/baseline.json` records input versions, action links and summaries of read-only `ofgui validate --json` reports. `pnpm test:repo` runs only the build-independent baseline tests. Run the full replay separately:

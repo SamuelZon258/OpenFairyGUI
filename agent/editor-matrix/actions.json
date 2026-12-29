@@ -1184,7 +1184,7 @@
   {
     "id": "publish.extension.set", "domain": "interaction", "verb": "设置", "subject": "描述文件扩展名", "sourceVersion": "6.1.4",
     "preconditions": ["目标和路径已选择"],
-    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}, {"target": "Layabox", "publisher": "native"}, {"target": "CocosCreator", "publisher": "native"}],
+    "contexts": [{"target": "Layabox", "publisher": "native"}, {"target": "CocosCreator", "publisher": "native"}],
     "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md：当前 Unity 固定 bytes，CocosCreator 缺省 bin，Layabox 缺省 fui；6.1.4 未验证", "counterexample": "把 Unity 的 bytes 规则套到其他平台"
   },
   {

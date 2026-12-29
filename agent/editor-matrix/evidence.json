@@ -173,7 +173,7 @@
     "id": "resource.rename", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/cli/test/tx.integration.test.ts#CLI preflight preserves files, apply saves, stale revisions fail and locks are released",
-    "reason": "自动核对预检不写盘、过期写入拒绝及成功提交后的资源名称。"
+    "reason": "自动核对预检后回读的资源名称未变、过期写入被拒绝及成功提交后的资源名称。"
   },
   {
     "id": "resource.update.single", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",

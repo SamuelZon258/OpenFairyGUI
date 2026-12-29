@@ -175,6 +175,18 @@ test('positive atlas rotation excludes Layabox native publishing', () => {
 	assert.ok(!rotation.contexts.some((c) => c.target === 'Layabox' && c.publisher === 'native'));
 });
 
+test('publish.extension.set excludes both Unity publishers because the project extension is fixed', () => {
+	const actions = readJson(path.join(ROOT, 'agent/editor-matrix/actions.json'));
+	const extension = actions.find((a) => a.id === 'publish.extension.set');
+	assert.ok(!extension.contexts.some((c) => c.target === 'Unity'));
+	for (const target of ['Layabox', 'CocosCreator']) {
+		assert.ok(
+			extension.contexts.some((c) => c.target === target && c.publisher === 'native'),
+			target,
+		);
+	}
+});
+
 test('official guide sections supplement commands without implying a version or batch updates', () => {
 	const { officialManuals } = readJson(path.join(ROOT, 'agent/editor-matrix/surfaces.json'));
 	const actions = readJson(path.join(ROOT, 'agent/editor-matrix/actions.json'));
