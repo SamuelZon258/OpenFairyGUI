@@ -122,13 +122,8 @@ function validPatch(patch: Patch): boolean {
 	}
 }
 
-// Resolve source and insertion dependencies in postorder without recursing on user data.
-function orderChildren(
-	children: Iterable<Child>,
-	sources: Map<Child, Child>,
-	anchors: Map<Child, Child>,
-	blockers: Blocker[],
-) {
+// Resource resolution must not change sibling drawing order. Walk each graph independently.
+function orderChildren(children: Iterable<Child>, dependencies: Map<Child, Child>, blockers: Blocker[]) {
 	const ordered = new Set<Child>();
 	const active = new Set<Child>();
 	for (const child of children) {
@@ -137,12 +132,13 @@ function orderChildren(
 		while (stack.length) {
 			const current = stack.at(-1)!;
 			active.add(current);
-			const next = [sources.get(current), anchors.get(current)].find((item) => item && !ordered.has(item));
-			if (next && !active.has(next)) {
+			const next = dependencies.get(current);
+			if (next && !ordered.has(next) && !active.has(next)) {
 				stack.push(next);
 				continue;
 			}
-			if (next) blockers.push(blocker('cycle', next.name, 'Break the alias or insertion cycle.'));
+			if (next && active.has(next))
+				blockers.push(blocker('cycle', next.name, 'Break the alias or insertion cycle.'));
 			active.delete(current);
 			ordered.add(current);
 			stack.pop();
@@ -462,7 +458,8 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 		const anchor = alias(patch.target);
 		if (anchor) anchors.set(patch.child, anchor);
 	}
-	const ordered = orderChildren(children.values(), sources, anchors, blockers);
+	const resourceOrder = orderChildren(children.values(), sources, blockers);
+	const ordered = orderChildren(children.values(), anchors, blockers);
 	const resolutionProject = addition
 		? {
 				...project,
@@ -473,7 +470,7 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 				),
 			}
 		: project;
-	const resolved = resolveAssets(resolutionProject, ordered, sources, scope, blockers);
+	const resolved = resolveAssets(resolutionProject, resourceOrder, sources, scope, blockers);
 	appendImages(project, patches, plan);
 	for (const patch of patches) {
 		if (patch.kind === 'scale9' || (patch.kind === 'insert' && patch.target.startsWith('@'))) continue;

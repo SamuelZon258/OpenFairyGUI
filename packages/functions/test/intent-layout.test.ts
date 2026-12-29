@@ -1001,3 +1001,37 @@ test('recursive scroll header on a transitive dependency blocks only its consume
 	pane.overflow = 1;
 	replay(t, apply(t, project, row), row);
 });
+
+test('forward resource aliases preserve sibling insertion order and replay', async (t) => {
+	const input: AuthorRequest = {
+		component,
+		patch: [
+			{ kind: 'insert', target: 'title', child: { name: 'a', kind: 'image', resource: '@b' } },
+			{ kind: 'insert', target: 'title', child: { name: 'b', kind: 'image', resource: 'Art/frame.png' } },
+		],
+	};
+	const result = apply(t, fixture(true), input);
+	t.deepEqual(
+		panel(result).displayList.map((node) => node.name),
+		['base', 'a', 'b', 'title'],
+	);
+	replay(t, result, input);
+	const { saved } = await reopen(t, result);
+	replay(t, saved, input);
+});
+
+test('opposite resource and anchor edges are independent, not an insertion cycle', (t) => {
+	const input: AuthorRequest = {
+		component,
+		patch: [
+			{ kind: 'insert', target: '@b', child: { name: 'a', kind: 'image', resource: 'Art/frame.png' } },
+			{ kind: 'insert', target: 'title', child: { name: 'b', kind: 'image', resource: '@a' } },
+		],
+	};
+	const result = apply(t, fixture(true), input);
+	t.deepEqual(
+		panel(result).displayList.map((node) => node.name),
+		['base', 'a', 'b', 'title'],
+	);
+	replay(t, result, input);
+});
