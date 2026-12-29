@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Document, Package, Sprite, FontResource, ImageResource } from '@openfairygui/core';
 import { parseFnt } from '@openfairygui/core/project-io';
 import { NodeIO } from '@openfairygui/core/node';
-import { liftDocumentToUamProject, type UamComponentModel, type UamPackage } from '@openfairygui/core/uam';
+import { liftDocumentToUamProject, type UamPackage } from '@openfairygui/core/uam';
 import { extractJtaFrames } from '../../atlas/jta.js';
 import { looseOutputName } from '../../publish/external-resources.js';
 import type { PublishPlan } from '../../publish/impact.js';
@@ -13,6 +13,7 @@ import {
 	getPublishedSkeletonDependencyImageIds,
 } from '../../publish/package-context.js';
 import { collectPackageResourceReferences } from '../../publish/resource-references.js';
+import { componentFacts } from './runtime-component.js';
 import type { Artifacts } from './inspect-output.js';
 import { hash } from './run-publisher.js';
 
@@ -28,27 +29,6 @@ class OutputIO extends NodeIO {
 	protected override createFileSystem() {
 		return { ...super.createFileSystem(), readFileRaw: async () => this.bytes };
 	}
-}
-
-function componentFacts(component: UamComponentModel) {
-	return {
-		...component,
-		// BinaryReader synthesizes item names and expands float32 seconds at its own FPS.
-		transitions: component.transitions.map(({ fps, items, autoPlayDelay, ...transition }) => ({
-			...transition,
-			autoPlayDelay: Math.fround(autoPlayDelay),
-			items: items.map(({ name, time, duration, ...item }) => ({
-				...item,
-				time: Math.fround(time / fps),
-				duration: Math.fround(duration / fps),
-			})),
-		})),
-		displayList: component.displayList.map((node) => {
-			const { locked, aspect, ...runtime } = node;
-			if ('fileName' in runtime) delete runtime.fileName;
-			return runtime;
-		}),
-	};
 }
 
 async function pixels(bytes: Uint8Array, page?: string, rgbOnly = false) {
@@ -288,7 +268,7 @@ export async function inspectPackage(
 		if (item.kind === 'component') {
 			check(
 				output.kind === 'component' &&
-					isDeepStrictEqual(componentFacts(item.component), componentFacts(output.component)),
+					isDeepStrictEqual(componentFacts(item.component, true), componentFacts(output.component)),
 			);
 			continue;
 		}

@@ -87,6 +87,16 @@ function api(resource: UamComponentResource) {
 	const transitions = component.transitions.map((transition) => transition.name);
 	return { ...metadata, component: { ...component, displayList, transitions } };
 }
+// Core normalization spells the empty local package ID as undefined. Compare only
+// that spelling here; do not normalize the saved snapshot or the candidate itself.
+function localReferences(item: UamComponentResource) {
+	const displayList = item.component.displayList.map((node) =>
+		'resource' in node && (node.resource.packageId === '' || node.resource.packageId === undefined)
+			? { ...node, resource: { ...node.resource, packageId: undefined } }
+			: node,
+	);
+	return { ...item, component: { ...item.component, displayList } };
+}
 function classify(before: UamProject, after: UamProject) {
 	const changed = new Set<string>();
 	ensure(
@@ -106,11 +116,13 @@ function classify(before: UamProject, after: UamProject) {
 				continue;
 			}
 			ensure(item.kind === previous.kind);
-			const type =
-				item.kind === 'component' &&
-				previous.kind === 'component' &&
-				item.exported &&
-				!equal(api(item), api(previous));
+			let type = false;
+			if (item.kind === 'component' && previous.kind === 'component') {
+				const current = localReferences(item);
+				const original = localReferences(previous);
+				if (equal(current, original)) continue;
+				type = item.exported && !equal(api(current), api(original));
+			}
 			changed.add(`${type ? 'type:' : ''}${pkg.id}/${item.id}`);
 		}
 		ensure(!resources.size);

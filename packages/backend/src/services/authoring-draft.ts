@@ -293,6 +293,11 @@ export async function stageNodeDraft(
 				});
 				if (!projection.ok) mismatch();
 				expectedModel = projection.project;
+				// Bounded readSessionState omits sourceBytes; lifting an unhydrated projection writes null.
+				// Never discard actual bytes, including an empty typed array.
+				for (const pkg of expectedModel.packages)
+					for (const resource of pkg.resources)
+						if (resource.kind !== 'component' && resource.sourceBytes === null) delete resource.sourceBytes;
 				plan.blockers = await execution.beforeEdit(fairyPath, project, expectedModel);
 				if (plan.blockers.length) return { plan };
 			}

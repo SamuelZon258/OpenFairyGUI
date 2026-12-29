@@ -1,4 +1,4 @@
-import { authorFixture, edit, liveTree } from '../../backend/test/authoring-host.js';
+import { authorFixture, authorTestHost, edit, liveTree } from '../../backend/test/authoring-host.js';
 import { pathToFileURL } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { createRewardPanelProject, rewardPanelRequest } from '../../test-utils/test/reward-panel.js';
@@ -8,7 +8,13 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { mock } from 'node:test';
-import { Document, TransitionActionType, writeProjectFromUam } from '@openfairygui/core';
+import {
+	Document,
+	liftDocumentToUamProject,
+	ProjectType,
+	TransitionActionType,
+	writeProjectFromUam,
+} from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import {
 	createNodeBackendRuntime,
@@ -876,4 +882,159 @@ test.serial('T5 P1 ownership: late changes still stop promotion under the exclus
 		'base64',
 	);
 	t.deepEqual(await liveTree(root), before);
+});
+
+for (const fault of ['none', 'gear value', 'gear controller', 'PNG drift'])
+	test.serial(`final reward state: native verification, adoption and commit / ${fault}`, async (t) => {
+		const { root, base } = await authorFixture(t);
+		const io = new NodeIO();
+		const doc = await io.readProject(await createRewardPanelProject(base), { hydrateResourceBytes: true });
+		doc.getRoot()
+			.setProjectType(ProjectType.Unity)
+			.setSettings({ common: {}, adaptation: {}, publish: { path: 'ui', codeGeneration: { codePath: 'code' } } });
+		await fs.rm(path.join(root, 'assets'), { recursive: true });
+		const fairy = path.join(root, 'Game.fairy');
+		await io.writeProject(doc, fairy);
+		const profilePath = path.join(root, 'openfairygui.json');
+		const profile = JSON.parse(await fs.readFile(profilePath, 'utf8'));
+		profile.outputs = [
+			{ role: 'resource', owner: 'package', template: '{package}_fui.bytes', required: true },
+			{ role: 'atlas', owner: 'package', template: 'Shared_atlas0.png', packages: ['Shared'], required: true },
+		];
+		await fs.writeFile(profilePath, JSON.stringify(profile));
+		const { host, commit, calls } = await authorTestHost(base);
+		commit.publish.packages = ['Main'];
+		host.workflow!.check = async (_mode, plan) => {
+			if (!plan) return [];
+			t.deepEqual(plan?.loadPackages, ['Main', 'Shared']);
+			t.deepEqual(plan?.publishPackages, ['Main']);
+			return [];
+		};
+		const before = await liveTree(root);
+		const job = host.workflow!.job!;
+		let mutated = false;
+		if (fault !== 'none')
+			host.workflow!.job = async (input) => {
+				if (fault === 'PNG drift') {
+					await fs.appendFile(path.join(root, 'assets/Shared/red.png'), 'changed');
+					return job(input);
+				}
+				const isolated = await job(input);
+				const lease = await isolated.host.acquire();
+				lease.drain = async () => {
+					const file = path.join(isolated.sandbox.resourceRoot, 'Main_fui.bytes');
+					const bytes = await fs.readFile(file);
+					const value = fault === 'gear value' ? Buffer.from('未达成') : Buffer.from([6, 0, 0, 0, 3]); // text gear, controller index 0, three pages
+					const index = bytes.indexOf(value);
+					assert(index >= 0 && index === bytes.lastIndexOf(value));
+					if (fault === 'gear value') Buffer.from('不可用').copy(bytes, index);
+					else bytes.writeInt16BE(7, index + 1);
+					await fs.writeFile(file, bytes);
+					mutated = true;
+					return true;
+				};
+				return isolated;
+			};
+		const result = await runAuthoring(
+			root,
+			{
+				...rewardPanelRequest,
+				mode: 'publish',
+				patch: [{ kind: 'set', target: 'title', props: { alpha: 0.3 } }],
+			},
+			host,
+		);
+		if (fault === 'PNG drift') {
+			t.is(result.status, 'blocked');
+			t.truthy(result.draftId);
+			t.is(calls.length, 1);
+			await t.throwsAsync(fs.stat(path.join(root, 'ui')), { code: 'ENOENT' });
+			return;
+		}
+		if (fault !== 'none') {
+			t.true(mutated, JSON.stringify(result));
+			t.like(result, { status: 'blocked', blockers: [{ code: 'verification_failed' }] });
+			t.deepEqual(await liveTree(root), before);
+			return;
+		}
+		t.is(result.status, 'committed', JSON.stringify(result));
+		assert(result.commitId);
+		t.deepEqual(calls, [['type:pkgdemo1/reward01'], ['type:pkgdemo1/reward01']]);
+		const decoded = await io.readBinary(path.join(root, 'ui/Main_fui.bytes'), { strictReferences: true });
+		for (const source of [await io.readProject(fairy), decoded]) {
+			const panel = liftDocumentToUamProject(source)
+				.packages.find((p) => p.name === 'Main')!
+				.resources.find((r) => r.id === 'reward01');
+			assert(panel?.kind === 'component');
+			const {
+				controllers: [controller],
+				displayList,
+				transitions,
+			} = panel.component;
+			t.is(controller.name, 'rewardState');
+			t.deepEqual(
+				controller.pages.map((p) => p.name),
+				['Locked', 'Claimable', 'Claimed'],
+			);
+			const pages = controller.pages.map((p) => p.id);
+			const gears = displayList.find((n) => n.name === 'claimButton')!.gears;
+			const text = gears.find((g) => g.kind === 'text')!,
+				look = gears.find((g) => g.kind === 'look')!;
+			const mark = displayList.find((n) => n.name === 'claimedMark')!.gears.find((g) => g.kind === 'display')!;
+			for (const gear of [text, look, mark]) t.is(gear.controllerName, 'rewardState');
+			t.deepEqual(
+				text.states.map((s) => s.pageId),
+				pages,
+			);
+			t.deepEqual(
+				text.states.map((s) => s.value?.text),
+				['未达成', '领取奖励', '已领取'],
+			);
+			t.deepEqual(
+				look.states.map((s) => [s.pageId, s.value?.grayed, s.value?.touchable]),
+				[
+					[pages[0], true, false],
+					[pages[1], false, true],
+					[pages[2], true, false],
+				],
+			);
+			t.deepEqual(mark.visibleOnPageIds, [pages[2]]);
+			t.is(transitions[0].name, 'intro');
+			t.is(transitions[0].items.length, 2);
+			t.is(displayList.find((n) => n.name === 'title')!.alpha, source === decoded ? Math.fround(0.3) : 0.3);
+		}
+		await recover(result.commitId, 'undo', commit);
+		t.deepEqual(await liveTree(root), before);
+	});
+
+test.serial('final same resource ID in another package is a real retarget', async (t) => {
+	const { host, root, calls } = await authorFixture(t, 'native', 'none', (doc, profile) => {
+		const bag = doc.getRoot().getPackage('Bag')!.setGenCode(false);
+		profile.outputs = [{ role: 'resource', owner: 'package', template: '{package}_fui.bytes', required: true }];
+		const panel = bag.listComponents()[0];
+		for (const pkg of [bag, doc.createPackage('Other').setId('other001')])
+			pkg.addResource(doc.createComponent('Card').setPath('/').setId('card').setSize(4, 4).setExported(true));
+		panel.addChild(doc.createGComponent('card').setId('item').setSrc('card').setSize(4, 4));
+	});
+	const result = await runAuthoring(
+		root,
+		{
+			component: edit.component,
+			patch: [
+				{ kind: 'replace', target: 'card', child: { kind: 'component', name: 'card', resource: 'Other/Card' } },
+			],
+		},
+		host,
+	);
+	t.is(result.status, 'committed', JSON.stringify(result));
+	t.deepEqual(calls, [['type:bag00001/panel'], ['type:bag00001/panel']]);
+	const decoded = await new NodeIO().readBinary(path.join(root, 'ui/Bag_fui.bytes'));
+	const child = decoded
+		.getRoot()
+		.getPackage('Bag')!
+		.listComponents()
+		.find((c) => c.getId() === 'panel')!
+		.listChildren()[1] as ReturnType<Document['createGComponent']>;
+	t.is(child.getPackageId(), 'other001');
+	t.is(child.getSrc(), 'card');
 });

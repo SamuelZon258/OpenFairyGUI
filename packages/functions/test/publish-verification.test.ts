@@ -877,7 +877,11 @@ test('T3 P1-3: a valid mask from a different candidate is not an expected hit te
 for (const index of [-2, 1, 123])
 	test(`final strict display group ${index}`, async (t) => {
 		const input = await fixture(t);
-		input.doc.getRoot().getPackage('Bag')!.listComponents()[0].listChildren()[0].setRotation(12.5);
+		(
+			input.doc.getRoot().getPackage('Bag')!.listComponents()[0].listChildren()[0] as ReturnType<
+				Document['createGTextField']
+			>
+		).setRotation(12.5);
 		mutateBag(input, (bytes) => {
 			const rotation = Buffer.alloc(4);
 			rotation.writeFloatBE(12.5);
@@ -906,4 +910,77 @@ test('final strict display group retains a valid group target', async (t) => {
 	(panel.listChildren()[0] as ReturnType<Document['createGTextField']>).setGroup('layout');
 	const report = await (await input.publish()).verify();
 	t.true(report.ok, report.failures.join(','));
+});
+test('final intentional clear: only flagged text, loader URLs and item arrays are empty', async (t) => {
+	const input = await fixture(t);
+	const { doc } = input;
+	const pkg = doc.getRoot().getPackage('Bag')!;
+	const panel = pkg.listComponents()[0];
+	panel.addChild(doc.createGTextField('scratch').setId('tmp').setText('scratch text').setAutoClearText(true));
+	panel.addChild(doc.createGLoader('loader').setId('ld').setUrl('ui://bag00001red').setClearOnPublish(true));
+	panel.addChild(
+		doc
+			.createGList('list')
+			.setId('ls')
+			.setAutoClearItems(true)
+			.setListItems([
+				{
+					title: 'entry',
+					url: 'ui://bag00001panel',
+					icon: null,
+					name: null,
+					selectedTitle: null,
+					selectedIcon: null,
+					level: 0,
+					isFolder: null,
+				},
+			]),
+	);
+	pkg.addResource(
+		doc.createComponent('Choice').setId('choice').setPath('/').setSize(4, 4).setExtensionType('ComboBox'),
+	);
+	panel.addChild(
+		doc
+			.createGComponent('combo')
+			.setId('cb')
+			.setSrc('choice')
+			.setInstanceExtType('ComboBox')
+			.setInstanceAutoClearItems(true)
+			.setInstanceComboItems([{ title: 'entry', value: 'one', icon: null }]),
+	);
+	pkg.setGenCode(false);
+	input.profile.outputs = input.profile.outputs.slice(0, 2);
+	const { verify } = await input.publish();
+	const output = await new NodeIO().readBinary(input.resource('Bag_fui.bytes'));
+	const nodes = output
+		.getRoot()
+		.getPackage('Bag')!
+		.listComponents()
+		.find((c) => c.getId() === 'panel')!
+		.listChildren();
+	t.is((nodes[0] as ReturnType<Document['createGTextField']>).getText(), 'Hello');
+	t.is((nodes[2] as ReturnType<Document['createGTextField']>).getText(), '');
+	t.is((nodes[3] as ReturnType<Document['createGLoader']>).getUrl(), '');
+	t.deepEqual((nodes[4] as ReturnType<Document['createGList']>).getListItems(), []);
+	t.deepEqual((nodes[5] as ReturnType<Document['createGComponent']>).getInstanceComboItems(), []);
+	const report = await verify();
+	t.true(report.ok, report.failures.join(','));
+});
+
+test('final display alpha rejects the adjacent float32 with an authentic inventory', async (t) => {
+	const input = await fixture(t);
+	(
+		input.doc.getRoot().getPackage('Bag')!.listComponents()[0].listChildren()[0] as ReturnType<
+			Document['createGTextField']
+		>
+	).setAlpha(0.3);
+	mutateBag(input, (bytes) => {
+		const alpha = Buffer.alloc(4);
+		alpha.writeFloatBE(0.3);
+		bytes[uniqueBytes(t, bytes, alpha) + 3] ^= 1;
+		return bytes;
+	});
+	const report = await (await input.publish()).verify();
+	t.false(report.ok);
+	t.deepEqual(report.files, []);
 });
