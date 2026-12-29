@@ -1081,7 +1081,7 @@ for (const kind of ['addGear', 'addLookGear'] as const)
 		const original = ['xy', 'text', 'color'].map((k) => siblings.find((g) => g.kind === k)!);
 		gears(project).splice(0, 1, ...original);
 		const target = { ...selector, displayNodeId: 'n1', controllerName: 'state', kind: 'look' as const };
-		const edit: UamTransactionOperation = { kind, selector: target, gear: createLookGear() };
+		const edit = { kind, selector: target, gear: createLookGear() } satisfies UamTransactionOperation;
 		t.deepEqual(validateTransactionSupport(project, [edit]), []);
 		for (const apply of [applyUamNativeOperations, applyUamTransaction]) {
 			const result = apply(project, [edit]);
