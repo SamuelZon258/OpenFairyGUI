@@ -30,6 +30,11 @@ function gearFacts({ name, ...gear }: UamGearBinding) {
 
 function displayFacts({ locked, aspect, gears, ...node }: UamDisplayNode, expected: boolean) {
 	if ('fileName' in node) delete node.fileName;
+	if (expected && node.filter === 'color')
+		node.filterData = node.filterData
+			.split(',')
+			.map((v) => Math.fround(Number(v)))
+			.join(',');
 	node.alpha = Math.fround(node.alpha);
 	node.rotation = Math.fround(node.rotation);
 	node.scale = point(node.scale);
@@ -128,6 +133,14 @@ export function expectedComponent(
 			value[field] = url(value[field]);
 	};
 	const expected = structuredClone(component);
+	// The editor selection is not encoded. Readback derives it from the specific home
+	// page index or defaults to the first page; keep home type, ID and actions intact.
+	for (const controller of expected.controllers) {
+		controller.selectedIndex =
+			controller.homePageType === 'specific'
+				? controller.pages.findIndex((page) => page.id === controller.homePage)
+				: 0;
+	}
 	const props = expected.properties;
 	scroll(props);
 	props.sound = url(props.sound);

@@ -1176,3 +1176,38 @@ windows(
 		}
 	},
 );
+
+for (const mode of ['editor selection', 'specific home', 'color filter', 'changed filter', 'changed action'])
+	test(`final runtime projection: ${mode}`, async (t) => {
+		const input = await fixture(t);
+		const { doc } = input;
+		const panel = doc.getRoot().getPackage('Bag')!.listComponents()[0];
+		const controller = doc.createController('tabs').setAlias('editor name').setExported(true);
+		controller.addPage(doc.createControllerPage('First').setId('one').setRemark('editor note'));
+		controller.addPage(doc.createControllerPage('Second').setId('two'));
+		if (mode === 'editor selection') controller.setSelectedIndex(1);
+		if (mode === 'specific home') controller.setHomePageType('specific').setHomePage('two');
+		if (mode.endsWith('filter')) panel.listChildren()[0].setFilter('color').setFilterData('0.3,0,0,0');
+		controller.addAction(
+			doc
+				.createControllerAction('start')
+				.setFromPage(['one'])
+				.setToPage(['two'])
+				.setTransitionName('show')
+				.setDelay(0.7),
+		);
+		panel.addController(controller);
+		if (mode.startsWith('changed'))
+			mutateBag(input, (bytes) => {
+				const value = Buffer.alloc(4);
+				value.writeFloatBE(mode === 'changed action' ? 0.7 : 0.3);
+				bytes[uniqueBytes(t, bytes, value) + 3] ^= 1;
+				return bytes;
+			});
+		const { verify } = await input.publish();
+		const decoded = await new NodeIO().readBinary(input.resource('Bag_fui.bytes'));
+		const runtime = decoded.getRoot().getPackage('Bag')!.listComponents()[0].listControllers()[0];
+		t.is(runtime.getSelectedIndex(), mode === 'specific home' ? 1 : 0);
+		const report = await verify();
+		t.is(report.ok, !mode.startsWith('changed'), report.failures.join(','));
+	});
