@@ -2,6 +2,7 @@ import { XMLBuilder } from 'fast-xml-parser';
 import { ControllerActionType, TransitionActionType } from '../constants.js';
 import type { Component } from '../properties/component.js';
 import type { Controller } from '../properties/controller.js';
+import { GComponent } from '../properties/g-component.js';
 import type { Transition } from '../properties/transition.js';
 import {
 	EXTENSION_PROTOCOL_MAP,
@@ -16,7 +17,8 @@ import {
 	getProtocolChildName,
 	hasNonZeroInsets,
 } from './project-xml-writer-utils.js';
-import { serializeRelationElements } from './display-object-xml-behaviors-writer.js';
+import { assertDisplayObjectGearXmlValues, serializeRelationElements } from './display-object-xml-behaviors-writer.js';
+import { assertLabelInputXmlSupported } from './display-object-xml-instance-writer.js';
 import { serializeDisplayList } from './display-object-xml-writer.js';
 import type { FileSystem } from './file-system.js';
 import { PROJECT_XML_PROTOCOL, writeXmlAttr } from './project-xml-protocol.js';
@@ -190,9 +192,20 @@ export async function writeComponent(
 	pkgDir: string,
 	sourceRelativePath: string,
 ): Promise<void> {
-	const typedComp = comp as WritableComponent;
 	const targetPath = fs.join(pkgDir, sourceRelativePath);
 	await fs.mkdir(fs.dirname(targetPath));
+	await fs.writeFile(targetPath, serializeComponentXml(comp));
+}
+
+/** Returns the component XML emitted by ProjectWriter without accessing the filesystem. */
+export function serializeComponentXml(comp: Component): string {
+	const typedComp = comp as WritableComponent;
+	const children = comp.listChildren();
+	// Match ProjectWriter's preflight even for instances without an extension node.
+	for (const child of children) {
+		assertDisplayObjectGearXmlValues(child);
+		if (child instanceof GComponent) assertLabelInputXmlSupported(child.getInstanceLabelInputSettings());
+	}
 
 	const compAttrs: Record<string, unknown> = {};
 	const [w, h] = [typedComp.getWidth?.() ?? 0, typedComp.getHeight?.() ?? 0];
@@ -356,7 +369,6 @@ export async function writeComponent(
 	}
 
 	// Display list
-	const children = comp.listChildren();
 	if (children.length > 0) {
 		compNode.displayList = serializeDisplayList(children);
 	}
@@ -447,7 +459,7 @@ export async function writeComponent(
 		component: compNode,
 	};
 
-	await fs.writeFile(targetPath, builder.build(xmlObj) as string);
+	return builder.build(xmlObj) as string;
 }
 
 function serializeController(ctrl: Controller): Record<string, unknown> {

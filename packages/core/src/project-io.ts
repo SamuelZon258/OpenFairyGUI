@@ -9,6 +9,7 @@ export type {
 } from './io/project-io-contracts.js';
 export { ProjectReader } from './io/project-reader.js';
 export { ProjectWriter } from './io/project-writer.js';
+export { serializeComponentXml } from './io/component-xml-writer.js';
 
 export { BinaryReader, type BinaryReadLimits, type BinaryReaderOptions } from './io/binary-reader.js';
 export { BinaryWriter, type BinaryWriterOptions, type BinaryPackageEncodingContext } from './io/binary-writer.js';
