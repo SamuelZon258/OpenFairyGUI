@@ -18,17 +18,17 @@ From the repository root, run `pnpm refs:verify`, then `node scripts/editor-matr
 
 | Target / publisher | Applicable cells | Verified | Gaps (including partial) | Partial |
 |---|---:|---:|---:|---:|
-| Unity / `native` | 1960 | 335 | 1625 | 41 |
+| Unity / `native` | 1960 | 340 | 1620 | 41 |
 | Unity / `official` | 1960 | 0 | 1960 | 0 |
 | Layabox / `native` | 21 | 1 | 20 | 3 |
 | CocosCreator / `native` | 14 | 1 | 13 | 2 |
-| Total | 3955 | 337 | 3618 | 46 |
+| Total | 3955 | 342 | 3613 | 46 |
 
 In a temporary Unity-format project, a test uses `replaceResourceBytes` to replace one PNG of the same dimensions, retaining its ID and path. It checks the originals after a staged write failure, retries the save, compares every file byte for byte and reopens the project.
 
 For `project.saveAll`, a Unity/native test edits two component documents separately in one session. Files stay unchanged until one `saveSession` call. The test independently rereads both new titles from disk and compares every file byte for byte: only those two titles change, leaving a third component intact. A separate test fails the second edited component’s staging write. The original files stay intact and both edits remain pending. This verifies read, edit, save and reread, and automated tests only.
 
-Neither saving all documents nor isolating two project sessions proves `project.save`. Saving the current document remains unverified. A test must edit two documents in one project, save and independently reread just one, and preserve both the other document’s pending edit and its original file bytes.
+Neither a full save nor two isolated sessions prove `project.save`. In one locked Unity/native session with independent plain-text edits to A and B, `saveComponent` saves B alone. A keeps its original bytes on disk and its pending edit in memory. A fresh read verifies B, and external drift blocks replacement. A separate MCP client test verifies a host-authorized save, not model performance. See [scope and prerequisites](./contracts.md#save-one-component).
 
 For `history.undo` and `history.redo`, only edit and save-and-reread have partial Unity/native evidence. Tests use `runAuthoring` in `save` mode to commit title changes to two components in sequence. `recover` undoes and redoes the second project commit. Byte comparisons and fresh project reads confirm the first edit survives. It cannot undo the first commit while leaving the second in place, so this does not establish per-document history. An immediate redo retry with the same ID succeeds without another write. A new commit after undo invalidates that redo. Both operations refuse to overwrite a manual change to the target file.
 

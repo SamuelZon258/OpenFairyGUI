@@ -555,23 +555,29 @@ test('Unity native project journal evidence leaves both document history actions
 	}
 });
 
-test('saving a project session does not prove selective document save within one Unity project', () => {
+test('only same-project selective saves verify the Unity native project.save axes', () => {
 	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
-	const axes = ['read', 'edit', 'roundTrip', 'test'];
-	const claims = evidence.filter(
-		(record) =>
-			record.id === 'project.save' &&
-			record.context.target === 'Unity' &&
-			record.context.publisher === 'native' &&
-			axes.includes(record.axis),
-	);
-	assert.deepEqual(
-		claims.map((record) => record.axis),
-		[],
-	);
+	const claims = evidence.filter((record) => record.id === 'project.save');
+	const file = 'packages/backend/test/unity-save-component.integration.test.ts';
+	const save = `${file}#saveComponent writes only the second dirty Unity component, skips its repeat and saves the last pending component`;
+	const failure = `${file}#saveComponent preserves external Unity XML changes and both pending edits on failure`;
+	const agent =
+		'packages/mcp/test/unity-save-component.integration.test.ts#MCP save_component persists only the authorized Unity component and keeps the other edit pending';
+	assert.deepEqual(claims.map((record) => record.axis).sort(), ['agent', 'edit', 'read', 'roundTrip', 'test']);
+	for (const claim of claims) {
+		assert.deepEqual(claim.context, unity);
+		assert.equal(claim.status, 'verified');
+		assert.equal(claim.testRef, claim.axis === 'agent' ? agent : claim.axis === 'test' ? failure : save);
+		assert.ok(claim.reviewDigest);
+		assert.equal(claim.reviewDigest, reviewDigest(claim));
+	}
 	const sessionOnly =
 		'packages/backend/test/unity-persistence.integration.test.ts#saveSession commits only the selected dirty Unity project after a staged write failure';
-	assert.ok(!evidence.some((record) => record.id === 'project.saveAll' && record.testRef === sessionOnly));
+	assert.ok(
+		!evidence.some(
+			(record) => ['project.save', 'project.saveAll'].includes(record.id) && record.testRef === sessionOnly,
+		),
+	);
 });
 
 test('only the Unity native multi-document regressions verify saveAll', () => {

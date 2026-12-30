@@ -1749,6 +1749,41 @@
     "reason": "自动断言 Unity 示例工程类型为 0、工程版本为 3.0 且 ID 非空。"
   },
   {
+    "id": "project.save", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-save-component.integration.test.ts#saveComponent writes only the second dirty Unity component, skips its repeat and saves the last pending component",
+    "reviewDigest": "8a45066629a15416cab31d4ab7916a95664f0877f4fdf22f14a3b6cd618e2f77",
+    "reason": "在同一完整上锁会话中按包、组件和节点 ID 核对三个标题，区分两个组件的待保存文本、磁盘原值和未编辑的第三个组件。"
+  },
+  {
+    "id": "project.save", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-save-component.integration.test.ts#saveComponent writes only the second dirty Unity component, skips its repeat and saves the last pending component",
+    "reviewDigest": "4219a4b36f410e6ddd05eff7ad5ae63b3d96e5458bdde256b843fb6ca7554abc",
+    "reason": "分别预检并应用两处独立普通文本编辑；仅保存第二个组件时保持 revision 2、上次保存 0 和脏状态。重复保存不写入，最后保存第一个组件后才清除脏状态。"
+  },
+  {
+    "id": "project.save", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-save-component.integration.test.ts#saveComponent writes only the second dirty Unity component, skips its repeat and saves the last pending component",
+    "reviewDigest": "c570fa8d4c0269437efb4333d46a9889f5470856c1134a8fc8e27760e2c6c34b",
+    "reason": "逐文件比较预期字节及非目标文件身份和修改时间，通过独立 NodeIO 回读 Title、Breakdown、Notes；第一个组件的 Overview 仍只在内存中，直至明确保存它。"
+  },
+  {
+    "id": "project.save", "context": {"target": "Unity", "publisher": "native"}, "axis": "agent", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/mcp/test/unity-save-component.integration.test.ts#MCP save_component persists only the authorized Unity component and keeps the other edit pending",
+    "reviewDigest": "af79c61742eb687df45d6a876c560b51e8ec5500366df2f5e52c94f32f4b9f1f",
+    "reason": "MCP 客户端通过独立宿主策略仅授权同一会话的第二个组件，核对保存结果、磁盘和未提交的第一个组件。仅验证机器接口，不代表模型评测。"
+  },
+  {
+    "id": "project.save", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-save-component.integration.test.ts#saveComponent preserves external Unity XML changes and both pending edits on failure",
+    "reviewDigest": "1fd730fb163aa4dac0ceb4cefb7bbb92e4f87789c6f3e0c4a2b2951a70963c4b",
+    "reason": "外部改动目标 XML 后拒绝保存，完整磁盘快照含文件身份和修改时间不变，会话仍保留两处修改及原 revision 和上次保存版本。"
+  },
+  {
     "id": "project.saveAll", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/unity-save-all.integration.test.ts#saveSession persists both dirty components in one Unity project with a single save",
