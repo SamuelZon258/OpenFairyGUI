@@ -33,6 +33,7 @@ import {
 	LAYABOX_PROJECT_PATH,
 	createControllerModel,
 	createDisplayNodeBase,
+	createLifecycleComponent,
 	createListNodeBase,
 	createLookGear,
 	createSupportedProject,
@@ -905,6 +906,19 @@ test('Loader3D properties survive transaction, save/reload, inverse, and invalid
 		t.fail('expected component resource');
 		return;
 	}
+	project.packages[0]!.resources.push({
+		kind: 'spine',
+		id: 'spine001',
+		name: 'hero',
+		path: '/',
+		exported: true,
+		favorite: false,
+		branch: '',
+		branchItemIds: [],
+		file: 'hero.skel',
+		sourceBytes: new Uint8Array([1, 2, 3]),
+		sourcePath: '/hero.skel',
+	});
 	const loader = {
 		kind: 'loader3D' as const,
 		...createDisplayNodeBase('loader3d-node', 'loader3d'),
@@ -1154,6 +1168,14 @@ test('graph, loader, list, and tree property snapshots survive transaction lifec
 		return;
 	}
 
+	project.packages[0]!.resources.push(
+		createLifecycleComponent('list', 'ListSource'),
+		createLifecycleComponent('vbar', 'VerticalScrollBar'),
+		createLifecycleComponent('hbar', 'HorizontalScrollBar'),
+		createLifecycleComponent('header', 'Header'),
+		createLifecycleComponent('footer', 'Footer'),
+		createLifecycleComponent('item', 'item'),
+	);
 	const graph: UamDisplayNode = {
 		kind: 'graph',
 		...createDisplayNodeBase('graph-props', 'graph'),

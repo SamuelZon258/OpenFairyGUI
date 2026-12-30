@@ -106,11 +106,12 @@ function findUiResource(project: UamProject, value: string) {
 	return pkg?.resources.find((resource) => resource.id === reference.slice(pkg.id.length)) ?? null;
 }
 
-function collectUiReferences(value: unknown): string[] {
+export function collectUiReferences(value: unknown): string[] {
 	if (Array.isArray(value)) return value.flatMap(collectUiReferences);
 	if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(collectUiReferences);
 	if (typeof value !== 'string') return [];
-	return [...value.matchAll(/ui:\/\/[^\s"'<>()[\]{}]+/g)].map((match) => match[0]);
+	// Exclude suffixes of longer URI schemes without excluding adjacent non-ASCII text.
+	return [...value.matchAll(/(?<![A-Za-z0-9+.-])ui:\/\/[^\s"'<>()[\]{}]+/g)].map((match) => match[0]);
 }
 
 export function validateUamReferences(project: UamProject): UamValidationIssue[] {

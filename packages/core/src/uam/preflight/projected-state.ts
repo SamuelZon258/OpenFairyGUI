@@ -1,6 +1,6 @@
 import { type UamPackage, type UamProject, UAM_SUPPORTED_TRANSACTION_SCOPE } from '../model.js';
 import { normalizeUamProject } from '../normalize.js';
-import { imageFileHint, imageReferenceError } from '../reference-validation.js';
+import { collectUiReferences, imageFileHint, imageReferenceError } from '../reference-validation.js';
 import { checkHighResolutionMoves, matchesResourceName, resolveUrl } from '../resource-move.js';
 import { validateUamProject } from '../validate.js';
 import {
@@ -26,7 +26,7 @@ interface ProjectedResourceReferenceIssue {
 	key: string;
 	path: string;
 	message: string;
-	loaderUrl?: string;
+	displayUrl?: string;
 }
 
 function findUiResource(project: UamProject, value: string) {
@@ -43,15 +43,6 @@ function findUiResource(project: UamProject, value: string) {
 		.sort((left, right) => right.id.length - left.id.length)
 		.find((candidate) => reference.startsWith(candidate.id));
 	return pkg?.resources.find((resource) => resource.id === reference.slice(pkg.id.length)) ?? null;
-}
-
-function collectUiReferences(value: unknown): string[] {
-	if (Array.isArray(value)) return value.flatMap(collectUiReferences);
-	if (typeof value === 'object' && value !== null) {
-		return Object.values(value).flatMap(collectUiReferences);
-	}
-	if (typeof value !== 'string') return [];
-	return [...value.matchAll(/ui:\/\/[^\s"'<>()[\]{}]+/g)].map((match) => match[0]);
 }
 
 function collectProjectedResourceReferenceIssues(
@@ -81,7 +72,7 @@ function collectProjectedResourceReferenceIssues(
 		path: string,
 		value: unknown,
 		expectedKinds: readonly UamPackage['resources'][number]['kind'][],
-		isLoaderUrl = false,
+		source?: 'displayProps',
 	) => {
 		// Non-string values are reported by model validation.
 		if (typeof value !== 'string' || !value.startsWith('ui://')) return;
@@ -92,7 +83,7 @@ function collectProjectedResourceReferenceIssues(
 			key,
 			path,
 			message: `Resource reference "${describeValue(value)}" must target ${expectedKinds.join(' or ')}.`,
-			loaderUrl: isLoaderUrl ? value : undefined,
+			displayUrl: source === 'displayProps' ? value : undefined,
 		});
 	};
 	const componentKinds = ['component'] as const;
@@ -194,18 +185,23 @@ function collectProjectedResourceReferenceIssues(
 					);
 				}
 				if (node.kind === 'text' || node.kind === 'richText' || node.kind === 'textInput') {
-					pushMissingUi(`${nodeKey}/font`, `${nodePath}.font`, node.font, ['font']);
+					pushMissingUi(`${nodeKey}/font`, `${nodePath}.font`, node.font, ['font'], 'displayProps');
+					// Match legacy occurrences by URL, not position: reordering is harmless, duplication is not.
+					const occurrences = new Map<string, number>();
 					for (const [referenceIndex, reference] of collectUiReferences(node.text).entries()) {
+						const occurrence = (occurrences.get(reference) ?? 0) + 1;
+						occurrences.set(reference, occurrence);
 						pushMissingUi(
-							`${nodeKey}/text/${reference}`,
+							`${nodeKey}/text/${occurrence}/${reference}`,
 							`${nodePath}.text.${referenceIndex}`,
 							reference,
 							resourceKinds,
+							'displayProps',
 						);
 					}
 				}
 				if (node.kind === 'loader' || node.kind === 'loader3D') {
-					pushMissingUi(`${nodeKey}/url`, `${nodePath}.url`, node.url, visualKinds, node.kind === 'loader');
+					pushMissingUi(`${nodeKey}/url`, `${nodePath}.url`, node.url, visualKinds, 'displayProps');
 				}
 				if (node.kind === 'list' || node.kind === 'tree') {
 					const listRefs = [
@@ -217,7 +213,13 @@ function collectProjectedResourceReferenceIssues(
 						['footerRes', node.footerRes],
 					] as const;
 					for (const [field, value] of listRefs) {
-						pushMissingUi(`${nodeKey}/${field}`, `${nodePath}.${field}`, value, componentKinds);
+						pushMissingUi(
+							`${nodeKey}/${field}`,
+							`${nodePath}.${field}`,
+							value,
+							componentKinds,
+							'displayProps',
+						);
 					}
 					for (const [itemIndex, item] of node.listItems.entries()) {
 						pushMissingUi(
@@ -225,18 +227,21 @@ function collectProjectedResourceReferenceIssues(
 							`${nodePath}.listItems.${itemIndex}.url`,
 							item.url ?? '',
 							componentKinds,
+							'displayProps',
 						);
 						pushMissingUi(
 							`${nodeKey}/items/${itemIndex}/icon`,
 							`${nodePath}.listItems.${itemIndex}.icon`,
 							item.icon ?? '',
 							visualKinds,
+							'displayProps',
 						);
 						pushMissingUi(
 							`${nodeKey}/items/${itemIndex}/selectedIcon`,
 							`${nodePath}.listItems.${itemIndex}.selectedIcon`,
 							item.selectedIcon ?? '',
 							visualKinds,
+							'displayProps',
 						);
 					}
 				}
@@ -402,12 +407,25 @@ function validateProjectedImages(
 	}
 }
 
+function updatesDisplayUiReferences(operation: UamTransactionOperation): boolean {
+	if (operation.kind !== 'setDisplayNodeProps') return false;
+	const { props } = operation;
+	return (
+		props.font !== undefined ||
+		props.text !== undefined ||
+		props.textProperties !== undefined ||
+		props.loaderProperties !== undefined ||
+		props.loader3DProperties !== undefined ||
+		props.listProperties !== undefined
+	);
+}
+
 function validateNewResourceReferenceIssues(
 	baseline: UamProject,
 	projected: UamProject,
 	issues: UamTransactionSupportIssue[],
+	scope: 'all' | 'displayUrls',
 	renames: Extract<UamTransactionOperation, { kind: 'renameResource' }>[] = [],
-	scope: 'all' | 'loaderUrls' = 'all',
 ): void {
 	const original = normalizeUamProject(baseline);
 	const names = new Map<string, string>();
@@ -446,9 +464,9 @@ function validateNewResourceReferenceIssues(
 		);
 	}
 	for (const issue of collectProjectedResourceReferenceIssues(projected, renames.length ? checkName : undefined)) {
-		if (scope === 'loaderUrls' && issue.loaderUrl === undefined) continue;
+		if (scope === 'displayUrls' && issue.displayUrl === undefined) continue;
 		const previous = baselineIssues.get(issue.key);
-		if (!previous || previous.loaderUrl !== issue.loaderUrl)
+		if (!previous || previous.displayUrl !== issue.displayUrl)
 			pushSupportIssue(issues, 'invalid_resource_reference', issue.path, issue.message);
 	}
 }
@@ -501,14 +519,9 @@ export function validateProjectedState(
 			(operation) => operation.kind === 'setComponentProps' && operation.props.properties !== undefined,
 		)
 	) {
-		validateNewResourceReferenceIssues(project, projected, issues);
-	} else if (
-		operations.some(
-			(operation) => operation.kind === 'setDisplayNodeProps' && operation.props.loaderProperties !== undefined,
-		)
-	) {
-		// A Loader snapshot must not opt unrelated property patches into full reference validation.
-		validateNewResourceReferenceIssues(project, projected, issues, [], 'loaderUrls');
+		validateNewResourceReferenceIssues(project, projected, issues, 'all');
+	} else if (operations.some(updatesDisplayUiReferences)) {
+		validateNewResourceReferenceIssues(project, projected, issues, 'displayUrls');
 	}
 }
 
@@ -584,8 +597,11 @@ export function validateProjectedGroupState(
 			project,
 			projected,
 			issues,
+			'all',
 			operations.filter((op) => op.kind === 'renameResource'),
 		);
+	} else if (operations.some(updatesDisplayUiReferences)) {
+		validateNewResourceReferenceIssues(project, projected, issues, 'displayUrls');
 	}
 	for (const issue of validateUamProject(projected)) {
 		if (!issue.path.endsWith('.group')) continue;
