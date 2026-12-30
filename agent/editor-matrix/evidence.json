@@ -1,10 +1,73 @@
 [
   {
+    "id": "atlas.index.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#resource folder atlas supports projected slots, inverse, both apply paths, and strict preflight",
+    "reviewDigest": "ad9468e1735e228fdee7bc3d8a5db37765bedee2b6be09f69e70f3b7c67ca514",
+    "reason": "对 pkg001 执行 updatePackageSettings 后同批将 /images/ 指向 12，断言最大编号和目录编号均为 12；反序预检拒绝。未验证调低上限时已有越界引用的处理。"
+  },
+  {
+    "id": "atlas.index.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#package settings transactions replace one complete snapshot and support an explicit inverse",
+    "reviewDigest": "c14638d9a91be7b0989cd8682808f788e43547c753d89a255b2c827be086a529",
+    "reason": "设置最大编号为 2 并提交编号 3 的图集定义，预检首条诊断须为 invalid_package_settings；不覆盖已有目录或图片引用。"
+  },
+  {
+    "id": "atlas.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project settings transactions survive save, reload, inverse, and optional sidecar removal",
+    "reviewDigest": "4c5ad7e23fd0e2f8c52cd8b62c76c62957752483dd1f2453a1db99d18a12c182",
+    "reason": "保存后用新的 ProjectReader 读取 Unity 工程，直接核对全局 publish.atlasSetting.maxSize 为 1024。"
+  },
+  {
     "id": "atlas.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#project settings transactions validate, detach, preserve unknown JSON, and support an explicit inverse",
     "reviewDigest": "1522f058a5a60a1be250fd065ca8c314a7575256176524680fe97c6d85354593",
     "reason": "Unity 类型的 UAM 工程将全局图集上限从 2048 改为 1024，提交后修改输入对象不影响结果。"
+  },
+  {
+    "id": "atlas.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project settings transactions survive save, reload, inverse, and optional sidecar removal",
+    "reviewDigest": "b8c23403f6b39e12d7a07b8c2465fbacd852eff21449d18164c945ebc53531a9",
+    "reason": "通过 updateProjectSettings 将全局图集上限从 2048 改为 1024，保存重读为 1024，再提交原设置并保存重读，完整设置恢复。"
+  },
+  {
+    "id": "atlas.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project settings transactions survive save, reload, inverse, and optional sidecar removal",
+    "reviewDigest": "a8cd9ef8cc39b5734357440519f3ecab3007181496cba808d9c0f180c6fec79f",
+    "reason": "提交后将调用方的 maxSize 改成 1，重读仍须为 1024；逆向写入后与原设置深比较。未测试发布时的包级覆盖。"
+  },
+  {
+    "id": "branch.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty branches survive save, reload, cleanup, and inverse operations",
+    "reviewDigest": "ea966cd8fe7c7e95574aee2bd1b7cbfd3df6359e74d72cce7cc5956ba14c8d33",
+    "reason": "用新的 ProjectReader 重开 Unity 工程，两次创建 zeta 后根分支列表均恰为 [\"zeta\"]，中间删除后的列表为空。"
+  },
+  {
+    "id": "branch.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty branches survive save, reload, cleanup, and inverse operations",
+    "reviewDigest": "52ed11b4401312b5215deba2a7432c78be6a6f88fa9bcd7f5ce7c317da7ec012",
+    "reason": "已验证 addBranch 创建空分支、删除后重新创建，以及拒绝不安全名称并保持 revision 0；未在同名分支仍存在时验证拒绝及状态不变。"
+  },
+  {
+    "id": "branch.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty branches survive save, reload, cleanup, and inverse operations",
+    "reviewDigest": "48fac381fc5127b1fd5692b3cc10a7a6f7b42c7502f9c74ea07bc1d89c0374aa",
+    "reason": "执行 addBranch 后保存，核对 assets_zeta 目录和重读的分支列表；移除后再创建、保存、重读仍只得到 zeta。此处仅验证空分支目录与根分支列表，未核对分支资源描述或映射。"
+  },
+  {
+    "id": "branch.select", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish.test.ts#publish: Branch package merges active branch resources onto main ids",
+    "reviewDigest": "dbb5710f752c910f56e1440567028b766e9e54aca4a31ebdb74fbe67cb82ccdd",
+    "reason": "指定活动分支 dev 合并发布，解析 Branch_fui.bytes：主干 ID kn7w0、kn7w1 使用 dev 的 820×620 和 62×60，kn7w2、kn7w3 不再单列，Loader 重映射到主干 ID。只验证发布选项，未验证切换编辑器视图或连续切换。"
   },
   {
     "id": "button.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
@@ -405,6 +468,90 @@
     "reason": "核对显式配套删除后控制器和 n0 的 Gear 数量均为零，不推断单独删除会自动清理引用。"
   },
   {
+    "id": "folder.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads",
+    "reviewDigest": "799cd4f09cf5ae8a194ac48b5dda07c94f420f0fa5e5f286e9fb42e34a966c76",
+    "reason": "从保存的工程读取主干 /empty/ 的完整目录记录（favorite=true、atlas=0），另核对主干 /target/ 和 mobile 的 /branch-empty/ 所属分支与路径。"
+  },
+  {
+    "id": "folder.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads",
+    "reviewDigest": "9fd2e3a3b3bf6a42600325924c44da53cefbe46a760154cd2340ecb30519492c",
+    "reason": "已验证在可写包内创建主干和 mobile 的三个不同路径并保存；未独立验证同级重名被拒及原目录和存储保持不变。"
+  },
+  {
+    "id": "folder.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads",
+    "reviewDigest": "274a8ce44b82dd235acc23c175c4f9cf07bbe59f9a6755edfc8199883dcc6f55",
+    "reason": "创建并保存空目录后检查主干和 mobile 目录存在、Main/package.xml 中 empty 的 favorite 与 atlas，再用新 ProjectReader 核对三个目录的路径和分支。"
+  },
+  {
+    "id": "folder.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads",
+    "reviewDigest": "b17fff6aee6374a1898d930c98cd54425008ab42b6eaa0c593b32d883d44bf51",
+    "reason": "对新建的 /empty/ 深比较 branch、path、favorite 和 atlas，并按分支区分另外两个目录。没有把合并的冲突诊断当成同级重名断言。"
+  },
+  {
+    "id": "folder.favorite.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe resource folder favorite transactions survive atomic save, reload, and inverse",
+    "reviewDigest": "c9f502026c466eb335b0e0840c275cfad7c9382bea6bb151aef3e8c1884b2636",
+    "reason": "独立重读工程，分别按 /images/ 路径和 mobile 分支核对目录 favorite；img001 的资源收藏单独断言。"
+  },
+  {
+    "id": "folder.favorite.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe resource folder favorite transactions survive atomic save, reload, and inverse",
+    "reviewDigest": "571da3d4ac9e2090975ff9d785a09b75a8ee23500ab0c0632645dfa8c414631b",
+    "reason": "对主干 /images/ 和 mobile 的 /branch/ 显式执行 setResourceFolderFavorite(true)，再在 revision 1 逆向设为 false。另有独立的 img001 文件收藏操作。"
+  },
+  {
+    "id": "folder.favorite.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe resource folder favorite transactions survive atomic save, reload, and inverse",
+    "reviewDigest": "388988861e975b87e1eba63ec15d98386eb8e74514d1be7e33538912c0cec93f",
+    "reason": "保存后检查 package.xml 和 package_branch.xml 中两个 folder 的 favorite=true；新建 ProjectReader 回读两项均为真，逆操作再保存重读均为假。"
+  },
+  {
+    "id": "folder.favorite.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe resource folder favorite transactions survive atomic save, reload, and inverse",
+    "reviewDigest": "37dc19b583be9dded0a8de67f34f87ab81625b5d026c8964fd675a0f33d188f0",
+    "reason": "断言收藏标记位于 images 和 branch 的 folder 标签，不能只收藏 img001；另验证先删目录再收藏的事务被拒，revision 与输入均不变。"
+  },
+  {
+    "id": "folder.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads",
+    "reviewDigest": "b0d615ee1e36c7118df4556dafce0b9aa287874cb7f1418f6f667c39797587fb",
+    "reason": "删除后用新的 ProjectReader 读取 Unity 工程，核对目录集合不再含 /target/renamed/ 或 mobile 分支目录。"
+  },
+  {
+    "id": "folder.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads",
+    "reviewDigest": "a1372f147ae2859249d9e8187708acd851b5a51d5560075e32b5f678325cc8bf",
+    "reason": "拒绝移除含图片的 /images/，随后通过 removeResourceFolder 删除主干 /target/renamed/ 和 mobile 的 /branch-empty/ 两个空目录。"
+  },
+  {
+    "id": "folder.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads",
+    "reviewDigest": "3c34bd3b9812f7c32f17b63d9d0f91f134969a0ffa855c3e81e2777e4c8d6682",
+    "reason": "分别保存主干与 mobile 的空目录删除操作，核对两个目录及 mobile 的 package_branch.xml 均不存在，再重开工程核对已删目录不再出现。"
+  },
+  {
+    "id": "folder.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads",
+    "reviewDigest": "c8983e5cb7ba4b1faeccf0a4f64899125ed1e1f68768f176db405591293d04b3",
+    "reason": "对含 img001 的 /images/ 单独尝试删除，要求 resource_folder_not_empty、package.xml 原文不变且 images 目录仍在；不涉及递归删除。"
+  },
+  {
     "id": "font.bitmap.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-package.test.ts#round-trip: font fileName and textureId survive package.xml write→read",
@@ -539,6 +686,76 @@
     "reason": "断言标记的绑定列表从 8,23 变成 23，既不含 Locked 也不含 Claimable；仅核对配置与编码。"
   },
   {
+    "id": "gear.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#FontSize gear changes the page font size without replacing the text scale",
+    "reviewDigest": "368d8bf74c2538bf537f8339c778f2aa2390c803e5bff373541b32593363bc2f",
+    "reason": "重开工程核对 caption 上的 FontSize 类型与 phase 控制器，按 73,14 页序读取字号 31、15 和默认字号 17。"
+  },
+  {
+    "id": "gear.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#FontSize gear changes the page font size without replacing the text scale",
+    "reviewDigest": "d60d8517f5814af89ec5073da5fa44d7190467e9d5beffe27f01eb67bc00a4bc",
+    "reason": "用 addGear 给 caption 添加 FontSize，保存重开后用 updateGear 仅将 73 页字号从 24 改为 31；14 页和默认字号不变。"
+  },
+  {
+    "id": "gear.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#FontSize gear changes the page font size without replacing the text scale",
+    "reviewDigest": "c12fd07f5b17b3309c4c6eed18cf6a66a1cb31e25d20f84ceb19771d309dd58b",
+    "reason": "核对 gearFontSize 标签从 24|15 改为 31|15，默认值 17，XML 其余部分不变；保存重开后深比较完整组件。"
+  },
+  {
+    "id": "gear.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#FontSize gear changes the page font size without replacing the text scale",
+    "reviewDigest": "45b1b93e3484c798d15d2895529b990c6d98df984bf7d0fe61277c62557cb19a",
+    "reason": "严格解码 Main_fui.bytes，核对 GTextField 上的 FontSize 类型、phase 控制器、73,14 页序、字号 31|15 和默认值 17。"
+  },
+  {
+    "id": "gear.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#FontSize gear changes the page font size without replacing the text scale",
+    "reviewDigest": "5eb91e261c9b290b6eb5526f75cbd8d93d8aa5d2e60eaa546e6e67e6c11a65f3",
+    "reason": "区分页字号与文本缩放：明确断言 GearType.FontSize，基础字号仍为 19，缩放仍为 1.25,0.75，不能用 Size 或修改缩放代替。"
+  },
+  {
+    "id": "gear.icon.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#Icon gear keeps distinct loader page URLs and their published image pixels",
+    "reviewDigest": "114f087506e4dd7c4dc7e4caf604eece7c169e66cf17c1e69f4977789754529d",
+    "reason": "重开工程核对 badge 的 Icon 绑定、phase 控制器和 73,14 页序；分别核对 won、lost 及默认 idle 的完整资源 URL。"
+  },
+  {
+    "id": "gear.icon.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#Icon gear keeps distinct loader page URLs and their published image pixels",
+    "reviewDigest": "71ce2cf6a07ac00c6aac56cc0fcc919e4ef29eb3ad52f382525280adb723951a",
+    "reason": "给 Loader 用 addGear 添加 Icon 后保存重开，用 updateGear 仅将 73 页从 ui://main0001old 改为 ui://main0001won，保留 lost 和默认 idle。"
+  },
+  {
+    "id": "gear.icon.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#Icon gear keeps distinct loader page URLs and their published image pixels",
+    "reviewDigest": "f4adf97a1d2bc3e752edec7aa62047fc54ef3fcaac65c03fd3cae6d43ad9087b",
+    "reason": "逐字核对 gearIcon 标签的两页与默认 URL，第二次写出只替换该标签；重开后深比较完整组件，保留 Loader 基础 URL。"
+  },
+  {
+    "id": "gear.icon.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#Icon gear keeps distinct loader page URLs and their published image pixels",
+    "reviewDigest": "47b07525f34a93d74c631be11da6b7d8bfd94a73e3423d65d09d99a90f9bfd02",
+    "reason": "严格解码 Main_fui.bytes，核对 GLoader 上 Icon 的 phase 绑定与 73,14 页序；用 won、lost、idle 三个图片 ID 分别查找图集精灵并核对不透明绿、红、蓝像素。"
+  },
+  {
+    "id": "gear.icon.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#Icon gear keeps distinct loader page URLs and their published image pixels",
+    "reviewDigest": "c7c747999405e97823e28594f6849d64ff90d3729c4c351bc5476282a1cb55d5",
+    "reason": "按控制器页序 14、58、73 查询，分别得到 lost、默认 idle、won 的完整 URL，区别于 Loader 的 base；各自的图集像素排除只保留 URL 的情形。"
+  },
+  {
     "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "testRef": "packages/functions/test/unity-gears.integration.test.ts#Look gear preserves alpha, rotation and touchability when grayed",
@@ -572,6 +789,41 @@
     "testRef": "packages/functions/test/unity-gears.integration.test.ts#Look gear preserves alpha, rotation and touchability when grayed",
     "reviewDigest": "4468f7ae1b70b0618d59c38170a9e0dc3e9b6f7f7afce4b949006edffe2d80a3",
     "reason": "同一控制器下同时断言灰态且不可触摸和灰态且可触摸，核对编辑、重开和二进制中的完整状态。"
+  },
+  {
+    "id": "gear.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#Size gear keeps distinct dimensions and nonuniform scales on both pages and the default",
+    "reviewDigest": "9a6d62102e9396f48ba6309af976982d9ce643dac1c9c9996a1298c6ed9b9275",
+    "reason": "重开工程确认 caption 的 Size 绑定指向 phase，按 73,14 页序核对两组宽高、非等比缩放和显式默认值。"
+  },
+  {
+    "id": "gear.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#Size gear keeps distinct dimensions and nonuniform scales on both pages and the default",
+    "reviewDigest": "740ce30a2589be0e4675e455340a495f02221bbe59e2fcea2a14279d7aad8cfe",
+    "reason": "用 addGear 添加 Size 后重开，再用 updateGear 将 73 页从 152,61,0.75,1.5 改为 207,83,1.75,0.25；14 页和默认值不变。"
+  },
+  {
+    "id": "gear.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#Size gear keeps distinct dimensions and nonuniform scales on both pages and the default",
+    "reviewDigest": "27454087733cf925329d9c355be181bf08566254cc61ba884671ed3686e1385e",
+    "reason": "核对两次写出的 gearSize 标签及固定小数格式，除该标签外 XML 不变；重读完整组件，核对尺寸与两轴缩放。"
+  },
+  {
+    "id": "gear.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#Size gear keeps distinct dimensions and nonuniform scales on both pages and the default",
+    "reviewDigest": "7bbdf6db54619ea358e4293fc90474c386db0d4dfa789f31a947d9e91417d394",
+    "reason": "严格解码 Main_fui.bytes，确认 Size 绑定到 phase 的 73,14 页，值为 207,83,1.75,0.25 和 133,49,0.5,1.25，默认 111,37,1.5,0.5。"
+  },
+  {
+    "id": "gear.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#Size gear keeps distinct dimensions and nonuniform scales on both pages and the default",
+    "reviewDigest": "04a99efc726882a534555eee0e4c2a0698deb1ca22cf8d3171a12e8f6bb5e658",
+    "reason": "逐项区分宽高与两轴缩放；两页和默认值各自保留不同的非等比缩放，不能用单位缩放代替。未验证省略缩放的情形。"
   },
   {
     "id": "gear.text.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
@@ -631,25 +883,74 @@
     "reason": "按 Gear 类型排序，逐项比较缓动开关、延迟、时长和缓动类型；Size 为 [false,0.25,0.6,0]，Look 为 [true,0.75,0.3,5]。不验证运行时插值。"
   },
   {
-    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
-    "testRef": "packages/backend/test/save-semantics.integration.test.ts#percentage XY source sessions remain fully editable and save all four coordinates",
-    "reviewDigest": "60da7559181b707b2f2cce91db3965e8f696bec54a0e917c4aaa66a8372ab08a",
-    "reason": "从 MainView 的 n1 读取首个 Gear 的百分比标志、两组坐标和默认值；未核对 XY 类型、控制器及页面 ID 顺序。"
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#XY gear binds absolute and percentage positions to the same ordered pages",
+    "reviewDigest": "f8f8b6b57d982b8757ca83271c9aa3dcaad5e431aad1d5f216281f25df57455c",
+    "reason": "重开两个工程，核对 caption 上 XY 绑定的 phase 控制器、页序 73,14，以及绝对坐标和带百分比坐标的各页值与默认值。"
   },
   {
-    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
-    "testRef": "packages/backend/test/save-semantics.integration.test.ts#percentage XY source sessions remain fully editable and save all four coordinates",
-    "reviewDigest": "208cc7e2b5b580d9404d9ce56dee1946b8a7b8449ec5cb969dce76b8634f3dc2",
-    "reason": "只改 n1 文本后保存并从磁盘重读，坐标、默认值和百分比标志保留；未核对 Gear 类型、绑定的 state 控制器和页面 0、1 的顺序。"
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#XY gear binds absolute and percentage positions to the same ordered pages",
+    "reviewDigest": "2d4f6fbc7c3d9cb6baac7f3dfd6be174048f795ac0b22777f3cddbba1bc71813",
+    "reason": "分别用 addGear 添加两种 XY 绑定，保存重开后用 updateGear 只改 73 页：(27,51)→(-16,84)，另一个工程改为 (-37,65,0.875,0.625)；14 页和默认值不变。"
   },
   {
-    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
-    "testRef": "packages/backend/test/save-semantics.integration.test.ts#percentage XY source sessions remain fully editable and save all four coordinates",
-    "reviewDigest": "d5d4d759b1ccaf2fbc58781515e92a792fe16c04ac854309841b9af028049874",
-    "reason": "比较 80,45,0.25,0.25 和 160,90,0.5,0.5 及默认值 0,0,0,0；未断言 XY 类型、控制器和有序页面 ID，无法排除页面对调。"
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#XY gear binds absolute and percentage positions to the same ordered pages",
+    "reviewDigest": "2a4cfc2a7156385cef86678477067fcab2157bb5987f93fda83d074a1aaba889",
+    "reason": "逐字核对两种 gearXY 标签，第二次写出只替换对应标签；独立重读完整组件，核对页序、坐标、默认值和 positionsInPercent 标记。"
+  },
+  {
+    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#XY gear binds absolute and percentage positions to the same ordered pages",
+    "reviewDigest": "da1fc36a3844bdd576c0f36d65e76cba541ff2d8d40299073ce06cb97a828885",
+    "reason": "严格解码两份 Main_fui.bytes，核对 XY 类型、phase、页序、位置模式和各页与默认坐标；另从字节核对两组百分比与对应整数坐标前的页面引用。"
+  },
+  {
+    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gear-values.integration.test.ts#XY gear binds absolute and percentage positions to the same ordered pages",
+    "reviewDigest": "f88d464b42dc8609183b94a4d4088d2167bc21e8aa5f0165ead91fb0769d689d",
+    "reason": "分别断言绝对模式和百分比模式；(0.875,0.625) 与 (-37,65)、(0.375,0.5) 与 (41,97) 在包中各自指向同一页，文本尺寸仍为 180×46。"
+  },
+  {
+    "id": "graph.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project session saves through injected async storage",
+    "reviewDigest": "c0b6952d468a415815982c6f58ef27a72e2d98582f9c7f2c38000b2547c3a4a9",
+    "reason": "从保存后的 Project.fairy 重读 cmp001/graph1，断言 kind 为 graph、graphType 为 3，并逐项比对多边形属性，区分图形与位图。"
+  },
+  {
+    "id": "graph.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project session saves through injected async storage",
+    "reviewDigest": "dedc292e83283284f7822d23eed2e33a6a8c597eea292b0b97ffe1f76b195baf",
+    "reason": "合成工程已有 graph1，事务将矩形改为多边形；保存至内存文件系统后由 ProjectReader 重新读取，按 ID 核对图形类型和顶点。未执行新增节点事务。"
+  },
+  {
+    "id": "graph.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped xy survive write→read",
+    "reviewDigest": "05476949a45b5ed4c0b465087ec4ac7520b30bd1ce36131c3ac68e4fd2a36767",
+    "reason": "在 XYAttrs 中分别添加图片 n0 与图形 n3，按 ID 匹配 XML 的 image 与 graph 标签及各自 xy，重读后分别断言两组坐标。"
+  },
+  {
+    "id": "graph.vertices.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project session saves through injected async storage",
+    "reviewDigest": "56b59e6b77c5ef72d18338248bacceea685a93d12b71d82b51c590969199969a",
+    "reason": "重读 graph1 时核对 kind=graph、graphType=3 及完整顶点序列 [0,0,40,0,20,30]，不是读取节点坐标代替顶点。"
+  },
+  {
+    "id": "graph.vertices.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project session saves through injected async storage",
+    "reviewDigest": "4d904852070cfe4e98ecf57adec3bbc5088b9e9daf6183e211a527e698a05a45",
+    "reason": "对已有矩形 graph1 通过 setDisplayNodeProps 写入三角形，保存后重读并逐项核对图形属性和六个顶点坐标值；未移动已有多边形的单个顶点或检查整体位置。"
   },
   {
     "id": "group.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
@@ -1351,6 +1652,41 @@
     "reason": "第二个待保存组件的 XML 暂存写入失败时，断言没有提交路径、原文件字节全部保留，两个编辑仍在会话中，revision 为 2、上次保存为 0。"
   },
   {
+    "id": "publish.all.run", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish-verification.test.ts#full rebuild checks second binary and cross-package resource references; preserve raw CRLF digests",
+    "reviewDigest": "2afdd4e7933cb1e938a662da885e750c1c7d61977ec28760b678575e3356e641",
+    "reason": "Unity 原生全量请求覆盖 Bag 和 Other，按保存工程逐包解码并检查跨包引用；删除 Other_fui.bytes 或篡改 Bag 的目标 ID、依赖包名均无法通过核验。"
+  },
+  {
+    "id": "publish.all.run", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish-verification.test.ts#full rebuild checks second binary and cross-package resource references; preserve raw CRLF digests",
+    "reviewDigest": "3788ab453df4c17c6588695d5142dea36df371a99bad24f0faa4ab26fc8741fe",
+    "reason": "在双包全量请求中只允许完整对照组核验成功；缺第二个包、引用或依赖遭篡改三组均须失败且返回空文件清单。"
+  },
+  {
+    "id": "publish.code.allow", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/web-io.test.ts#all project settings sidecars survive detached UAM round-trip and independent write",
+    "reviewDigest": "73344cdd563a873d1e6da2439ddfb81cc9fd77ddb3878f7d5e60c44c344555ac",
+    "reason": "从 Unity 工程的 settings/Publish.json 读取全局 codeGeneration.allowGenCode=true，与完整预期设置深比较，不以包开关推断。"
+  },
+  {
+    "id": "publish.code.allow", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/web-io.test.ts#all project settings sidecars survive detached UAM round-trip and independent write",
+    "reviewDigest": "0cc7fbbbcb5491cc4479ed6f797f82959e0cd19c11eaf1b50d2e18a414f40919",
+    "reason": "显式全局 allowGenCode=true 经 UAM 提升、规范化和物化后写入另一内存文件系统，重新读取的完整设置与输入相等；未切换开关。"
+  },
+  {
+    "id": "publish.code.allow", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish.test.ts#publish: code generation gates on global allowGenCode and package genCode",
+    "reviewDigest": "eb455d23f4a610595dcfd7bd488404499fcdf694abb5a64cf9999f105c0ce673",
+    "reason": "对全局 allowGenCode 和包级 genCode 的四种组合逐一核对 generated/DemoPkg/UI_Main.cs 的存在性，仅两者同时为真时存在。未检查代码内容。"
+  },
+  {
     "id": "publish.code.generate", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/functions/test/publish.test.ts#publish: Unity blank codeType generates binder and component classes with non-ignored members",
@@ -1377,6 +1713,41 @@
     "testRef": "packages/functions/test/publish.test.ts#resolvePublishOptions: Layabox respects explicit fileExtension overrides",
     "reviewDigest": "ebe0a919d7bd023a70e394ffb0c085b685c1e585f4cdcc19ee6531d7e2595149",
     "reason": "仅核对 Layabox 显式覆盖为 bin 后的选项，未核对覆盖后的实际文件。"
+  },
+  {
+    "id": "publish.package.exclude", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe package settings transactions survive save, reload, inverse, and invalid preflight",
+    "reviewDigest": "6319e8eec734ff2420844e14763a9e61cd6e6cdbc3e1e746919acaef3457b9d8",
+    "reason": "保存后用新的 ProjectReader 读取 package.xml，按包 ID 取回排除列表，严格核对 img001、missing-resource 及顺序。"
+  },
+  {
+    "id": "publish.package.exclude", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#package settings transactions replace one complete snapshot and support an explicit inverse",
+    "reviewDigest": "bebdee1a2285dab35de24c63772342509408f9a71e11f68c467de8eb49b21dc5",
+    "reason": "通过 updatePackageSettings 将排除列表由空改为 img001、missing-resource，改变调用方数组不影响提交值，原包不变且可显式逆向恢复；只验证设置。"
+  },
+  {
+    "id": "publish.package.exclude", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe package settings transactions survive save, reload, inverse, and invalid preflight",
+    "reviewDigest": "6ccd351462624dd0c8f2ef56a16e8c1adf5690396ac2dc1ce2a5d3bbe3d5967f",
+    "reason": "更新包排除列表后保存重读，两项 ID 均保留，包内资源 ID 序列不变；再写回原快照，重读排除列表恢复为空。"
+  },
+  {
+    "id": "publish.package.exclude", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish.test.ts#publish: package exclusions remove exported resources from runtime output",
+    "reviewDigest": "378c98e74f17dee5f5127d2792bcafe7226a5773052801d032ee7a0436f167c2",
+    "reason": "Unity 原生发布后解析 ExcludedPkg_fui.bytes，保留 main01 而无显式排除的已导出图片 img_excluded，未生成首张图集。该图没有消费者，未核对传递依赖。"
+  },
+  {
+    "id": "publish.package.exclude", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#package settings transactions replace one complete snapshot and support an explicit inverse",
+    "reviewDigest": "b73b49729956c0ebbff8cc7abb7eb6466bc8ea0294f2451cad16a549a8d26a58",
+    "reason": "断言排除列表含实际资源和缺失 ID，调用方后续改写不污染提交结果；含逗号的 bad,id 在预检时返回 invalid_package_settings。"
   },
   {
     "id": "publish.package.run", "context": {"target": "CocosCreator", "publisher": "native"}, "axis": "publish", "status": "partial",
@@ -2116,5 +2487,77 @@
     "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable yoyo on the already repeating opening segment",
     "reviewDigest": "3d2ed4fb13a64384113d25585e40ccd28675fec41174b41b9255a1433d5cd263",
     "reason": "区分普通重复与往返配置，未观察反向运动。"
+  },
+  {
+    "id": "tree.enable", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
+    "reviewDigest": "a92394ac353c7b25eb4dea8213437aa410dfe33763c4108eeca86f6e8bffc657",
+    "reason": "重读 TreeView/Main 中的 tree，核对类型 G_TREE、treeView=true 和含两组父子项的列表。"
+  },
+  {
+    "id": "tree.enable", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
+    "reviewDigest": "e4cbaa58f7e3e3096bfb41045e65d423a4ebf3100bec145bf80ac83faa03e061",
+    "reason": "将公开 Unity 工程另存后重读，确认 tree 仍是启用树模式的 G_TREE，两个根目录分别保留四个和一个子项，未平铺。"
+  },
+  {
+    "id": "tree.enable", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
+    "reviewDigest": "00f510ecaad91d86555cdd55af17f0da07b9b2ae627f00d46ba6ecf7f7ea8417",
+    "reason": "断言 treeView=true、根节点仅有 Folder 1 和 Folder 2，收起后只列两个目录，排除七项平铺。"
+  },
+  {
+    "id": "tree.indent.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
+    "reviewDigest": "e806550f5c0fd5515a3fc52841d775aa09eb7fa3b98c9884537b3d2ecbad9d76",
+    "reason": "从重读的两层 tree 读取缩进 15，同时断言模板含名为 indent 的子节点；不验证显示位置。"
+  },
+  {
+    "id": "tree.indent.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
+    "reviewDigest": "5743008502cc000e23c5ddbb1478dcf60114646765fe502f3d4ac8cf1007a68a",
+    "reason": "公开 Unity 工程的两层树另存重读后，getIndent() 仍为非默认值 15，七项层级保持；仅核对工程属性。"
+  },
+  {
+    "id": "tree.indent.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
+    "reviewDigest": "9fdf2ba12acb16856c1c9127e2a3cdd3853d3a0c7566f5d0c30b4d244022ccb1",
+    "reason": "对两层树断言缩进值 15 和模板中的 indent 节点，未比较各层的实际横向位置。"
+  },
+  {
+    "id": "tree.level.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
+    "reviewDigest": "9d1148d4697df8cfc5d77b86413fdb022dd1e78041987d75f13b4fcc941e3b03",
+    "reason": "读取 tree 七个静态项的标题、层级与目录标记，逐项核对层级序列 0、1、1、1、1、0、1。"
+  },
+  {
+    "id": "tree.level.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
+    "reviewDigest": "698b57d22298a4b9681d9f42848f9737050c223cc1d1a5d45792a02959863b20",
+    "reason": "核对另存 XML 的两个 level=0 目录与 level=1 叶项，重读后比较全部七项并按父级核对两组子项。"
+  },
+  {
+    "id": "tree.level.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
+    "reviewDigest": "96a8bddcd8577e7f7bac9c8fcafb0fff103934f5efcaeb98648163cc4d551091",
+    "reason": "校验两个同名 Leaf 1 分属 Folder 1 和 Folder 2；选中索引 6 时展开的父项索引仅为 5。"
   }
 ]

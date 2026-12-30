@@ -696,8 +696,20 @@ test('Unity export of both resources lacks an unselected control and no toggle i
 	unityClaims('resource.reference.find', ['read', 'test']);
 });
 
-test('Unity XY coordinates do not prove ordered page binding; tween and list rereads do not prove edits', () => {
-	unityClaims('gear.xy.set', [], ['read', 'roundTrip', 'test']);
+test('Unity XY, Size, FontSize and Icon gears bind ordered page values through native publication', () => {
+	for (const [id, title] of [
+		['gear.xy.set', 'XY gear binds absolute and percentage positions to the same ordered pages'],
+		['gear.size.set', 'Size gear keeps distinct dimensions and nonuniform scales on both pages and the default'],
+		['gear.fontSize.set', 'FontSize gear changes the page font size without replacing the text scale'],
+		['gear.icon.set', 'Icon gear keeps distinct loader page URLs and their published image pixels'],
+	]) {
+		const ref = `packages/functions/test/unity-gear-values.integration.test.ts#${title}`;
+		const claims = assertUnityProofs(id, { read: ref, edit: ref, roundTrip: ref, publish: ref, test: ref });
+		for (const claim of Object.values(claims)) assert.equal(claim.fixturePins, undefined);
+	}
+});
+
+test('Unity tween and list rereads do not prove edits', () => {
 	const tween = unityClaims('gear.tween.set', ['read', 'roundTrip', 'test']);
 	assert.equal(
 		tween.read.testRef,
@@ -932,6 +944,74 @@ test('Unity MovieClip smoothing requires framed clips; whole-file replacement ca
 		'sound.preview',
 	])
 		unityClaims(id, []);
+});
+
+test('Unity empty branch and folder saves do not prove duplicate rejection or editor branch switching', () => {
+	const branch =
+		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty branches survive save, reload, cleanup, and inverse operations';
+	const merged =
+		'packages/functions/test/publish.test.ts#publish: Branch package merges active branch resources onto main ids';
+	const folders =
+		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads';
+	const favorite =
+		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe resource folder favorite transactions survive atomic save, reload, and inverse';
+	assertUnityProofs('branch.create', { read: branch, roundTrip: branch }, { edit: branch });
+	assertUnityProofs('branch.select', {}, { publish: merged });
+	assertUnityProofs('folder.create', { read: folders, roundTrip: folders, test: folders }, { edit: folders });
+	assertUnityProofs('folder.favorite.set', { read: favorite, edit: favorite, roundTrip: favorite, test: favorite });
+	assertUnityProofs('folder.remove', { read: folders, edit: folders, roundTrip: folders, test: folders });
+	unityClaims('package.remove', []);
+});
+
+test('Unity graph persistence is not insertion or vertex movement; tree hierarchy is not rendered indentation', () => {
+	const polygon =
+		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project session saves through injected async storage';
+	const tags =
+		'packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped xy survive write→read';
+	const tree =
+		'packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read';
+	assertUnityProofs('graph.create', { read: polygon, test: tags }, { roundTrip: polygon });
+	assertUnityProofs('graph.vertices.set', { read: polygon }, { roundTrip: polygon });
+	const hierarchy = { read: tree, roundTrip: tree, test: tree };
+	for (const claims of [
+		assertUnityProofs('tree.enable', hierarchy),
+		assertUnityProofs('tree.indent.set', { read: tree, roundTrip: tree }, { test: tree }),
+		assertUnityProofs('tree.level.set', hierarchy),
+	]) {
+		for (const claim of Object.values(claims)) assert.deepEqual(Object.keys(claim.fixturePins), ['FairyGUI-unity']);
+	}
+	unityClaims('progressBar.value.set', []);
+});
+
+test('Unity full publish verifies both packages; atlas settings and exclusions have narrower controls', () => {
+	const slots =
+		'packages/core/test/uam-transaction-apply.test.ts#resource folder atlas supports projected slots, inverse, both apply paths, and strict preflight';
+	const settings =
+		'packages/core/test/uam-transaction-apply.test.ts#package settings transactions replace one complete snapshot and support an explicit inverse';
+	const size =
+		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project settings transactions survive save, reload, inverse, and optional sidecar removal';
+	const edit =
+		'packages/core/test/uam-transaction-apply.test.ts#project settings transactions validate, detach, preserve unknown JSON, and support an explicit inverse';
+	const all =
+		'packages/functions/test/publish-verification.test.ts#full rebuild checks second binary and cross-package resource references; preserve raw CRLF digests';
+	const global =
+		'packages/core/test/web-io.test.ts#all project settings sidecars survive detached UAM round-trip and independent write';
+	const switches =
+		'packages/functions/test/publish.test.ts#publish: code generation gates on global allowGenCode and package genCode';
+	const exclusions =
+		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe package settings transactions survive save, reload, inverse, and invalid preflight';
+	const output =
+		'packages/functions/test/publish.test.ts#publish: package exclusions remove exported resources from runtime output';
+	assertUnityProofs('atlas.index.set', { test: settings }, { edit: slots });
+	assertUnityProofs('atlas.size.set', { read: size, edit, roundTrip: size, test: size });
+	assertUnityProofs('publish.all.run', { publish: all, test: all });
+	assertUnityProofs('publish.code.allow', { read: global, roundTrip: global, test: switches });
+	assertUnityProofs(
+		'publish.package.exclude',
+		{ read: exclusions, edit: settings, roundTrip: exclusions, test: settings },
+		{ publish: output },
+	);
+	unityClaims('publish.branch.set', []);
 });
 
 test('public regressions distinguish native edit, reread and package tests from end-to-end acceptance', () => {
