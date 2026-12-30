@@ -276,6 +276,36 @@ async function isHeldByLiveForeignOwner(filePath: string, token: string): Promis
 	return !!metadata && metadata.token !== token && (await isProcessAlive(metadata));
 }
 
+export function getNodeSessionLockPath(projectRoot: string): string {
+	return path.join(path.dirname(projectRoot), `.${path.basename(projectRoot)}.openfairygui.backend.lock`);
+}
+
+const nodeOwners = new WeakMap<BackendSessionLock, { filePath: string; assertOwner(): Promise<void> }>();
+
+/** Serialize the entire conditional write with acquire/reclaim/release. Structural lock lookalikes cannot authorize it. */
+export async function withNodeSessionLock<T>(
+	projectRoot: string,
+	lock: BackendSessionLock,
+	action: (assertOwner: () => Promise<void>) => Promise<T>,
+): Promise<T> {
+	const owner = nodeOwners.get(lock);
+	if (!owner || owner.filePath !== getNodeSessionLockPath(projectRoot))
+		throw new Error('Component replacement requires the original project lock.');
+	const coordination = `${owner.filePath}.coordination`;
+	if (!(await fs.lstat(coordination)).isDirectory() || (await fs.realpath(coordination)) !== coordination)
+		throw new Error('Invalid session lock coordination directory.');
+	const assertOwner = async () => {
+		const stat = await fs.lstat(owner.filePath);
+		if (!nodeOwners.has(lock) || !stat.isFile() || stat.nlink !== 1)
+			throw new Error('Invalid session lock for component replacement.');
+		await owner.assertOwner();
+	};
+	return coordinateLock(owner.filePath, async () => {
+		await assertOwner();
+		return action(assertOwner);
+	});
+}
+
 export async function acquireNodeSessionLock(filePath: string): Promise<BackendSessionLock> {
 	const identity = await getOwnIdentity();
 	const owner: NodeLockMetadata = {
@@ -286,10 +316,11 @@ export async function acquireNodeSessionLock(filePath: string): Promise<BackendS
 		hostname: os.hostname(),
 		token: randomUUID(),
 	};
+	const ownerRecord = JSON.stringify(owner);
 	try {
 		await coordinateLock(filePath, async () => {
 			const prepared = `${filePath}.owner-${owner.token}`;
-			await retryLockIo(() => fs.writeFile(prepared, JSON.stringify(owner), { flag: 'wx' }));
+			await retryLockIo(() => fs.writeFile(prepared, ownerRecord, { flag: 'wx' }));
 			try {
 				try {
 					await retryLockIo(() => fs.link(prepared, filePath));
@@ -313,12 +344,14 @@ export async function acquireNodeSessionLock(filePath: string): Promise<BackendS
 	}
 	let released = false;
 	const hostMetadataPath = path.join(`${filePath}.coordination`, `.host-${owner.token}`);
-	const assertOwner = async (): Promise<void> => {
-		const current = parseLockMetadata(await fs.readFile(filePath, 'utf8'));
-		if (!current || current.token !== owner.token)
-			throw new Error('Cannot release session lock: invalid or changed ownership metadata');
+	const assertOwner = async (operation: 'release session lock' | 'replace component' = 'release session lock') => {
+		const content = await fs.readFile(filePath, 'utf8');
+		const current = parseLockMetadata(content);
+		// Release only needs the owner's token; a conditional write also requires the immutable process record.
+		if (!current || current.token !== owner.token || (operation === 'replace component' && content !== ownerRecord))
+			throw new Error(`Cannot ${operation}: invalid or changed ownership metadata`);
 	};
-	return {
+	const lock: BackendSessionLock = {
 		async writeMetadata(content): Promise<void> {
 			await coordinateLock(filePath, async () => {
 				await assertOwner();
@@ -345,7 +378,10 @@ export async function acquireNodeSessionLock(filePath: string): Promise<BackendS
 				}
 				await retryLockIo(() => fs.unlink(hostMetadataPath)).catch(() => undefined);
 				released = true;
+				nodeOwners.delete(lock);
 			});
 		},
 	};
+	nodeOwners.set(lock, { filePath, assertOwner: () => assertOwner('replace component') });
+	return lock;
 }

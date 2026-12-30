@@ -16,7 +16,8 @@ import {
 	type PublishPreflight,
 	type PublishPreflightHost,
 } from './services/publish-preflight.js';
-import { acquireNodeSessionLock } from './node-session-lock.js';
+import { acquireNodeSessionLock, getNodeSessionLockPath } from './node-session-lock.js';
+import { replaceNodeComponentFile } from './node-component-write.js';
 import { resolveFairyPath } from './path-policy.js';
 import {
 	BackendRuntime,
@@ -133,7 +134,7 @@ async function assertNoSymlinks(dirPath: string, projectRoot = false): Promise<v
 }
 
 function createStagedNodeFileSystem(projectRoot: string, stagingRoot: string): BackendFileSystem {
-	const { runProjectWriteTransaction: _, ...base } = createNodeBackendFileSystem();
+	const { runProjectWriteTransaction: _, replaceComponentFile: _replace, ...base } = createNodeBackendFileSystem();
 	const translate = (filePath: string): string => {
 		const relative = path.relative(projectRoot, path.resolve(filePath));
 		if (
@@ -287,13 +288,9 @@ export function createNodeBackendFileSystem(): BackendFileSystem {
 		},
 		caseSensitivePaths: true,
 		validateProjectRoot: (root) => assertNoSymlinks(root, true),
-		getSessionLockPath(canonicalProjectPath: string): string {
-			return path.join(
-				path.dirname(canonicalProjectPath),
-				`.${path.basename(canonicalProjectPath)}.openfairygui.backend.lock`,
-			);
-		},
+		getSessionLockPath: getNodeSessionLockPath,
 		runProjectWriteTransaction: runNodeProjectWriteTransaction,
+		replaceComponentFile: replaceNodeComponentFile,
 		acquireSessionLock: acquireNodeSessionLock,
 		unlink(filePath: string): Promise<void> {
 			return fs.unlink(filePath);

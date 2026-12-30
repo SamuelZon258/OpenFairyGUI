@@ -223,6 +223,18 @@ export interface BackendFileSystem {
 		projectRoot: string,
 		write: (stagedFileSystem: BackendFileSystem) => Promise<void>,
 	): Promise<ProjectWriteTransactionResult>;
+	/**
+	 * Replace one existing component under the original project lock. Paths come from the session's
+	 * canonical import, not save arguments. Guards include the original target, .fairy and package.xml.
+	 * Reject with ProjectWriteTransactionError if the commit fails or its outcome is uncertain.
+	 */
+	replaceComponentFile?(input: {
+		projectRoot: string;
+		lock: BackendSessionLock;
+		targetPath: string;
+		bytes: Uint8Array;
+		guards: readonly { path: string; bytes: Uint8Array }[];
+	}): Promise<ProjectWriteTransactionResult>;
 	acquireSessionLock(lockPath: string): Promise<BackendSessionLock>;
 	unlink(filePath: string): Promise<void>;
 	rmdir(dirPath: string): Promise<void>;
