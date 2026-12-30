@@ -184,21 +184,20 @@ export function releaseGaps(matrices, requiredContexts) {
 		required.add(contextKey(requiredContexts[i]));
 	}
 	if (required.size !== count) throw new Error('Duplicate required contexts');
-	const first = Object.hasOwn(matrices, 0) && provenance.get(matrices[0]?.cells);
-	if (!first) throw new Error('Expected original buildMatrix results');
-	const { index } = first;
-	const scope = new Set(first.snapshot.actions.flatMap((action) => action.contexts.map(contextKey)));
-	if (!isDeepStrictEqual(required, scope)) throw new Error('Required contexts do not match the action inventory');
 	const byContext = new Map();
+	let index;
 	for (let i = 0; i < count; i++) {
-		if (!Object.hasOwn(matrices, i)) throw new Error('Missing required matrix');
-		const { context, cells, totals, gaps } = matrices[i];
+		const matrix = Object.getOwnPropertyDescriptor(matrices, i)?.value;
+		if (!matrix) throw new Error('Missing required matrix');
+		const { context, cells, totals, gaps } = matrix;
 		const origin = provenance.get(cells);
-		if (origin?.index !== index || !cells.length) throw new Error('Missing or foreign matrix cells');
+		if (!origin || !cells.length || (index && origin.index !== index))
+			throw new Error('Missing or foreign matrix cells');
+		index ??= origin.index;
 		const { snapshot, unreviewed } = origin;
 		const name = contextKey(origin.context);
 		if (
-			!required.delete(name) ||
+			!required.has(name) ||
 			(context !== undefined && !sameContext(origin.context, context)) ||
 			!isDeepStrictEqual(snapshot, {
 				actions: index.actions,
@@ -207,6 +206,12 @@ export function releaseGaps(matrices, requiredContexts) {
 			})
 		)
 			throw new Error(`Duplicate, incomplete or changed matrix: ${name}`);
+		if (i === 0) {
+			const scope = new Set(snapshot.actions.flatMap((action) => action.contexts.map(contextKey)));
+			if (!isDeepStrictEqual(required, scope))
+				throw new Error('Required contexts do not match the action inventory');
+		}
+		required.delete(name);
 		const missing = [];
 		for (const cell of snapshot.matrix.cells) {
 			if (cell.status !== 'unverified' && unreviewed.has(key(cell.id, cell.context, cell.axis)))

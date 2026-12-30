@@ -292,6 +292,26 @@ test('an empty matrix iterator cannot hide a required context', () => {
 	assert.equal(releaseGaps(matrices, [unity]).length, 7);
 });
 
+for (const slot of ['matrix', 'cells']) {
+	test(`alternating first ${slot} cannot hide an added official context behind complete native evidence`, () => {
+		const input = { actions: [{ ...action, contexts: [unity] }] };
+		const evidence = buildMatrix(input, [], unity).cells.map(({ axis }) => reviewed({ ...proof, axis }));
+		const old = buildMatrix(input, evidence, unity);
+		assert.deepEqual(releaseGaps([old], [unity]), []);
+		input.actions[0].contexts.push(official);
+		const current = buildMatrix(input, evidence, unity);
+		assert.deepEqual(current.gaps, []);
+		assert.throws(() => releaseGaps([old], [unity]));
+		assert.throws(() => releaseGaps([current], [unity]));
+		const matrices = [{ ...current }];
+		let reads = 0;
+		if (slot === 'matrix') Object.defineProperty(matrices, 0, { get: () => (++reads === 1 ? old : current) });
+		else Object.defineProperty(matrices[0], 'cells', { get: () => (++reads === 1 ? old.cells : current.cells) });
+		assert.throws(() => releaseGaps(matrices, [unity]));
+		assert.ok(reads <= 1);
+	});
+}
+
 test('an incomplete cell iterator cannot hide gaps in an otherwise intact matrix', () => {
 	const matrices = [buildMatrix(index, [], unity), buildMatrix(index, [], official)];
 	const { cells } = matrices[1];
