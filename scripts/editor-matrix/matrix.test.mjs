@@ -504,6 +504,7 @@ test('save and single replacement gaps route to persistence and the binary trans
 	for (const lane of [worklist.public, worklist.authorizationRequired]) {
 		for (const [id, source] of [
 			['project.save', 'packages/backend/src/services/persistence-service.ts'],
+			['project.saveAll', 'packages/backend/src/services/persistence-service.ts'],
 			['resource.update.single', 'packages/core/src/uam/transaction-document-apply.ts'],
 		]) {
 			for (const axis of ['read', 'edit', 'roundTrip', 'test']) {
@@ -533,6 +534,22 @@ test('saving a project session does not prove selective document save within one
 	const sessionOnly =
 		'packages/backend/test/unity-persistence.integration.test.ts#saveSession commits only the selected dirty Unity project after a staged write failure';
 	assert.ok(!evidence.some((record) => record.id === 'project.saveAll' && record.testRef === sessionOnly));
+});
+
+test('only the Unity native multi-document regressions verify saveAll', () => {
+	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
+	const claims = evidence.filter((record) => record.id === 'project.saveAll');
+	const file = 'packages/backend/test/unity-save-all.integration.test.ts';
+	const save = `${file}#saveSession persists both dirty components in one Unity project with a single save`;
+	const failure = `${file}#saveSession retains both Unity edits if staging the second dirty component fails`;
+	assert.deepEqual(claims.map((record) => record.axis).sort(), ['edit', 'read', 'roundTrip', 'test']);
+	for (const claim of claims) {
+		assert.deepEqual(claim.context, unity);
+		assert.equal(claim.status, 'verified');
+		assert.equal(claim.testRef, claim.axis === 'test' ? failure : save);
+		assert.ok(claim.reviewDigest);
+		assert.equal(claim.reviewDigest, reviewDigest(claim));
+	}
 });
 
 test('Unity native single replacement claims name the reviewed file-backed regression', () => {

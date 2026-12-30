@@ -207,6 +207,34 @@
     "reason": "自动断言 Unity 示例工程类型为 0、工程版本为 3.0 且 ID 非空。"
   },
   {
+    "id": "project.saveAll", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-save-all.integration.test.ts#saveSession persists both dirty components in one Unity project with a single save",
+    "reviewDigest": "e29f19ec28e133ec104a9afafec3cf5b55d2cab5eb0f142fe221b571ab38015e",
+    "reason": "按包、组件和节点 ID 读取同一 Unity 会话的三个标题；核对两处不同的待保存改动、未编辑的第三个标题及会话脏状态。"
+  },
+  {
+    "id": "project.saveAll", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-save-all.integration.test.ts#saveSession persists both dirty components in one Unity project with a single save",
+    "reviewDigest": "b3c20b919284f961b8dec402e3c6a0961f0c787abf053cdc7e9ede9cd55c9d7d",
+    "reason": "分别预检并提交两次 setDisplayNodeProps，修改 cmp001 与 cmp002 的同名节点；逐次核对标题、revision 和未变的磁盘文件，一次 saveSession 后会话标为已保存。"
+  },
+  {
+    "id": "project.saveAll", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-save-all.integration.test.ts#saveSession persists both dirty components in one Unity project with a single save",
+    "reviewDigest": "715bf0454063550949692a956f67770f2614b18a35ba5cfebba37fa1eb652fc6",
+    "reason": "一次保存后逐文件比较字节，仅 MainView.xml 与 Details.xml 的预期标题改变；从磁盘独立重开工程，按原 ID 核对两个新标题和未改的 Notes 标题。"
+  },
+  {
+    "id": "project.saveAll", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-save-all.integration.test.ts#saveSession retains both Unity edits if staging the second dirty component fails",
+    "reviewDigest": "ea5e00a6bc8e655035b26aa3d28da78f6344af422276a5d70ac82a6352830004",
+    "reason": "第二个待保存组件的 XML 暂存写入失败时，断言没有提交路径、原文件字节全部保留，两个编辑仍在会话中，revision 为 2、上次保存为 0。"
+  },
+  {
     "id": "publish.code.generate", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/functions/test/publish.test.ts#publish: Unity blank codeType generates binder and component classes with non-ignored members",
