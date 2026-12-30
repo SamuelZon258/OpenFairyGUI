@@ -7,7 +7,6 @@ import {
 } from '@openfairygui/core/project-io';
 import type { BackendMessage } from '../contracts.js';
 import type { BackendFileSystem } from '../runtime.js';
-import { ProjectWriteTransactionError } from '../runtime/contracts.js';
 import { assertProjectPathContained } from '../path-policy.js';
 
 function createWriterFileSystem(
@@ -66,6 +65,12 @@ function createWriterFileSystem(
 	};
 }
 
+export interface ProjectWriteAttempt {
+	writtenPaths: string[];
+	failedPaths: string[];
+	inTransaction: boolean;
+}
+
 export async function writeSessionProject(input: {
 	fileSystem: BackendFileSystem;
 	document: Document;
@@ -76,9 +81,9 @@ export async function writeSessionProject(input: {
 	staleSourceFiles: ProjectSourceFile[];
 	staleResourceFolders: import('@openfairygui/core/project-io').ProjectResourceFolder[];
 	staleBranchDirectories: ProjectBranchDirectory[];
-	writtenPaths: string[];
-	failedPaths: string[];
+	attempt: ProjectWriteAttempt;
 }): Promise<BackendMessage[]> {
+	const { attempt } = input;
 	const projectRoot = input.fileSystem.dirname(input.fairyPath);
 	const write = async (fileSystem: BackendFileSystem): Promise<void> => {
 		const sourcePath = (source: ProjectSourceFile) =>
@@ -109,7 +114,7 @@ export async function writeSessionProject(input: {
 				await fileSystem.stat(target);
 			} catch (error) {
 				if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') continue;
-				input.failedPaths.push(target);
+				attempt.failedPaths.push(target);
 				throw error;
 			}
 			if (previous && previous.toLowerCase() === target.toLowerCase()) {
@@ -117,15 +122,15 @@ export async function writeSessionProject(input: {
 				await fileSystem.stat(previous);
 				if ((await fileSystem.resolvePath(previous)) === (await fileSystem.resolvePath(target))) continue;
 			}
-			input.failedPaths.push(target);
+			attempt.failedPaths.push(target);
 			throw new Error(`Resource move destination is occupied: ${target}`);
 		}
 		const writer = new ProjectWriter(
 			createWriterFileSystem(
 				fileSystem,
 				projectRoot,
-				input.writtenPaths,
-				input.failedPaths,
+				attempt.writtenPaths,
+				attempt.failedPaths,
 				input.moveDestinations !== undefined || targets.size > 0,
 			),
 		);
@@ -136,19 +141,18 @@ export async function writeSessionProject(input: {
 		});
 	};
 
-	if (!input.fileSystem.runProjectWriteTransaction) {
+	const runTransaction = input.fileSystem.runProjectWriteTransaction;
+	if (!runTransaction) {
 		if (input.moveDestinations) throw new Error('Resource migration requires a project write transaction.');
 		await write(input.fileSystem);
 		return [];
 	}
-	try {
-		const result = await input.fileSystem.runProjectWriteTransaction(projectRoot, write);
-		return (result.retainedBackupPaths ?? []).map((backupPath) => ({
-			code: 'save_backup_retained',
-			message: `The project was saved, but the previous project copy could not be removed: ${backupPath}`,
-		}));
-	} catch (error) {
-		if (ProjectWriteTransactionError.is(error) && !error.diskMayBePartiallyUpdated) input.writtenPaths.length = 0;
-		throw error;
-	}
+	// Only a rejection from the transaction itself can prove that staged writes rolled back.
+	attempt.inTransaction = true;
+	const result = await runTransaction.call(input.fileSystem, projectRoot, write);
+	attempt.inTransaction = false;
+	return (result.retainedBackupPaths ?? []).map((backupPath) => ({
+		code: 'save_backup_retained',
+		message: `The project was saved, but the previous project copy could not be removed: ${backupPath}`,
+	}));
 }

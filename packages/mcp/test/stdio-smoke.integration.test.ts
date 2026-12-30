@@ -42,7 +42,10 @@ test.serial('MCP P1 built stdio entrypoint supports initialize and tools/list', 
 		const tools = await client.listTools();
 		t.deepEqual(
 			tools.tools.map((tool) => tool.name),
-			[...OPENFAIRYGUI_BACKEND_TOOL_NAMES, 'openfairygui_docs_read'],
+			[
+				...OPENFAIRYGUI_BACKEND_TOOL_NAMES.filter((name) => name !== 'openfairygui_backend_save_component'),
+				'openfairygui_docs_read',
+			],
 		);
 	} finally {
 		await client.close();

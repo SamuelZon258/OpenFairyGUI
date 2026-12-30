@@ -4,7 +4,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 	"schemaVersion": 2,
 	"versions": {
 		"BACKEND_CONTRACT_VERSION": "4.0.0",
-		"BACKEND_CAPABILITY_SCHEMA_VERSION": 15
+		"BACKEND_CAPABILITY_SCHEMA_VERSION": 16
 	},
 	"operations": {
 		"updateProjectSettings": {
@@ -812,6 +812,61 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			"bytePaths": [],
 			"outputBytePaths": []
 		},
+		"saveComponent": {
+			"name": "openfairygui_backend_save_component",
+			"backendMethod": "saveComponent",
+			"title": "Save One Component",
+			"description": "Save only the selected component at the current expectedRevision in the original locked project. Other edits may remain unsaved. Check dirty before closing; never fall back to saving the whole session automatically.",
+			"annotations": {
+				"readOnlyHint": false,
+				"destructiveHint": true,
+				"idempotentHint": false,
+				"openWorldHint": false
+			},
+			"input": {
+				"type": "object",
+				"properties": {
+					"sessionId": {
+						"type": "string",
+						"minLength": 1
+					},
+					"expectedRevision": {
+						"type": "integer",
+						"minimum": 0
+					},
+					"selector": {
+						"$ref": "#/$defs/UamComponentSelector_0f08120f8d"
+					}
+				},
+				"required": [
+					"sessionId",
+					"expectedRevision",
+					"selector"
+				],
+				"additionalProperties": false
+			},
+			"output": {
+				"type": "object",
+				"properties": {
+					"backendResult": {
+						"anyOf": [
+							{
+								"$ref": "#/$defs/BackendResult_9de2c85c81_wire"
+							},
+							{
+								"$ref": "#/$defs/McpUnhandledFailure_fcecd3763a"
+							}
+						]
+					}
+				},
+				"required": [
+					"backendResult"
+				],
+				"additionalProperties": false
+			},
+			"bytePaths": [],
+			"outputBytePaths": []
+		},
 		"materializeSession": {
 			"name": "openfairygui_backend_materialize_session",
 			"backendMethod": "materializeSession",
@@ -1077,11 +1132,11 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		"design": {
 			"$ref": "#/$defs/CliEnvelope_c5d2e0c74d"
 		},
-		"validate": {
-			"$ref": "#/$defs/CliEnvelope_dde966be7c"
-		},
 		"restore": {
 			"$ref": "#/$defs/CliEnvelope_a2522f4864"
+		},
+		"validate": {
+			"$ref": "#/$defs/CliEnvelope_dde966be7c"
 		},
 		"author": {
 			"$ref": "#/$defs/CliEnvelope_f4fb130faf"
@@ -10671,7 +10726,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"capabilitySchemaVersion": {
 					"type": "number",
-					"const": 15
+					"const": 16
 				}
 			},
 			"required": [
@@ -10816,6 +10871,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"stale_write",
 						"lock_conflict",
 						"resource_move_blocked",
+						"component_save_blocked",
 						"save_partial_failure",
 						"uam_fidelity_unsupported",
 						"materialize_validation_failed",
@@ -11517,7 +11573,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"capabilitySchemaVersion": {
 					"type": "number",
-					"const": 15
+					"const": 16
 				}
 			},
 			"required": [
@@ -11662,6 +11718,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"stale_write",
 						"lock_conflict",
 						"resource_move_blocked",
+						"component_save_blocked",
 						"save_partial_failure",
 						"uam_fidelity_unsupported",
 						"materialize_validation_failed",
@@ -11789,7 +11846,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"capabilitySchemaVersion": {
 					"type": "number",
-					"const": 15
+					"const": 16
 				},
 				"transactionKernelOwner": {
 					"type": "string",
@@ -11804,13 +11861,13 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"const": "@openfairygui/backend"
 				},
 				"methods": {
-					"$ref": "#/$defs/Shape_ae72a55d5a_wire"
+					"$ref": "#/$defs/Shape_409371c501_wire"
 				},
 				"read": {
 					"$ref": "#/$defs/__type_4c480176a6_wire"
 				},
 				"authoring": {
-					"$ref": "#/$defs/__type_cea960ae37_wire"
+					"$ref": "#/$defs/__type_bf4af577f7_wire"
 				},
 				"artifact": {
 					"$ref": "#/$defs/__type_c24c67cf7f_wire"
@@ -11841,7 +11898,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_ae72a55d5a_wire": {
+		"Shape_409371c501_wire": {
 			"type": "array",
 			"prefixItems": [
 				{
@@ -11894,6 +11951,10 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"type": "string",
+					"const": "saveComponent"
+				},
+				{
+					"type": "string",
 					"const": "materializeSession"
 				},
 				{
@@ -11913,8 +11974,8 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"const": "refreshCache"
 				}
 			],
-			"minItems": 17,
-			"maxItems": 17,
+			"minItems": 18,
+			"maxItems": 18,
 			"items": false
 		},
 		"__type_4c480176a6_wire": {
@@ -12083,7 +12144,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"__type_cea960ae37_wire": {
+		"__type_bf4af577f7_wire": {
 			"type": "object",
 			"properties": {
 				"preflightTransaction": {
@@ -12096,6 +12157,13 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"saveSession": {
 					"type": "boolean",
 					"const": true
+				},
+				"saveComponent": {
+					"type": "boolean",
+					"const": true
+				},
+				"saveComponentRequirements": {
+					"$ref": "#/$defs/__type_e5ce710fa1_wire"
 				},
 				"resourceKinds": {
 					"$ref": "#/$defs/ReadonlyArray_95fd5e34e3_wire"
@@ -12117,6 +12185,8 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"preflightTransaction",
 				"applyTransaction",
 				"saveSession",
+				"saveComponent",
+				"saveComponentRequirements",
 				"resourceKinds",
 				"nodeKinds",
 				"gearKinds",
@@ -12167,6 +12237,54 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			"required": [
 				"maxBytes",
 				"maxEntries"
+			],
+			"additionalProperties": false
+		},
+		"__type_e5ce710fa1_wire": {
+			"type": "object",
+			"properties": {
+				"expectedRevisionRequired": {
+					"type": "boolean",
+					"const": true
+				},
+				"originalLockedSessionRequired": {
+					"type": "boolean",
+					"const": true
+				},
+				"requiredFileSystemMethod": {
+					"type": "string",
+					"const": "replaceComponentFile"
+				},
+				"changeScope": {
+					"type": "string",
+					"const": "independent-plain-text"
+				},
+				"branchless": {
+					"type": "boolean",
+					"const": true
+				},
+				"completeReadRequired": {
+					"type": "boolean",
+					"const": true
+				},
+				"fullFidelityRequired": {
+					"type": "boolean",
+					"const": true
+				},
+				"canonicalSourceRequired": {
+					"type": "boolean",
+					"const": true
+				}
+			},
+			"required": [
+				"expectedRevisionRequired",
+				"originalLockedSessionRequired",
+				"requiredFileSystemMethod",
+				"changeScope",
+				"branchless",
+				"completeReadRequired",
+				"fullFidelityRequired",
+				"canonicalSourceRequired"
 			],
 			"additionalProperties": false
 		},
@@ -12291,7 +12409,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"const": "@openfairygui/backend/node"
 				},
 				"adapters": {
-					"$ref": "#/$defs/__type_f46cbff370_wire"
+					"$ref": "#/$defs/__type_c0220b7b6f_wire"
 				},
 				"executionBoundaries": {
 					"$ref": "#/$defs/__type_0766415c9e_wire"
@@ -12310,11 +12428,11 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"__type_f46cbff370_wire": {
+		"__type_c0220b7b6f_wire": {
 			"type": "object",
 			"properties": {
 				"fileSystem": {
-					"$ref": "#/$defs/__type_3101c58046_wire"
+					"$ref": "#/$defs/__type_63b0ad616b_wire"
 				},
 				"projectStorage": {
 					"$ref": "#/$defs/__type_c1687c18a0_wire"
@@ -12330,7 +12448,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"__type_3101c58046_wire": {
+		"__type_63b0ad616b_wire": {
 			"type": "object",
 			"properties": {
 				"injected": {
@@ -12338,7 +12456,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"const": true
 				},
 				"requiredFor": {
-					"$ref": "#/$defs/Shape_8fb5fd2658_wire"
+					"$ref": "#/$defs/Shape_198dd9102e_wire"
 				}
 			},
 			"required": [
@@ -12347,7 +12465,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_8fb5fd2658_wire": {
+		"Shape_198dd9102e_wire": {
 			"type": "array",
 			"prefixItems": [
 				{
@@ -12360,11 +12478,15 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"type": "string",
+					"const": "saveComponent"
+				},
+				{
+					"type": "string",
 					"const": "materializeSession"
 				}
 			],
-			"minItems": 3,
-			"maxItems": 3,
+			"minItems": 4,
+			"maxItems": 4,
 			"items": false
 		},
 		"__type_c1687c18a0_wire": {
@@ -22060,6 +22182,130 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
+		"BackendResult_9de2c85c81_wire": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/BackendSuccess_c0e9054e7f_wire"
+				},
+				{
+					"$ref": "#/$defs/BackendFailure_a85c8bf671_wire"
+				}
+			]
+		},
+		"BackendSuccess_c0e9054e7f_wire": {
+			"type": "object",
+			"properties": {
+				"ok": {
+					"type": "boolean",
+					"const": true
+				},
+				"meta": {
+					"$ref": "#/$defs/BackendResponseMeta_bbbdb18c02_wire"
+				},
+				"data": {
+					"$ref": "#/$defs/SaveComponentSnapshot_8403354e4b_wire"
+				}
+			},
+			"required": [
+				"ok",
+				"meta",
+				"data"
+			],
+			"additionalProperties": false
+		},
+		"SaveComponentSnapshot_8403354e4b_wire": {
+			"type": "object",
+			"properties": {
+				"sessionId": {
+					"type": "string"
+				},
+				"selector": {
+					"$ref": "#/$defs/UamComponentSelector_0f08120f8d_wire"
+				},
+				"written": {
+					"type": "boolean"
+				},
+				"revision": {
+					"type": "number"
+				},
+				"lastSavedRevision": {
+					"type": "number"
+				},
+				"dirty": {
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"sessionId",
+				"selector",
+				"written",
+				"revision",
+				"lastSavedRevision",
+				"dirty"
+			],
+			"additionalProperties": false
+		},
+		"BackendFailure_a85c8bf671_wire": {
+			"type": "object",
+			"properties": {
+				"ok": {
+					"type": "boolean",
+					"const": false
+				},
+				"meta": {
+					"$ref": "#/$defs/BackendResponseMeta_bbbdb18c02_wire"
+				},
+				"error": {
+					"$ref": "#/$defs/Shape_630494d0c6_wire"
+				},
+				"session": {
+					"$ref": "#/$defs/BackendSessionSnapshot_e59c685fc8_wire"
+				}
+			},
+			"required": [
+				"ok",
+				"meta",
+				"error"
+			],
+			"additionalProperties": false
+		},
+		"Shape_630494d0c6_wire": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/SessionNotFoundError_878fae4543_wire"
+				},
+				{
+					"$ref": "#/$defs/SessionStaleWriteError_4120bade9d_wire"
+				},
+				{
+					"$ref": "#/$defs/ComponentSaveBlockedError_cc76bc816e_wire"
+				},
+				{
+					"$ref": "#/$defs/SavePartialFailureError_ed894aecf1_wire"
+				}
+			]
+		},
+		"ComponentSaveBlockedError_cc76bc816e_wire": {
+			"type": "object",
+			"properties": {
+				"code": {
+					"type": "string",
+					"const": "component_save_blocked"
+				},
+				"message": {
+					"type": "string"
+				},
+				"sessionId": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"code",
+				"message",
+				"sessionId"
+			],
+			"additionalProperties": false
+		},
 		"BackendResult_419ee4cd1c_wire": {
 			"anyOf": [
 				{
@@ -22328,6 +22574,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 						"save.started",
 						"save.completed",
 						"save.failed",
+						"componentSave.started",
+						"componentSave.completed",
+						"componentSave.failed",
 						"session.closeRequested",
 						"session.closed",
 						"cache.invalidated",
@@ -29470,6 +29719,115 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
+		"CliEnvelope_a2522f4864": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/__type_b6b531a0e9"
+				},
+				{
+					"$ref": "#/$defs/__type_215ae441f7"
+				}
+			]
+		},
+		"__type_b6b531a0e9": {
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "restore"
+				},
+				"success": {
+					"type": "boolean",
+					"const": true
+				},
+				"result": {
+					"$ref": "#/$defs/__type_2f01710413"
+				}
+			},
+			"required": [
+				"schemaVersion",
+				"command",
+				"success",
+				"result"
+			],
+			"additionalProperties": false
+		},
+		"__type_2f01710413": {
+			"type": "object",
+			"properties": {
+				"projectPath": {
+					"type": "string"
+				},
+				"packages": {
+					"$ref": "#/$defs/Array_3ee146c367"
+				},
+				"warnings": {
+					"$ref": "#/$defs/Array_5444db1618"
+				}
+			},
+			"required": [
+				"projectPath",
+				"packages",
+				"warnings"
+			],
+			"additionalProperties": false
+		},
+		"Array_3ee146c367": {
+			"type": "array",
+			"items": {
+				"$ref": "#/$defs/__type_a9fe5bd029"
+			}
+		},
+		"__type_a9fe5bd029": {
+			"type": "object",
+			"properties": {
+				"id": {
+					"type": "string"
+				},
+				"name": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"id",
+				"name"
+			],
+			"additionalProperties": false
+		},
+		"__type_215ae441f7": {
+			"type": "object",
+			"properties": {
+				"schemaVersion": {
+					"type": "number",
+					"const": 1
+				},
+				"command": {
+					"type": "string",
+					"const": "restore"
+				},
+				"success": {
+					"type": "boolean",
+					"const": false
+				},
+				"error": {
+					"$ref": "#/$defs/CliError_53076daab4"
+				},
+				"result": {
+					"$ref": "#/$defs/__type_2f01710413"
+				}
+			},
+			"required": [
+				"schemaVersion",
+				"command",
+				"success",
+				"error"
+			],
+			"additionalProperties": false
+		},
 		"CliEnvelope_dde966be7c": {
 			"anyOf": [
 				{
@@ -29618,115 +29976,6 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"result": {
 					"$ref": "#/$defs/ProjectValidationReport_fb414efc68"
-				}
-			},
-			"required": [
-				"schemaVersion",
-				"command",
-				"success",
-				"error"
-			],
-			"additionalProperties": false
-		},
-		"CliEnvelope_a2522f4864": {
-			"anyOf": [
-				{
-					"$ref": "#/$defs/__type_b6b531a0e9"
-				},
-				{
-					"$ref": "#/$defs/__type_215ae441f7"
-				}
-			]
-		},
-		"__type_b6b531a0e9": {
-			"type": "object",
-			"properties": {
-				"schemaVersion": {
-					"type": "number",
-					"const": 1
-				},
-				"command": {
-					"type": "string",
-					"const": "restore"
-				},
-				"success": {
-					"type": "boolean",
-					"const": true
-				},
-				"result": {
-					"$ref": "#/$defs/__type_2f01710413"
-				}
-			},
-			"required": [
-				"schemaVersion",
-				"command",
-				"success",
-				"result"
-			],
-			"additionalProperties": false
-		},
-		"__type_2f01710413": {
-			"type": "object",
-			"properties": {
-				"projectPath": {
-					"type": "string"
-				},
-				"packages": {
-					"$ref": "#/$defs/Array_3ee146c367"
-				},
-				"warnings": {
-					"$ref": "#/$defs/Array_5444db1618"
-				}
-			},
-			"required": [
-				"projectPath",
-				"packages",
-				"warnings"
-			],
-			"additionalProperties": false
-		},
-		"Array_3ee146c367": {
-			"type": "array",
-			"items": {
-				"$ref": "#/$defs/__type_a9fe5bd029"
-			}
-		},
-		"__type_a9fe5bd029": {
-			"type": "object",
-			"properties": {
-				"id": {
-					"type": "string"
-				},
-				"name": {
-					"type": "string"
-				}
-			},
-			"required": [
-				"id",
-				"name"
-			],
-			"additionalProperties": false
-		},
-		"__type_215ae441f7": {
-			"type": "object",
-			"properties": {
-				"schemaVersion": {
-					"type": "number",
-					"const": 1
-				},
-				"command": {
-					"type": "string",
-					"const": "restore"
-				},
-				"success": {
-					"type": "boolean",
-					"const": false
-				},
-				"error": {
-					"$ref": "#/$defs/CliError_53076daab4"
-				},
-				"result": {
-					"$ref": "#/$defs/__type_2f01710413"
 				}
 			},
 			"required": [
@@ -30306,7 +30555,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"capabilitySchemaVersion": {
 					"type": "number",
-					"const": 15
+					"const": 16
 				},
 				"transactionKernelOwner": {
 					"type": "string",
@@ -30321,13 +30570,13 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"const": "@openfairygui/backend"
 				},
 				"methods": {
-					"$ref": "#/$defs/Shape_ae72a55d5a"
+					"$ref": "#/$defs/Shape_409371c501"
 				},
 				"read": {
 					"$ref": "#/$defs/__type_4c480176a6"
 				},
 				"authoring": {
-					"$ref": "#/$defs/__type_cea960ae37"
+					"$ref": "#/$defs/__type_bf4af577f7"
 				},
 				"artifact": {
 					"$ref": "#/$defs/__type_c24c67cf7f"
@@ -30358,7 +30607,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_ae72a55d5a": {
+		"Shape_409371c501": {
 			"type": "array",
 			"prefixItems": [
 				{
@@ -30411,6 +30660,10 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"type": "string",
+					"const": "saveComponent"
+				},
+				{
+					"type": "string",
 					"const": "materializeSession"
 				},
 				{
@@ -30430,8 +30683,8 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"const": "refreshCache"
 				}
 			],
-			"minItems": 17,
-			"maxItems": 17,
+			"minItems": 18,
+			"maxItems": 18,
 			"items": false
 		},
 		"__type_4c480176a6": {
@@ -30600,7 +30853,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"__type_cea960ae37": {
+		"__type_bf4af577f7": {
 			"type": "object",
 			"properties": {
 				"preflightTransaction": {
@@ -30613,6 +30866,13 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"saveSession": {
 					"type": "boolean",
 					"const": true
+				},
+				"saveComponent": {
+					"type": "boolean",
+					"const": true
+				},
+				"saveComponentRequirements": {
+					"$ref": "#/$defs/__type_e5ce710fa1"
 				},
 				"resourceKinds": {
 					"$ref": "#/$defs/ReadonlyArray_95fd5e34e3"
@@ -30634,6 +30894,8 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"preflightTransaction",
 				"applyTransaction",
 				"saveSession",
+				"saveComponent",
+				"saveComponentRequirements",
 				"resourceKinds",
 				"nodeKinds",
 				"gearKinds",
@@ -30684,6 +30946,54 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			"required": [
 				"maxBytes",
 				"maxEntries"
+			],
+			"additionalProperties": false
+		},
+		"__type_e5ce710fa1": {
+			"type": "object",
+			"properties": {
+				"expectedRevisionRequired": {
+					"type": "boolean",
+					"const": true
+				},
+				"originalLockedSessionRequired": {
+					"type": "boolean",
+					"const": true
+				},
+				"requiredFileSystemMethod": {
+					"type": "string",
+					"const": "replaceComponentFile"
+				},
+				"changeScope": {
+					"type": "string",
+					"const": "independent-plain-text"
+				},
+				"branchless": {
+					"type": "boolean",
+					"const": true
+				},
+				"completeReadRequired": {
+					"type": "boolean",
+					"const": true
+				},
+				"fullFidelityRequired": {
+					"type": "boolean",
+					"const": true
+				},
+				"canonicalSourceRequired": {
+					"type": "boolean",
+					"const": true
+				}
+			},
+			"required": [
+				"expectedRevisionRequired",
+				"originalLockedSessionRequired",
+				"requiredFileSystemMethod",
+				"changeScope",
+				"branchless",
+				"completeReadRequired",
+				"fullFidelityRequired",
+				"canonicalSourceRequired"
 			],
 			"additionalProperties": false
 		},
@@ -30808,7 +31118,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"const": "@openfairygui/backend/node"
 				},
 				"adapters": {
-					"$ref": "#/$defs/__type_f46cbff370"
+					"$ref": "#/$defs/__type_c0220b7b6f"
 				},
 				"executionBoundaries": {
 					"$ref": "#/$defs/__type_0766415c9e"
@@ -30827,11 +31137,11 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"__type_f46cbff370": {
+		"__type_c0220b7b6f": {
 			"type": "object",
 			"properties": {
 				"fileSystem": {
-					"$ref": "#/$defs/__type_3101c58046"
+					"$ref": "#/$defs/__type_63b0ad616b"
 				},
 				"projectStorage": {
 					"$ref": "#/$defs/__type_c1687c18a0"
@@ -30847,7 +31157,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"__type_3101c58046": {
+		"__type_63b0ad616b": {
 			"type": "object",
 			"properties": {
 				"injected": {
@@ -30855,7 +31165,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"const": true
 				},
 				"requiredFor": {
-					"$ref": "#/$defs/Shape_8fb5fd2658"
+					"$ref": "#/$defs/Shape_198dd9102e"
 				}
 			},
 			"required": [
@@ -30864,7 +31174,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_8fb5fd2658": {
+		"Shape_198dd9102e": {
 			"type": "array",
 			"prefixItems": [
 				{
@@ -30877,11 +31187,15 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				{
 					"type": "string",
+					"const": "saveComponent"
+				},
+				{
+					"type": "string",
 					"const": "materializeSession"
 				}
 			],
-			"minItems": 3,
-			"maxItems": 3,
+			"minItems": 4,
+			"maxItems": 4,
 			"items": false
 		},
 		"__type_c1687c18a0": {
@@ -35489,6 +35803,16 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		},
 		{
+			"code": "component_save_blocked",
+			"owners": [
+				"backend"
+			],
+			"remediation": {
+				"kind": "host-action",
+				"message": "Preserve unsaved work. Ask the host to review the selected component, pending edits, original locked source and filesystem support. Do not fall back to saveSession, redirect the write or close the session."
+			}
+		},
+		{
 			"code": "save_partial_failure",
 			"owners": [
 				"backend"
@@ -35539,5 +35863,5 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		}
 	],
-	"digest": "d4bde6e8ee83037c12cc678863c2abf51f5e443cbb174738be4636c742a5af19"
+	"digest": "bade6bca1992f30f5c0ae2093528571d9589721758f75b9ffaed2b7a4c7ae0af"
 };

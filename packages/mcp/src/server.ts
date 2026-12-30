@@ -19,7 +19,8 @@ import { registerOpenFairyGuiBackendPrompts } from './prompt-definitions.js';
 import { registerOpenFairyGuiBackendResources } from './resource-definitions.js';
 import { compactToolSchema, contractObjectSchema, CONTRACT_SNAPSHOT } from './contract-schema.js';
 import {
-	callOpenFairyGuiBackendTool,
+	bindBackendTool,
+	ownPolicyValue,
 	type OpenFairyGuiBackendRuntime,
 	type OpenFairyGuiMcpToolPolicy,
 } from './tool-handler.js';
@@ -78,7 +79,10 @@ export interface CreateOpenFairyGuiMcpServerOptions {
 	version?: string;
 	/** Host guidance returned by the SDK initialize handshake. */
 	instructions?: string;
-	/** Per-tool Host failures do not change the canonical Backend contracts. */
+	/**
+	 * Per-tool Host failures do not change the canonical Backend contracts.
+	 * Selective saves require an explicit openfairygui_backend_save_component policy.
+	 */
 	toolPolicies?: Partial<Record<OpenFairyGuiBackendToolName, OpenFairyGuiMcpToolPolicy>>;
 }
 
@@ -112,7 +116,20 @@ export function createOpenFairyGuiMcpServer(options: CreateOpenFairyGuiMcpServer
 	);
 
 	for (const definition of OPENFAIRYGUI_BACKEND_TOOL_DEFINITIONS) {
-		const policy = options.toolPolicies?.[definition.name];
+		// Other tools retain legacy policy lookup. Only own data properties can grant a selective write.
+		const selective = definition.backendMethod === 'saveComponent';
+		const policies = selective ? ownPolicyValue(options, 'toolPolicies') : options.toolPolicies;
+		const selected = selective ? ownPolicyValue(policies, definition.name) : policies?.[definition.name];
+		const tool = bindBackendTool(
+			runtime,
+			definition,
+			selected,
+			() =>
+				ownPolicyValue(options, 'toolPolicies') === policies &&
+				ownPolicyValue(policies, definition.name) === selected,
+		);
+		if (!tool) continue;
+		const { policy } = tool;
 		let outputSchema: z.ZodObject | undefined;
 		const getOutputSchema = () =>
 			(outputSchema ??= policy
@@ -147,8 +164,7 @@ export function createOpenFairyGuiMcpServer(options: CreateOpenFairyGuiMcpServer
 				),
 				outputSchema: compactToolSchema(getOutputSchema, 'output'),
 			},
-			async (args: Record<string, unknown>) =>
-				callOpenFairyGuiBackendTool(runtime, definition.name, args, policy),
+			tool.call,
 		);
 	}
 	server.registerTool(

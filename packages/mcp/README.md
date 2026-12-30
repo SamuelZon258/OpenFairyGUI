@@ -6,7 +6,7 @@ MCP server adapter for OpenFairyGUI backend runtime services.
 
 `@openfairygui/mcp` is a thin Model Context Protocol adapter over `@openfairygui/backend`.
 
-It maps the backend runtime surface into MCP tools:
+Default stdio registers the Backend tools below except `saveComponent`, plus `openfairygui_docs_read`. Only an explicit host policy adds `saveComponent`. Check `tools/list` for the tools actually registered. The full method catalog is:
 
 - `getCapabilities`
 - `openSession`
@@ -20,6 +20,7 @@ It maps the backend runtime surface into MCP tools:
 - `preflightTransaction`
 - `applyTransaction`
 - `saveSession`
+- `saveComponent` (opt-in)
 - `materializeSession`
 - `closeSession`
 - `getEvents`
@@ -33,7 +34,7 @@ Each tool exposes a method-specific output schema for `structuredContent.backend
 - `error?`
 - `meta?`
 
-The factory registers the generated Backend catalog. The SDK owns dynamic discovery and dispatch, including Host tools added through `server.registerTool()`. Input/output schemas come from the canonical installed contract; discovery uses self-contained draft-07 `definitions`/`$ref` to reuse repeated structures without loosening the generated operation union, call validators or input budgets. Installed operation documentation remains available through `openfairygui://contracts/operations` and `openfairygui://docs/index`.
+The SDK owns dynamic discovery and dispatch, including Host tools added through `server.registerTool()`. Input/output schemas come from the canonical installed contract; discovery uses self-contained draft-07 `definitions`/`$ref` to reuse repeated structures without loosening the generated operation union, call validators or input budgets. Installed operation documentation remains available through `openfairygui://contracts/operations` and `openfairygui://docs/index`.
 
 The server also registers MCP-native ergonomics around the same backend surface:
 
@@ -73,7 +74,7 @@ ofgui-mcp
 
 Pass `instructions` to the factory to publish Host guidance in the SDK initialize handshake.
 
-Use `toolPolicies` to gate selected tools before Backend executes. Each policy declares a synchronous Zod `failureSchema` and a `beforeCall` callback. The callback receives a detached copy of the validated wire input and may be async. Returning `undefined` invokes the original Backend method once with the original input; returning a declared `ok: false` envelope stops the call and produces a bounded text diagnostic summary and the complete `structuredContent.backendResult` with `isError: true`.
+Use `toolPolicies` to gate selected tools before Backend executes. Each policy declares a synchronous Zod `failureSchema` and a `beforeCall` callback. The callback receives a detached copy of the validated wire input and may be async. Returning `undefined` invokes the original Backend method once with the original input (for `saveComponent`, only if the registered policy, callback and schema remain unchanged after approval); returning a declared `ok: false` envelope stops the call and produces a bounded text diagnostic summary and the complete `structuredContent.backendResult` with `isError: true`.
 
 ```ts
 import { createOpenFairyGuiMcpServer, type OpenFairyGuiMcpToolPolicy } from '@openfairygui/mcp';
@@ -108,9 +109,31 @@ server.registerTool('host_probe', { inputSchema: z.object({}) }, async () => ({
 
 `runtime` and `hostGrants` belong to the embedding Host. Configure `materialize_session` separately when it also requires approval; grants must distinguish the two operations. The policy must consume approval before allowing the call and must not call the Backend write itself. Backend still checks revision, paths and disk state after approval; failures are not retried automatically. Read tools without policies do not require grants.
 
-The selected tool's advertised output includes its declared Host failure branch. `_meta['openfairygui/hostPolicy']` marks that extension; the contract digest and installed documentation describe the unchanged Backend branch. Host failures do not become Backend error codes. Unknown tool-policy names fail server construction. Invalid inputs never reach the policy; throwing policies or invalid policy results stop before Backend and return `backend_unhandled_error`. Backend results always pass their canonical schema, even if a Host schema would accept them. Method response budgets also apply to policy failures. The direct `callOpenFairyGuiBackendTool(runtime, name, input, policy)` entry accepts the same policy as its optional fourth argument.
+The selected tool's advertised output includes its declared Host failure branch. `_meta['openfairygui/hostPolicy']` marks that extension; the contract digest and installed documentation describe the unchanged Backend branch. Host failures do not become Backend error codes. Unknown tool-policy names fail server construction. Inputs that fail wire-schema or payload-budget validation never reach the policy. Backend eligibility checks follow authorization; throwing policies or invalid policy results stop before Backend and return `backend_unhandled_error`. Backend results always pass their canonical schema, even if a Host schema would accept them. Method response budgets also apply to policy failures. The direct `callOpenFairyGuiBackendTool(runtime, name, input, policy)` entry takes the same policy as its fourth argument, required for `saveComponent`.
 
-Example local MCP client configuration:
+### Opt in to single-component saves
+
+The full-save policy above does **not** enable `openfairygui_backend_save_component`. The factory requires own data properties (not inherited properties or accessors) at each level: `toolPolicies` on the options, that exact tool name on `toolPolicies`, and both `beforeCall` and a Zod `failureSchema` on its policy. Bind the grant to `saveComponent` and the complete validated input, including both selector IDs:
+
+```ts
+const server = createOpenFairyGuiMcpServer({ runtime, toolPolicies: {
+  openfairygui_backend_save_session: policy,
+  openfairygui_backend_save_component: {
+    failureSchema: z.strictObject({
+      ok: z.literal(false),
+      error: z.strictObject({ code: z.literal('component_save_denied') }),
+    }),
+    beforeCall(input) {
+      if (hostGrants.consume('saveComponent', input)) return undefined;
+      return { ok: false, error: { code: 'component_save_denied' } };
+    },
+  },
+} });
+```
+
+Tool arguments: `{ sessionId, expectedRevision, selector: { packageId, componentResourceId } }`. `authoring.saveComponent` advertises SDK support, not permission or session eligibility. The original locked Node import must be complete, full-fidelity and unbranched, with canonical component XML. Only independent plain-text edits are supported, excluding changes involving `ui://`. No force, redirection or full-save fallback. A successful write can leave `data.dirty` true and `data.lastSavedRevision` unchanged: keep the session open for remaining edits. `written: false` means no replacement, not proof of a fresh lock.
+
+### Local MCP client configuration
 
 ```json
 {
@@ -138,7 +161,7 @@ When running from a workspace checkout before publishing, point the command at t
 The default handshake explains docs → outline → query → preflight → apply → validate → save → close. `openfairygui_docs_read` exposes installed documentation to tool-only clients. Backend binary output fields use base64 strings in `structuredContent.backendResult`; successful text content is a short pointer; failed calls include bounded primary and nested diagnostic codes plus the error message for text-only error clients. Inputs retain generated byte-array fields. `createOpenFairyGuiMcpServer({ publish })` explicitly adds `openfairygui_host_publish`; the injected host owns authorization, output confinement and plugin policy. Default stdio does not enable publishing.
 
 <!-- product-facts:start -->
-Package: `0.7.0` · Backend contract: `4.0.0` · Capability schema: `15`
+Package: `0.7.0` · Backend contract: `4.0.0` · Capability schema: `16`
 
-Operations: 42 · Backend methods: 17 · CLI commands: 18 · Diagnostic codes: 106
+Operations: 42 · Backend methods: 18 · CLI commands: 18 · Diagnostic codes: 107
 <!-- product-facts:end -->

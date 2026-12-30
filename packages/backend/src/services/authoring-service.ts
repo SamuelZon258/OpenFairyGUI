@@ -13,6 +13,8 @@ import type {
 } from '../runtime/contracts.js';
 import { checkResourceMoves, projectMembershipChanges, isUnprovenScratchMove } from './resource-move-policy.js';
 import type { CacheService } from './cache-service.js';
+import { recordComponentSaveApply } from './component-save-ledger.js';
+import { componentSaveLedger } from './component-save-service.js';
 import { type BackendContext, failure, success } from './context.js';
 import type { EventService } from './event-service.js';
 import type { SessionOperationQueue } from './session-operation-queue.js';
@@ -262,6 +264,9 @@ export class AuthoringService {
 			isUnprovenScratchMove(session.project, input.operations)
 		)
 			session.unprovenScratchMoves = true;
+		const ledger = componentSaveLedger(session);
+		if (ledger)
+			recordComponentSaveApply(ledger, session.project, result.project, input.operations, session.revision + 1);
 		session.project = result.project;
 		session.revision += 1;
 		session.dirty = true;

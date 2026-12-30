@@ -19,7 +19,7 @@ test('getCapabilities reports derived ownership and runtime capabilities', (t) =
 	t.is(result.data.appSeamOwner, '@openfairygui/functions');
 	t.is(result.data.runtimeOwner, '@openfairygui/backend');
 	t.is(result.data.contractVersion, '4.0.0');
-	t.is(result.data.capabilitySchemaVersion, 15);
+	t.is(result.data.capabilitySchemaVersion, 16);
 	t.is(result.data.manifest.diagnostics.recoveryGuides, 'all-formal-codes');
 	t.false(result.data.manifest.diagnostics.automaticRepair);
 	t.true(result.data.read.capabilitySnapshot);
@@ -53,6 +53,28 @@ test('getCapabilities reports derived ownership and runtime capabilities', (t) =
 	t.true(result.data.runtime.events.polling);
 	t.false(result.data.runtime.events.subscriptions);
 	t.true(result.data.runtime.cache.derivedReadOnly);
+});
+
+test('saveComponent method support describes prerequisites even without a filesystem', (t) => {
+	const { methods, authoring, manifest } = new BackendRuntime().getCapabilities().data;
+	t.true(methods.includes('saveComponent'));
+	t.true(authoring.saveComponent);
+	t.deepEqual(authoring.saveComponentRequirements, {
+		expectedRevisionRequired: true,
+		originalLockedSessionRequired: true,
+		requiredFileSystemMethod: 'replaceComponentFile',
+		changeScope: 'independent-plain-text',
+		branchless: true,
+		completeReadRequired: true,
+		fullFidelityRequired: true,
+		canonicalSourceRequired: true,
+	});
+	t.true(manifest.adapters.fileSystem.requiredFor.includes('saveComponent'));
+	t.deepEqual(manifest.adapters.projectStorage.requiredFor, [
+		'openProjectSession.writeback',
+		'saveSession',
+		'materializeSession',
+	]);
 });
 
 test('Node runtime advertises atomic project saves', (t) => {

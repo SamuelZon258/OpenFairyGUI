@@ -200,29 +200,17 @@ test('MCP P0 tool annotations reflect backend side effects and non-goals', (t) =
 		'openProjectSession',
 		'applyTransaction',
 		'saveSession',
+		'saveComponent',
 		'materializeSession',
 		'closeSession',
 		'refreshCache',
 	] as const) {
-		t.false(definitionsByMethod.get(method)?.annotations.readOnlyHint ?? false);
+		t.false(definitionsByMethod.get(method)?.annotations.readOnlyHint, method);
 	}
 
-	const applyTransactionAnnotations = definitionsByMethod.get('applyTransaction')?.annotations;
-	const saveSessionAnnotations = definitionsByMethod.get('saveSession')?.annotations;
-	t.true(
-		Boolean(
-			applyTransactionAnnotations &&
-				'destructiveHint' in applyTransactionAnnotations &&
-				applyTransactionAnnotations.destructiveHint,
-		),
-	);
-	t.true(
-		Boolean(
-			saveSessionAnnotations &&
-				'destructiveHint' in saveSessionAnnotations &&
-				saveSessionAnnotations.destructiveHint,
-		),
-	);
+	for (const method of ['applyTransaction', 'saveSession', 'saveComponent'] as const) {
+		t.true(definitionsByMethod.get(method)?.annotations.destructiveHint, method);
+	}
 });
 
 test('MCP P0 direct tool handler can call every backend P2 method without redefining backend semantics', async (t) => {

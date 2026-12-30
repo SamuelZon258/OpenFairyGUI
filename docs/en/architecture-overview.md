@@ -23,7 +23,8 @@ flowchart TD
     Client[CLI / MCP / SDK] --> Session[Backend session and revision]
     Session --> Functions[Functions authoring] --> Transaction[Core transaction]
     Transaction --> UAM
-    Session -->|save| Writer[Core Writer] --> XML
+    Session -->|saveSession| Writer[Core Writer] --> XML
+    Session -->|saveComponent| Component[Core serializeComponentXml] --> Replace[Node replaceComponentFile] --> XML
     UAM --> Host[Node / Web publish host] --> Publish[Functions publish] --> Artifacts[Artifacts]
     Client -->|explicit host publish| Host
 ```
@@ -48,7 +49,11 @@ The authoring compiler checks native component dependencies by resource identity
 
 For [resource moves](./guide/contracts.md), Functions produces a read-only plan. Core projects the batch from original package and resource identities, sharing migration logic between native and Document transactions. Backend retains move records in the serialized session and requests independent host verification of external references at preview, apply and write. Core and the native atlas workflow share the BMFont parser. Staging rejects occupied new destinations. Cleanup compares against the last import or successful write for the exact adapter and resolved `.fairy` path. A storage binding, an intermediate revision or a failed write does not grant deletion rights. Model and tool inputs cannot provide authorization.
 
-Reading, UAM validation and host decoding are separate layers. Invalid means definite errors; incomplete means missing data or capabilities. Save stages project-owned files, rechecks identity and rolls back failures, preserving unrelated files; cleanup failures report retained backups. Path authorization, real file identity and locking belong to Backend/host, not MCP annotations.
+Reading, UAM validation and host decoding are separate layers. Invalid means definite errors; incomplete means missing data or capabilities. A full save stages project-owned files, rechecks identity and rolls back failures, preserving unrelated files; cleanup failures report retained backups. Path authorization, real file identity and locking belong to Backend/host, not MCP annotations.
+
+[Saving one component](./guide/contracts.md#save-one-component) shares the session queue with apply, full save and close. Backend records source bytes at the original locked import and tracks pending text edits by component after successful transactions. After Core serializes and rereads the target XML for verification, Node rechecks lock ownership and the bytes of the `.fairy`, `package.xml` and target files. It replaces only that component, never the project directory. Saving does not increment the revision. While other edits remain pending, `dirty` stays true and `lastSavedRevision` does not advance.
+
+Single-file replacement requires cooperating writers using the same lock, stable device and inode identities, and atomic same-directory rename. Nested mounts, including bind mounts, are unsupported. Checking and renaming is not an atomic compare-and-swap: it cannot exclude noncooperating writers or guarantee crash durability.
 
 The project reader flags [unrepresentable resource attributes](./project-validation.md) before projection. Document and UAM retain the source locations across conversions and transactions. Functions reports incomplete validation, Backend enforces fidelity for both file and imported UAM sessions, and Core Writer refuses to write.
 

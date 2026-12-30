@@ -59,8 +59,8 @@ async function mcpSmoke(expectedVersion, expectedTools, expectedCatalog, expecte
 							send({ id: 2, method: 'tools/list', params: {} });
 						} else if (response.id === 2) {
 							assert.deepEqual(
-								response.result.tools.map((tool) => tool.name).sort(),
-								[...expectedTools].sort(),
+								response.result.tools.map((tool) => tool.name),
+								expectedTools,
 							);
 							assert(response.result.tools.length > 0);
 							assert(
@@ -1315,7 +1315,10 @@ export async function runtimeSmoke(skillHashes) {
 	const mcp = await import('@openfairygui/mcp');
 	await mcpSmoke(
 		expected.find((entry) => entry.name === '@openfairygui/mcp').version,
-		[...mcp.OPENFAIRYGUI_BACKEND_TOOL_NAMES, 'openfairygui_docs_read'],
+		[
+			...mcp.OPENFAIRYGUI_BACKEND_TOOL_NAMES.filter((name) => name !== 'openfairygui_backend_save_component'),
+			'openfairygui_docs_read',
+		],
 		mcp.getOpenFairyGuiOperationCatalog(),
 		mcp.getOpenFairyGuiOperationSchema('addComponent'),
 		expectedDocs,

@@ -289,6 +289,15 @@ export const BACKEND_DIAGNOSTIC_GUIDES = [
 	{ code: 'unsafe_path', owners: ['core.validation'], remediation: path },
 	{ code: 'capability_unavailable', owners: ['backend'], remediation: capability },
 	{ code: 'uam_fidelity_unsupported', owners: ['backend'], remediation: capability },
+	{
+		code: 'component_save_blocked',
+		owners: ['backend'],
+		remediation: {
+			kind: 'host-action',
+			message:
+				'Preserve unsaved work. Ask the host to review the selected component, pending edits, original locked source and filesystem support. Do not fall back to saveSession, redirect the write or close the session.',
+		},
+	},
 	{ code: 'save_partial_failure', owners: ['backend'], remediation: write },
 	{ code: 'write_failed', owners: ['backend'], remediation: write },
 	{ code: 'project_open_failed', owners: ['backend'], remediation: project },

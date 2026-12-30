@@ -87,12 +87,20 @@ test('each generated output schema validates its own data and error types', (t) 
 
 test('wire schemas use uniform items for fixed numeric tuples without weakening their validation', async (t) => {
 	const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-	const server = createOpenFairyGuiMcpServer({ runtime: new BackendRuntime() });
+	const server = createOpenFairyGuiMcpServer({
+		runtime: new BackendRuntime(),
+		toolPolicies: {
+			openfairygui_backend_save_component: {
+				failureSchema: z.strictObject({ ok: z.literal(false) }),
+				beforeCall: () => undefined,
+			},
+		},
+	});
 	const client = new Client({ name: 'tuple-schema', version: 'test' });
 	await Promise.all([client.connect(clientTransport), server.connect(serverTransport)]);
 	try {
 		const { tools } = await client.listTools();
-		t.is(tools.length, 18);
+		t.is(tools.length, 19);
 		t.deepEqual(
 			tools.map((tool) => tool.name),
 			[...OPENFAIRYGUI_BACKEND_TOOL_DEFINITIONS.map((tool) => tool.name), 'openfairygui_docs_read'],
@@ -106,6 +114,7 @@ test('wire schemas use uniform items for fixed numeric tuples without weakening 
 		}
 		for (const tool of tools.filter((tool) => tool.name.startsWith('openfairygui_backend_'))) {
 			checkItems(tool.inputSchema);
+			t.truthy(tool.outputSchema, tool.name);
 			for (const schema of [tool.inputSchema, tool.outputSchema!]) {
 				function checkRefs(value: unknown): void {
 					if (!value || typeof value !== 'object') return;

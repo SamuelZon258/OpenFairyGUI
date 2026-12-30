@@ -262,7 +262,7 @@ export interface BackendCapabilityManifest {
 	adapters: {
 		fileSystem: {
 			injected: true;
-			requiredFor: readonly ['openSession', 'saveSession', 'materializeSession'];
+			requiredFor: readonly ['openSession', 'saveSession', 'saveComponent', 'materializeSession'];
 		};
 		projectStorage: {
 			injected: true;
@@ -323,6 +323,18 @@ export interface BackendCapabilities {
 		};
 		applyTransaction: true;
 		saveSession: true;
+		/** Method support only; neither session eligibility nor host authorization. */
+		saveComponent: true;
+		saveComponentRequirements: {
+			expectedRevisionRequired: true;
+			originalLockedSessionRequired: true;
+			requiredFileSystemMethod: 'replaceComponentFile';
+			changeScope: 'independent-plain-text';
+			branchless: true;
+			completeReadRequired: true;
+			fullFidelityRequired: true;
+			canonicalSourceRequired: true;
+		};
 		resourceKinds: readonly string[];
 		nodeKinds: readonly string[];
 		gearKinds: readonly string[];
@@ -494,6 +506,12 @@ export interface SessionIdConflictError {
 	sessionId: string;
 }
 
+export interface ComponentSaveBlockedError {
+	code: 'component_save_blocked';
+	message: string;
+	sessionId: string;
+}
+
 export interface SavePartialFailureError {
 	code: 'save_partial_failure';
 	message: string;
@@ -545,6 +563,9 @@ export type BackendEventKind =
 	| 'save.started'
 	| 'save.completed'
 	| 'save.failed'
+	| 'componentSave.started'
+	| 'componentSave.completed'
+	| 'componentSave.failed'
 	| 'session.closeRequested'
 	| 'session.closed'
 	| 'cache.invalidated'
@@ -633,6 +654,7 @@ export type BackendError =
 	| InProcessLockConflictError
 	| AdvisoryLockConflictError
 	| ResourceMoveBlockedError
+	| ComponentSaveBlockedError
 	| SavePartialFailureError
 	| UamFidelityUnsupportedError
 	| MaterializeValidationFailedError
@@ -744,6 +766,23 @@ export interface SaveSessionInput {
 	fileSystem?: BackendFileSystem;
 	force?: boolean;
 	mode?: 'materializeCleanSession';
+}
+
+export interface SaveComponentInput {
+	sessionId: string;
+	expectedRevision: number;
+	selector: UamComponentSelector;
+}
+
+export interface SaveComponentSnapshot {
+	sessionId: string;
+	selector: UamComponentSelector;
+	/** False when no component file replacement was needed. */
+	written: boolean;
+	revision: number;
+	/** Last fully saved session revision, not the selected component's revision. */
+	lastSavedRevision: number;
+	dirty: boolean;
 }
 
 export interface MaterializeSessionInput {

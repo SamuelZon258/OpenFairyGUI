@@ -26,6 +26,7 @@ export const BACKEND_METHODS = [
 	'preflightTransaction',
 	'applyTransaction',
 	'saveSession',
+	'saveComponent',
 	'materializeSession',
 	'closeSession',
 	'getEvents',
@@ -83,6 +84,17 @@ export function createCapabilities(
 			},
 			applyTransaction: true,
 			saveSession: true,
+			saveComponent: true,
+			saveComponentRequirements: {
+				expectedRevisionRequired: true,
+				originalLockedSessionRequired: true,
+				requiredFileSystemMethod: 'replaceComponentFile',
+				changeScope: 'independent-plain-text',
+				branchless: true,
+				completeReadRequired: true,
+				fullFidelityRequired: true,
+				canonicalSourceRequired: true,
+			},
 			resourceKinds: [...UAM_SUPPORTED_MATERIALIZATION_SCOPE.resourceKinds],
 			nodeKinds: [...UAM_SUPPORTED_MATERIALIZATION_SCOPE.nodeKinds],
 			gearKinds: [...UAM_SUPPORTED_MATERIALIZATION_SCOPE.gearKinds],
@@ -101,7 +113,7 @@ export function createCapabilities(
 			adapters: {
 				fileSystem: {
 					injected: true,
-					requiredFor: ['openSession', 'saveSession', 'materializeSession'],
+					requiredFor: ['openSession', 'saveSession', 'saveComponent', 'materializeSession'],
 				},
 				projectStorage: {
 					injected: true,

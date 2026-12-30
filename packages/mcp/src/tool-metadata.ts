@@ -135,6 +135,14 @@ export const OPENFAIRYGUI_BACKEND_TOOL_METADATA = [
 		annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
 	},
 	{
+		name: 'openfairygui_backend_save_component',
+		backendMethod: 'saveComponent',
+		title: 'Save One Component',
+		description:
+			'Save only the selected component at the current expectedRevision in the original locked project. Other edits may remain unsaved. Check dirty before closing; never fall back to saving the whole session automatically.',
+		annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+	},
+	{
 		name: 'openfairygui_backend_materialize_session',
 		backendMethod: 'materializeSession',
 		title: 'Materialize Backend Session',

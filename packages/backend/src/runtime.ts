@@ -48,6 +48,9 @@ import type {
 	ProjectOpenFailedError,
 	ProjectRootNotAllowedError,
 	RefreshCacheInput,
+	ComponentSaveBlockedError,
+	SaveComponentInput,
+	SaveComponentSnapshot,
 	SavePartialFailureError,
 	SaveSessionInput,
 	SessionIdConflictError,
@@ -240,6 +243,17 @@ export class BackendRuntime {
 		>
 	> {
 		return this.persistenceService.saveSession(input);
+	}
+
+	public async saveComponent(
+		input: SaveComponentInput,
+	): Promise<
+		BackendResult<
+			SaveComponentSnapshot,
+			SessionNotFoundError | SessionStaleWriteError | ComponentSaveBlockedError | SavePartialFailureError
+		>
+	> {
+		return this.persistenceService.saveComponent(input);
 	}
 
 	public async materializeSession(

@@ -105,9 +105,11 @@ if (plan.status === 'planned' && plan.draftId) {
 
 MCP `resources/list` 提供 `openfairygui://contracts/operations`，列出正式 operation 及对应 schema URI；使用 `resources/read` 读取 `openfairygui://contracts/operations/{kind}`，例如 `openfairygui://contracts/operations/addComponent`。单项 schema 包含它需要的全部 `$defs`，不需要仓库源码。
 
-`tools/list` 的每个工具使用对应 Backend 方法的输入/输出 schema，不再共享宽泛的结果定义。工具 `_meta` 中的 `openfairygui/contractDigest`、operation catalog 和下表摘要对应同一份生成快照。参数或注解变化后，未更新快照或双语表格会使检查失败。
+`tools/list` 中的 Backend 工具使用对应方法的输入/输出 schema，不再共享宽泛的结果定义。工具 `_meta` 中的 `openfairygui/contractDigest`、operation catalog 和下表摘要对应同一份生成快照。参数或注解变化后，未更新快照或双语表格会使检查失败。
 
-MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 Zod 的 draft-07 `definitions` 与本地 `$ref` 复用重复结构，不展开整份事务子树。所有引用包含在单个 schema 内，无需网络解析。调用继续使用原 Zod 校验器和预算检查；这是传输表达优化，不新增或省略字段。原始安装契约/单项操作文档仍提供 draft-2020-12 `$defs`。
+自动生成的目录列出全部 Backend 方法，不代表 MCP 默认开放所有工具。[单组件保存](#单组件保存)需宿主单独启用。实际可用工具以 `tools/list` 为准。
+
+发现声明使用已有 Zod 的 draft-07 `definitions` 与本地 `$ref` 复用重复结构，不展开整份事务子树。所有引用包含在单个 schema 内，无需网络解析。调用继续使用原 Zod 校验器和预算检查；这是传输表达优化，不新增或省略字段。原始安装契约/单项操作文档仍提供 draft-2020-12 `$defs`。
 
 `apply_transaction` / `preflight_transaction` 的工具说明给出以 `kind` 区分的最小 operation 示例，并指向上述 catalog 与单项 schema URI。按 `kind` 区分的联合校验失败时，MCP 只报告输入 `kind` 选中分支的问题，路径保持完整；operation 分支的问题消息附带 `openfairygui://contracts/operations/<kind>`。缺少或未知 `kind` 时只在 `…kind` 路径报告一个 `invalid_value` 问题，`values` 与消息列出全部有效 kind，operation 联合另附单项 schema URI 模板。其他联合保留 Zod 原始问题；`callOpenFairyGuiBackendTool` 直接调用抛出相同的问题列表。真实客户端的发现和执行检查见[Agent 评测](./agent-evaluations.md)。
 
@@ -161,7 +163,7 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 
 列表和树的裸 `src` 必须仍然指向原包内的同一资源，使用方和目标需一起迁移，否则停止。位图字体字形的 `img` 也要求包内图片。图片跨包时，源包或目标包中的字形数据无法核实，或移动会使字形失去图片，均拒绝迁移。启用 `includeHighResolution` 时应同批移动关联图片，不得丢失、新增或改绑已启用的 `@2x`、`@3x` 或 `@4x` 槽位。名称型 URL 和隐式图片分支同时检查当前名称与按文件名重读后的名称。
 
-**兼容性变化**：新版 Backend 契约（能力 schema 不变）默认拒绝以上三种移动，包括直接传入的旧操作、内存会话、默认 CLI 和 MCP。宿主通过 `BackendRuntimeOptions.verifyResourceMove` 核查 `phase`、`sessionId`、`revision`、实际 `fileSystem` / `fairyPath`、操作和投影工程副本，独立调查代码、其他工程等外部引用；无法排除则返回 `unknown`，已引用返回 `referenced`。仅明确返回 `clear` 放行，缺少核查或抛错会阻止操作。不能从模型输入复制此结果。Core 是纯变换，不负责授权，不能把直接 Writer 暴露为替代提交路径。
+**兼容性变化**：Backend 默认拒绝以上三种移动，包括直接传入的旧操作、内存会话、默认 CLI 和 MCP。宿主通过 `BackendRuntimeOptions.verifyResourceMove` 核查 `phase`、`sessionId`、`revision`、实际 `fileSystem` / `fairyPath`、操作和投影工程副本，独立调查代码、其他工程等外部引用；无法排除则返回 `unknown`，已引用返回 `referenced`。仅明确返回 `clear` 放行，缺少核查或抛错会阻止操作。不能从模型输入复制此结果。Core 是纯变换，不负责授权，不能把直接 Writer 暴露为替代提交路径。
 
 预演、应用、保存或物化均核查当前 revision；有移动的会话须显式提供 `expectedRevision`，保持完整保真、验证 `valid` 且 `complete: true`，持久化要求 `runProjectWriteTransaction`。移动记录随会话保留，后续编辑和另存目标重新核查；同一会话内跨包先删后加或先加后删相同 ID（含包快照）会被拒绝。同包删除后用同一 ID 在不同位置重建也会被拒绝，即使跨 revision；仍可在原位置恢复。`resource_move_blocked` 时保留源文件并交宿主核查，不删除引用来绕过。文件会话区分导入组件的实际文件名和写出的 `.xml` 文件名；保存和物化均在覆盖无关的大小写不同文件前停止。暂存时检查新目标是否已占用，写入或移除旧文件失败执行回滚。保存后关闭并重新打开验证。跨会话历史、外部引用清单和并发修改仍由宿主负责。
 
@@ -177,7 +179,7 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 
 `impact.entities` 比较当前与预演后的正式 UAM：每项包含精确 `target`、`change`（added/removed/updated）和变更的顶层 `fields`，不返回属性值或源字节。包与工程有各自 target；子集合在父实体上比较 ID/名称顺序，节点、控制器、动画分别比较自身属性。正式执行产生的引用补全/重写也会列出，不只照抄输入 selector。
 
-`impact.files` 使用正式 ProjectWriter 在内存中分别序列化两份 UAM，再比较文件内容及空目录，返回工程相对 `path`、`kind` 和 `change`。它只表示当前 revision 到预演结果的模型差异，不是自上次保存以来的累计 dirty 差异，也不是磁盘清单、实际写入列表或删除授权；实际 save 会重写完整工程并按路径策略清理受控文件。
+`impact.files` 使用正式 ProjectWriter 在内存中分别序列化两份 UAM，再比较文件内容及空目录，返回工程相对 `path`、`kind` 和 `change`。它只表示当前 revision 到预演结果的模型差异，不是自上次保存以来的累计 dirty 差异，也不是磁盘清单、实际写入列表或删除授权；`saveSession` 实际写入时会重写完整工程并按路径策略清理受控文件。
 
 事务前的已有快照允许含待修复的无效引用，其物化只用于内存比较；事务后的快照仍严格校验。Core `materializeUamProject` 默认校验，显式 `{ validate: false }` 仅供检查无效快照。`writeProjectFromUam`、Backend Save 和 Materialize 不跳过校验。无法表示或序列化的快照仍返回 `projection_failed`。
 
@@ -189,6 +191,27 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 
 能力通过 `authoring.preflightTransaction` 声明为 `mode: 'execute-and-discard'`、`reservesRevision: false`、`impact: 'model-diff'` 和摘要 `limits`。`read.entityQuery.kinds` 声明七类实体查询，并包含完整正式[诊断恢复指引](./diagnostics.md)；当前契约与能力 schema 版本以 `getCapabilities` 返回值为准。
 
+## 单组件保存
+
+`saveComponent` 只保存原工程中指定组件的 XML，不是事务操作。预演的 `persistence.nextAction` 仍针对整个会话。假设已分别修改 A 和 B，验证后当前 revision 为 2，只获准保存 B：
+
+```ts
+const saved = await runtime.saveComponent({
+  sessionId,
+  expectedRevision: 2,
+  selector: { packageId: 'pkg001', componentResourceId: 'cmp002' },
+});
+if (!saved.ok) throw new Error(saved.error.code);
+const { selector, written, revision, lastSavedRevision, dirty } = saved.data;
+```
+
+- 三个参数均必填。使用 Node `openSession` 原始持锁会话，要求无分支、读取完整、保真度为 `full`、目标 XML 可逐字节规范回写，且原文件系统支持 `replaceComponentFile`。不接受 `force`、目标路径或适配器覆盖。全量保存或物化实际写入后，须重新打开工程才能再用此方法。
+- 要使用单组件保存，会话中的修改必须是相互独立的普通文本修改：用 `setDisplayNodeProps` 仅改 `text` 节点的 `props.text`，新旧文本均不能含 `ui://`。其他组件混入可见性等修改也会阻止单组件保存。
+- 成功时 `data` 包含 `sessionId` 和示例中解构的字段。保存 B 后 `written: true`，磁盘 A 不变，内存 A 仍待保存。`(revision, lastSavedRevision, dirty)` 仍为 `(2, 0, true)`；另获授权保存 A 后才变为 `(2, 2, false)`。`lastSavedRevision` 指最后完整保存的会话版本。不要自动关闭仍有待保存修改的会话，也不要回退到全量保存。
+- 再次保存 B 可返回 `written: false`：未替换文件，不产生保存事件，也不证明锁仍有效。尝试替换时先发出 `componentSave.started`，随后是 `componentSave.completed` 或 `componentSave.failed`。替换成功后在同一 revision 刷新缓存。失败处理见[诊断与恢复](./diagnostics.md)。
+
+`getCapabilities` 中的 `authoring.saveComponent` 只表示 SDK 支持；`authoring.saveComponentRequirements` 列出前提，不保证会话符合条件，也不授予权限。MCP 宿主须显式设置 `toolPolicies.openfairygui_backend_save_component`；`toolPolicies`、该策略项和策略的 `beforeCall` 函数、Zod `failureSchema` 都必须是各自对象的自有数据属性，不接受访问器或继承属性。`save_session` 策略不适用。授权须绑定本次操作、会话、revision 和组件 selector。
+
 ## 传输与语义边界
 
 - Core 中的二进制仍是 `Uint8Array`。MCP 的正式输入二进制字段使用整数数组（0–255），输出二进制字段使用 base64 字符串，通过生成的字段路径显式还原；`replaceResourceBytes`、资源/包快照和导入工程使用同一转换。扩展 JSON 中同名的 `sourceBytes` 不会被改写。
@@ -199,14 +222,14 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 - schema 不替代 Core 的引用、资源内容、字段适用性和合法批次检查；校验成功不表示事务可执行或保存会成功。MCP 不增加第二套事务内核，预演也只映射 Backend 的正式入口。
 - 同一契约快照还生成 Core 的载荷结构表（`packages/core/src/uam/generated/operation-payload-schema.ts`），因此直接调用 SDK 的事务与 MCP 接受相同的快照结构；传输上限只属于 MCP。
 - 方法专属结果保留 Backend 的错误分类；适配层抛出的未处理错误使用 `backend_unhandled_error`，不暴露内部异常详情。响应预算及诊断修复策略不由结构 schema 承诺。
-- MCP 工厂的 `toolPolicies` 可为指定工具声明 Host `failureSchema` 和 `beforeCall` 检查。检查在输入校验后收到独立的 wire 参数副本；返回 `undefined` 以原参数调用 Backend 一次，返回已声明的 `ok: false` 分支则停止。Host 失败同样受工具响应预算约束；Backend 返回值始终按正式 schema 校验。SDK 动态发现包含后注册的 Host 工具及对应策略的输出扩展，`openfairygui/hostPolicy` 元数据标识策略；固定契约摘要和随包语料仅描述 Backend 分支。
+- MCP 工厂的 `toolPolicies` 可为指定工具声明 Host `failureSchema` 和 `beforeCall` 检查。检查在输入校验后收到独立的 wire 参数副本；返回 `undefined` 后以原参数调用 Backend 一次（`saveComponent` 在异步审批后还会确认注册策略及其回调和 schema 未被撤销或替换），返回已声明的 `ok: false` 分支则停止。Host 失败同样受工具响应预算约束；Backend 返回值始终按正式 schema 校验。SDK 动态发现包含后注册的 Host 工具及对应策略的输出扩展，`openfairygui/hostPolicy` 元数据标识策略；固定契约摘要和随包语料仅描述 Backend 分支。
 
 ## 当前生成目录
 
 下表只摘要顶层参数；嵌套字段和具体结果请读取对应 schema。SHA-256 变化表示生成契约发生变化，不等同于包版本号。
 
 <!-- contracts:start -->
-SHA-256: `d4bde6e8ee83037c12cc678863c2abf51f5e443cbb174738be4636c742a5af19`
+SHA-256: `bade6bca1992f30f5c0ae2093528571d9589721758f75b9ffaed2b7a4c7ae0af`
 
 | 操作 | 参数（`?` 表示可选） |
 |---|---|
@@ -267,6 +290,7 @@ SHA-256: `d4bde6e8ee83037c12cc678863c2abf51f5e443cbb174738be4636c742a5af19`
 | `preflightTransaction` | `openfairygui_backend_preflight_transaction` | `sessionId`, `expectedRevision`, `operations` | `true` |
 | `applyTransaction` | `openfairygui_backend_apply_transaction` | `sessionId`, `expectedRevision`, `operations` | `false` |
 | `saveSession` | `openfairygui_backend_save_session` | `sessionId`, `expectedRevision?`, `targetPath?`, `force?`, `mode?` | `false` |
+| `saveComponent` | `openfairygui_backend_save_component` | `sessionId`, `expectedRevision`, `selector` | `false` |
 | `materializeSession` | `openfairygui_backend_materialize_session` | `sessionId`, `expectedRevision?`, `mode?`, `reason?` | `false` |
 | `closeSession` | `openfairygui_backend_close_session` | `sessionId` | `false` |
 | `getEvents` | `openfairygui_backend_get_events` | `sessionId`, `after?`, `limit?` | `true` |
@@ -277,8 +301,8 @@ SHA-256: `d4bde6e8ee83037c12cc678863c2abf51f5e443cbb174738be4636c742a5af19`
 |---|---|
 | `publish` | `cli/publish` |
 | `design` | `cli/design` |
-| `validate` | `cli/validate` |
 | `restore` | `cli/restore` |
+| `validate` | `cli/validate` |
 | `author` | `cli/author` |
 | `inspect` | `cli/inspect` |
 | `tx` | `cli/tx` |

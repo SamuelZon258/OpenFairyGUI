@@ -23,7 +23,8 @@ flowchart TD
     Client[CLI / MCP / SDK] --> Session[Backend 会话与 revision]
     Session --> Functions[Functions authoring] --> Transaction[Core transaction]
     Transaction --> UAM
-    Session -->|save| Writer[Core Writer] --> XML
+    Session -->|saveSession| Writer[Core Writer] --> XML
+    Session -->|saveComponent| Component[Core serializeComponentXml] --> Replace[Node replaceComponentFile] --> XML
     UAM --> Host[Node / Web 发布宿主] --> Publish[Functions publish] --> Artifacts[发布物]
     Client -->|显式宿主发布| Host
 ```
@@ -48,7 +49,11 @@ Functions 的 `composePopup` 是纯预设，不是提供器或第二套编辑器
 
 [资源移动](./guide/contracts.md)由 Functions 生成只读计划，Core 根据原始包和资源身份重新投影批次引用，原生与 Document 事务共享迁移逻辑。Backend 在会话排他队列中保留移动记录，预演、应用和实际落盘分别调用宿主的外部引用核查，暂存时拒绝占用的新目标。Core 和原生图集流程共用 BMFont 解析器。清理以同一适配器实例和解析后的 `.fairy` 路径最近一次导入或成功写入的路径清单为准。仅绑定存储、内存中的中间修订或失败写入均不授予删除权限。模型和工具输入不能提供授权。
 
-工程读取、UAM 检查和宿主源数据解码分层；invalid 是确定错误，incomplete 是能力或数据不足。保存仅处理工程拥有的文件，使用暂存、身份复核和回滚，保留不相关根目录内容；清理失败报告备份位置。路径授权、真实文件身份和锁归 Backend/宿主，MCP 注解不是授权。
+工程读取、UAM 检查和宿主源数据解码分层；invalid 是确定错误，incomplete 是能力或数据不足。全量保存仅处理工程拥有的文件，使用暂存、身份复核和回滚，保留不相关根目录内容；清理失败报告备份位置。路径授权、真实文件身份和锁归 Backend/宿主，MCP 注解不是授权。
+
+[单组件保存](./guide/contracts.md#单组件保存)与应用事务、全量保存和关闭共用会话队列。Backend 从原始持锁导入记录源文件字节，按成功事务跟踪各组件的待保存文本修改。通过 Core 序列化并回读核对目标 XML 后，Node 复核锁归属及 `.fairy`、`package.xml` 和目标文件的字节，只替换该组件，不交换工程目录。保存不增加 revision；其他组件仍待保存时，`dirty` 保持为 true，`lastSavedRevision` 不推进。
+
+单文件替换要求写入者遵守同一把锁、文件系统提供稳定的设备和 inode 标识并支持同目录原子重命名。不支持嵌套挂载（含 bind mount）。检查和重命名不是原子比较交换，不能阻止不遵守锁的并发写入，也不保证崩溃后数据持久。
 
 工程读取器在投影前标记[无法写回的资源属性](./project-validation.md)。Document 与 UAM 在转换和事务中保留原始位置；Functions 将其计入不完整验证，Backend 对文件会话与导入的 UAM 会话执行同一保真保护，Core Writer 也在写入前拒绝。
 

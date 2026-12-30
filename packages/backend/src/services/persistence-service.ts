@@ -7,7 +7,6 @@ import {
 	validateUamProject,
 } from '@openfairygui/core/uam';
 import type { BackendDiagnostic } from '../contracts.js';
-import { ProjectWriteTransactionError } from '../runtime/contracts.js';
 import { normalizeComparablePath, type PathPolicyViolationError, validateSaveTarget } from '../path-policy.js';
 import type {
 	BackendCapabilityUnavailableError,
@@ -19,6 +18,9 @@ import type {
 	MaterializeSessionSnapshot,
 	MaterializeValidationFailedError,
 	MaterializeWriteFailedError,
+	ComponentSaveBlockedError,
+	SaveComponentInput,
+	SaveComponentSnapshot,
 	SavePartialFailureError,
 	SaveSessionInput,
 	SessionNotFoundError,
@@ -28,11 +30,17 @@ import type {
 } from '../runtime/contracts.js';
 import { checkResourceMoves, moveDestinations } from './resource-move-policy.js';
 import type { CacheService } from './cache-service.js';
+import {
+	captureComponentSaveInput,
+	invalidateComponentSave,
+	recordSaveFailure,
+	saveSessionComponent,
+} from './component-save-service.js';
 import { type BackendContext, type BackendSessionState, failure, success } from './context.js';
 import type { EventService } from './event-service.js';
 import type { SessionOperationQueue } from './session-operation-queue.js';
 import { createSessionNotFoundError, createStaleWriteError, toSessionSnapshot } from './session-utils.js';
-import { writeSessionProject } from './session-project-writer.js';
+import { type ProjectWriteAttempt, writeSessionProject } from './session-project-writer.js';
 
 function createCapabilityUnavailableError(message: string): BackendCapabilityUnavailableError {
 	return {
@@ -50,6 +58,18 @@ function createUamFidelityUnsupportedError(session: BackendSessionState): UamFid
 		sessionId: session.sessionId,
 		canonicalPathKey: session.canonicalPathKey,
 	};
+}
+
+function materializationFailureMessage(error: unknown): string {
+	try {
+		if (error && typeof error === 'object') {
+			const message: unknown = Object.getOwnPropertyDescriptor(error, 'message')?.value;
+			if (typeof message === 'string') return message;
+		}
+	} catch {
+		// A thrown proxy may reject inspection. Never coerce it into a diagnostic.
+	}
+	return 'UAM materialization failed.';
 }
 
 function validationDiagnostics(sessionProject: Parameters<typeof validateUamProject>[0]): BackendDiagnostic[] {
@@ -115,6 +135,41 @@ export class PersistenceService {
 		private readonly sessionOperations: SessionOperationQueue,
 	) {}
 
+	public async saveComponent(
+		input: SaveComponentInput,
+	): Promise<
+		BackendResult<
+			SaveComponentSnapshot,
+			SessionNotFoundError | SessionStaleWriteError | ComponentSaveBlockedError | SavePartialFailureError
+		>
+	> {
+		const startedAt = Date.now();
+		const captured = captureComponentSaveInput(input);
+		if ('code' in captured) return failure('authoring', startedAt, captured);
+		const { sessionId, expectedRevision, selector } = captured;
+		return this.sessionOperations.run(sessionId, async () => {
+			const session = this.context.sessions.get(sessionId);
+			if (!session || session.closed)
+				return failure('authoring', startedAt, createSessionNotFoundError(sessionId));
+			if (expectedRevision !== session.revision)
+				return failure(
+					'authoring',
+					startedAt,
+					createStaleWriteError(session, expectedRevision),
+					toSessionSnapshot(session, this.context.capabilities),
+					{ sessionId, revision: session.revision },
+				);
+			return saveSessionComponent(
+				session,
+				selector,
+				startedAt,
+				this.context.capabilities,
+				this.cacheService,
+				this.eventService,
+			);
+		});
+	}
+
 	public async saveSession(
 		input: SaveSessionInput,
 	): Promise<
@@ -151,8 +206,7 @@ export class PersistenceService {
 		fileSystem: BackendFileSystem,
 		fairyPath: string,
 		document: ReturnType<typeof materializeUamProject>,
-		writtenPaths: string[],
-		failedPaths: string[],
+		attempt: ProjectWriteAttempt,
 	) {
 		const key = await fileSystem.resolvePath(fairyPath);
 		const targets = session.committedSources.get(fileSystem) ?? new Map<string, ProjectSourceSnapshot>();
@@ -167,9 +221,10 @@ export class PersistenceService {
 			outputFiles: current.files,
 			moveDestinations: moveDestinations(this.context, session, fileSystem, previous?.files, current.files),
 			...staleProjectSources(previous, current),
-			writtenPaths,
-			failedPaths,
+			attempt,
 		});
+		// Full writes (including materialization and rebinding) supersede the original imported bytes.
+		invalidateComponentSave(session);
 		targets.set(key, current);
 		session.committedSources.set(fileSystem, targets);
 		return warnings;
@@ -302,8 +357,7 @@ export class PersistenceService {
 				sessionId: session.sessionId,
 				revision: session.revision,
 			});
-		const committedPaths: string[] = [];
-		const failedPaths: string[] = [];
+		const attempt: ProjectWriteAttempt = { writtenPaths: [], failedPaths: [], inTransaction: false };
 		this.eventService.emit({
 			kind: 'save.started',
 			sessionId: session.sessionId,
@@ -316,8 +370,7 @@ export class PersistenceService {
 				fileSystem,
 				session.fairyPath,
 				materializeUamProject(session.project),
-				committedPaths,
-				failedPaths,
+				attempt,
 			);
 			session.fileSystem ??= fileSystem;
 			commitUamProjectSourcePaths(session.project);
@@ -328,6 +381,7 @@ export class PersistenceService {
 				warnings,
 			});
 		} catch (error) {
+			const outcome = recordSaveFailure(session, error, attempt);
 			this.cacheService.invalidateSession(session);
 			this.eventService.emit({
 				kind: 'save.failed',
@@ -340,18 +394,13 @@ export class PersistenceService {
 				startedAt,
 				{
 					code: 'save_partial_failure',
-					message: error instanceof Error ? error.message : String(error),
+					...outcome,
 					sessionId: session.sessionId,
 					canonicalPathKey: session.canonicalPathKey,
 					attemptedRevision: session.revision,
 					lastSavedRevision: session.lastSavedRevision,
-					committedPaths,
-					failedPaths,
-					diskMayBePartiallyUpdated:
-						!ProjectWriteTransactionError.is(error) || error.diskMayBePartiallyUpdated,
-					...(ProjectWriteTransactionError.is(error) && error.recoveryPaths.length
-						? { recoveryPaths: error.recoveryPaths }
-						: {}),
+					committedPaths: attempt.writtenPaths,
+					failedPaths: attempt.failedPaths,
 				},
 				toSessionSnapshot(session, this.context.capabilities),
 				{
@@ -516,10 +565,11 @@ export class PersistenceService {
 		try {
 			document = materializeUamProject(session.project);
 		} catch (error) {
+			const message = materializationFailureMessage(error);
 			const diagnosticsFromError: BackendDiagnostic[] = [
 				{
 					code: 'materialize_validation_failed',
-					message: error instanceof Error ? error.message : String(error),
+					message,
 					severity: 'error',
 					operationKind: 'materializeSession',
 				},
@@ -529,7 +579,7 @@ export class PersistenceService {
 				startedAt,
 				{
 					code: 'materialize_validation_failed',
-					message: error instanceof Error ? error.message : String(error),
+					message,
 					sessionId: session.sessionId,
 					canonicalPathKey: session.canonicalPathKey,
 					issueCount: diagnosticsFromError.length,
@@ -544,8 +594,7 @@ export class PersistenceService {
 			);
 		}
 
-		const writtenPaths: string[] = [];
-		const failedPaths: string[] = [];
+		const attempt: ProjectWriteAttempt = { writtenPaths: [], failedPaths: [], inTransaction: false };
 		const skippedPaths: string[] = [];
 		const reservation = storageTarget ? this.context.sessions.reserve(session.sessionId, storageTarget) : null;
 		if (reservation && 'code' in reservation) {
@@ -562,14 +611,7 @@ export class PersistenceService {
 		});
 		try {
 			const isSessionStorageTarget = fileSystem === session.fileSystem && fairyPath === session.fairyPath;
-			const warnings = await this.writeProject(
-				session,
-				fileSystem,
-				fairyPath,
-				document,
-				writtenPaths,
-				failedPaths,
-			);
+			const warnings = await this.writeProject(session, fileSystem, fairyPath, document, attempt);
 			if (isSessionStorageTarget || storageTarget) {
 				commitUamProjectSourcePaths(session.project);
 			}
@@ -580,7 +622,7 @@ export class PersistenceService {
 				startedAt,
 				toMaterializeSnapshot(session, this.context.capabilities, {
 					reason: input.reason,
-					writtenPaths,
+					writtenPaths: attempt.writtenPaths,
 					skippedPaths,
 					diagnostics: [],
 				}),
@@ -591,12 +633,13 @@ export class PersistenceService {
 				},
 			);
 		} catch (error) {
+			const outcome = recordSaveFailure(session, error, attempt);
 			const diagnosticsFromError: BackendDiagnostic[] = [
 				{
 					code: 'write_failed',
-					message: error instanceof Error ? error.message : String(error),
+					message: outcome.message,
 					severity: 'error',
-					path: failedPaths[0],
+					path: attempt.failedPaths[0],
 					operationKind: 'materializeSession',
 				},
 			];
@@ -613,20 +656,15 @@ export class PersistenceService {
 				startedAt,
 				{
 					code: 'write_failed',
-					message: error instanceof Error ? error.message : String(error),
+					...outcome,
 					sessionId: session.sessionId,
 					canonicalPathKey: session.canonicalPathKey,
 					attemptedRevision: session.revision,
 					lastSavedRevision: session.lastSavedRevision,
-					writtenPaths,
-					failedPaths,
+					writtenPaths: attempt.writtenPaths,
+					failedPaths: attempt.failedPaths,
 					skippedPaths,
 					diagnostics: diagnosticsFromError,
-					diskMayBePartiallyUpdated:
-						!ProjectWriteTransactionError.is(error) || error.diskMayBePartiallyUpdated,
-					...(ProjectWriteTransactionError.is(error) && error.recoveryPaths.length
-						? { recoveryPaths: error.recoveryPaths }
-						: {}),
 				},
 				toSessionSnapshot(session, this.context.capabilities),
 				{

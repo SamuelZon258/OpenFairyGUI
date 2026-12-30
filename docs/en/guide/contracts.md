@@ -105,9 +105,11 @@ Only the trusted host should call `stageAuthoring` directly for a `Draft` contai
 
 MCP `resources/list` exposes `openfairygui://contracts/operations`, listing operations and their schema URIs. Read `openfairygui://contracts/operations/{kind}` through `resources/read`, for example `openfairygui://contracts/operations/addComponent`. Each schema includes all reachable `$defs` and requires no repository source.
 
-Each tool in `tools/list` has input/output schemas derived from its Backend method instead of a shared loose result. The tool's `openfairygui/contractDigest` metadata, operation catalog, and table digest identify the same generated snapshot. Parameter or annotation changes fail checks if the snapshot or bilingual tables are stale.
+Each Backend tool in `tools/list` has input/output schemas derived from its method instead of a shared loose result. The tool's `openfairygui/contractDigest` metadata, operation catalog, and table digest identify the same generated snapshot. Parameter or annotation changes fail checks if the snapshot or bilingual tables are stale.
 
-The MCP factory exposes a fixed Backend tool catalog. Discovery reuses existing Zod draft-07 `definitions` and local `$ref` support instead of expanding repeated transaction subtrees. Each schema contains every reference target and needs no network resolution. Calls retain the original Zod validators and budget checks; this changes transport representation without adding or omitting fields. Installed contract/individual-operation documents still provide draft-2020-12 `$defs`.
+The generated catalog lists all Backend methods, not just the tools registered by default. [Saving one component](#save-one-component) requires separate host opt-in. Use `tools/list` to discover what is actually available.
+
+Discovery reuses existing Zod draft-07 `definitions` and local `$ref` support instead of expanding repeated transaction subtrees. Each schema contains every reference target and needs no network resolution. Calls retain the original Zod validators and budget checks; this changes transport representation without adding or omitting fields. Installed contract/individual-operation documents still provide draft-2020-12 `$defs`.
 
 The `apply_transaction` / `preflight_transaction` descriptions show a minimal `kind`-discriminated operation and point to the catalog and per-kind schema URIs above. When a `kind`-tagged union fails validation, MCP reports only the issues of the branch selected by the input `kind`, with full paths; operation-branch messages append `openfairygui://contracts/operations/<kind>`. A missing or unknown `kind` yields one `invalid_value` issue at the `…kind` path whose `values` and message list every valid kind, plus the per-operation schema URI template for operations. Other unions keep Zod's original issue; direct `callOpenFairyGuiBackendTool` calls throw the same issues. See [agent evaluations](./agent-evaluations.md) for actual client discovery and execution checks.
 
@@ -161,7 +163,7 @@ Use `moveResource` within a package. An independent component with no reference 
 
 Bare list/tree `src` IDs must keep the same local target. Move the owner and its target together or stop. A bitmap font's `img` glyphs also require local images. Image transfers stop if the source or destination package has unprovable bitmap glyph data or a required image would leave its font. With `includeHighResolution` enabled, move the linked images together. A partial move must not lose, acquire or rebind an enabled `@2x`, `@3x` or `@4x` slot. The planner checks name-based URLs and implicit image branches against both the current names and the names reconstructed from filenames after reopening.
 
-**Breaking change:** The new Backend contract (unchanged capability schema) denies all three moves by default, including raw legacy operations, memory sessions, default CLI and MCP. Hosts use `BackendRuntimeOptions.verifyResourceMove` to review `phase`, `sessionId`, `revision`, the actual `fileSystem` / `fairyPath`, operations and a detached projected project. Independently check external usage in code, other projects and other consumers. Return `unknown` if uncertain or `referenced` if in use. Only explicit `clear` permits the operation. Missing or throwing verifiers block it. Never copy this finding from model input. Core transformations do not authorize writes; do not expose direct Writer access as an alternate commit path.
+**Breaking change:** The Backend denies all three moves by default, including raw legacy operations, memory sessions, default CLI and MCP. Hosts use `BackendRuntimeOptions.verifyResourceMove` to review `phase`, `sessionId`, `revision`, the actual `fileSystem` / `fairyPath`, operations and a detached projected project. Independently check external usage in code, other projects and other consumers. Return `unknown` if uncertain or `referenced` if in use. Only explicit `clear` permits the operation. Missing or throwing verifiers block it. Never copy this finding from model input. Core transformations do not authorize writes; do not expose direct Writer access as an alternate commit path.
 
 Preflight, apply, save and materialization check the current revision. For sessions with moves supply `expectedRevision` explicitly, require full fidelity, `valid` and `complete: true`, and use `runProjectWriteTransaction` for persistence. Move records survive later edits and saves for the session, including rechecks on export. Removing and adding the same ID across packages in either order in one session is refused, including package snapshots. In the same package, removing and restoring an ID at a different location is also refused, even across revisions. Restoration at the original location remains possible. On `resource_move_blocked`, keep originals and ask the host to investigate; never delete references to proceed. A file session tracks the exact imported component filename separately from its `.xml` output. Save and materialization stop before overwriting an unrelated case-distinct file. Staging checks new targets for existing files and rolls back failed writes or source removals. Close and reopen to verify after saving. Cross-session history, external usage inventory and concurrent changes remain host responsibilities.
 
@@ -177,7 +179,7 @@ Neither success nor failure changes the authoritative project, revision, dirty s
 
 `impact.entities` compares current and projected formal UAM: each entry has an exact `target`, `change` (added/removed/updated) and changed top-level `fields`, without property values or source bytes. Packages and the project have their own targets. Parent collections compare ordered IDs/names; nodes, controllers and transitions compare their own properties separately. Reference normalization/rewrites performed by execution appear too, not just input selectors.
 
-`impact.files` serializes both UAM snapshots through the real ProjectWriter in memory, then compares file contents and empty directories, returning project-relative `path`, `kind` and `change`. This is a current-revision-to-projection model diff, not cumulative dirty changes since the last save, a disk inventory, actual write list or deletion authorization. Real save rewrites the full project and cleans controlled files under its path policy.
+`impact.files` serializes both UAM snapshots through the real ProjectWriter in memory, then compares file contents and empty directories, returning project-relative `path`, `kind` and `change`. This is a current-revision-to-projection model diff, not cumulative dirty changes since the last save, a disk inventory, actual write list or deletion authorization. When `saveSession` writes, it rewrites the full project and cleans controlled files under its path policy.
 
 The existing pre-transaction snapshot may contain the invalid reference being repaired; its materialization is used only for in-memory comparison. The projected snapshot remains strictly validated. Core `materializeUamProject` validates by default; explicit `{ validate: false }` is for inspecting invalid snapshots only. `writeProjectFromUam`, Backend Save, and Materialize never skip validation. Snapshots that cannot be represented or serialized still return `projection_failed`.
 
@@ -189,6 +191,27 @@ A preview reserves no revision and does not guarantee later apply/save or public
 
 `authoring.preflightTransaction` advertises `mode: 'execute-and-discard'` `reservesRevision: false`, `impact: 'model-diff'` and summary `limits`. `read.entityQuery.kinds` advertises seven entity-query kinds, alongside complete formal [diagnostic recovery guides](./diagnostics.md). Read the current contract and capability schema versions from `getCapabilities`.
 
+## Save one component
+
+`saveComponent` saves only the selected component XML in the original project. It is not a transaction operation. Preview's `persistence.nextAction` still concerns the whole session. Suppose you edited A and B separately, validated revision 2 and have approval to save only B:
+
+```ts
+const saved = await runtime.saveComponent({
+  sessionId,
+  expectedRevision: 2,
+  selector: { packageId: 'pkg001', componentResourceId: 'cmp002' },
+});
+if (!saved.ok) throw new Error(saved.error.code);
+const { selector, written, revision, lastSavedRevision, dirty } = saved.data;
+```
+
+- All three fields are required. Use the original locked Node `openSession` import: no branches, a complete read, `full` fidelity, byte-for-byte canonical target XML and an original filesystem supporting `replaceComponentFile`. No `force`, target path or adapter override is accepted. After a full save or materialization writes the project, reopen it before using this method again.
+- All session edits must be independent plain-text changes: use `setDisplayNodeProps` with only `props.text` on a `text` node. Neither old nor new text may contain `ui://`. Mixing in a visibility change, even on another component, blocks selective saving.
+- On success, `data` includes `sessionId` and the fields shown above. Saving B returns `written: true` and leaves A unchanged on disk but pending in memory. `(revision, lastSavedRevision, dirty)` stays `(2, 0, true)` until a separately authorized save of A makes it `(2, 2, false)`. `lastSavedRevision` is the last fully saved session revision. Never auto-close a dirty session or fall back to a full save.
+- Saving B again can return `written: false`: no file replacement or save events, and no proof the lock is still current. Replacement attempts use `componentSave.started`, then `componentSave.completed` or `componentSave.failed`. A successful replacement refreshes the cache at the same revision. See [diagnostics and recovery](./diagnostics.md) for failures.
+
+In `getCapabilities`, `authoring.saveComponent` indicates SDK support only. `authoring.saveComponentRequirements` lists prerequisites, not session eligibility or permission. MCP hosts must explicitly set `toolPolicies.openfairygui_backend_save_component`. Each level must use own data properties, not accessors or inherited properties: `toolPolicies`, the named policy, and its `beforeCall` function and Zod `failureSchema`. A `save_session` policy does not apply. Bind approval to the operation, session, revision and component selector.
+
 ## Transport and semantic boundaries
 
 - Core binary values remain `Uint8Array`. MCP represents declared input binary fields as integer arrays (0–255) and output binary fields as base64 strings and explicitly restores them through generated field paths. Replacement operations, resource/package snapshots, and imported projects share this conversion. A same-named `sourceBytes` field in arbitrary JSON metadata is not rewritten.
@@ -199,14 +222,14 @@ A preview reserves no revision and does not guarantee later apply/save or public
 - Structural validity does not replace Core checks for references, resource content, field applicability, or legal operation batches, and does not guarantee execution or saving. MCP adds no second transaction kernel; preview only maps the authoritative Backend entrypoint.
 - The same contract snapshot also generates Core's payload table (`packages/core/src/uam/generated/operation-payload-schema.ts`), so SDK transactions accept the same snapshot structure as MCP; transport limits belong to MCP only.
 - Method-specific outputs preserve Backend error categories. Unhandled adapter errors use `backend_unhandled_error` without exposing internal exceptions. Structural schemas do not promise response budgets or diagnostic recovery policies.
-- The MCP factory's `toolPolicies` declare a Host `failureSchema` and `beforeCall` check for selected tools. Checks receive detached validated wire input; returning `undefined` invokes Backend once with the original input, while a declared `ok: false` branch stops the call. Tool response budgets also apply to Host failures; Backend results always use the canonical schema. SDK discovery includes subsequently registered Host tools and policy output extensions, marked by `openfairygui/hostPolicy` metadata. The fixed contract digest and installed corpus describe only the Backend branch.
+- The MCP factory's `toolPolicies` declare a Host `failureSchema` and `beforeCall` check for selected tools. Checks receive detached validated wire input; returning `undefined` invokes Backend once with the original input (for `saveComponent`, only if the registered policy, callback and schema remain unchanged after approval), while a declared `ok: false` branch stops the call. Tool response budgets also apply to Host failures; Backend results always use the canonical schema. SDK discovery includes subsequently registered Host tools and policy output extensions, marked by `openfairygui/hostPolicy` metadata. The fixed contract digest and installed corpus describe only the Backend branch.
 
 ## Generated catalog
 
 The tables summarize top-level parameters only; read schemas for nested fields and concrete results. SHA-256 identifies generated contract content, not a package version.
 
 <!-- contracts:start -->
-SHA-256: `d4bde6e8ee83037c12cc678863c2abf51f5e443cbb174738be4636c742a5af19`
+SHA-256: `bade6bca1992f30f5c0ae2093528571d9589721758f75b9ffaed2b7a4c7ae0af`
 
 | Operation | Parameters (`?` = optional) |
 |---|---|
@@ -267,6 +290,7 @@ SHA-256: `d4bde6e8ee83037c12cc678863c2abf51f5e443cbb174738be4636c742a5af19`
 | `preflightTransaction` | `openfairygui_backend_preflight_transaction` | `sessionId`, `expectedRevision`, `operations` | `true` |
 | `applyTransaction` | `openfairygui_backend_apply_transaction` | `sessionId`, `expectedRevision`, `operations` | `false` |
 | `saveSession` | `openfairygui_backend_save_session` | `sessionId`, `expectedRevision?`, `targetPath?`, `force?`, `mode?` | `false` |
+| `saveComponent` | `openfairygui_backend_save_component` | `sessionId`, `expectedRevision`, `selector` | `false` |
 | `materializeSession` | `openfairygui_backend_materialize_session` | `sessionId`, `expectedRevision?`, `mode?`, `reason?` | `false` |
 | `closeSession` | `openfairygui_backend_close_session` | `sessionId` | `false` |
 | `getEvents` | `openfairygui_backend_get_events` | `sessionId`, `after?`, `limit?` | `true` |
@@ -277,8 +301,8 @@ SHA-256: `d4bde6e8ee83037c12cc678863c2abf51f5e443cbb174738be4636c742a5af19`
 |---|---|
 | `publish` | `cli/publish` |
 | `design` | `cli/design` |
-| `validate` | `cli/validate` |
 | `restore` | `cli/restore` |
+| `validate` | `cli/validate` |
 | `author` | `cli/author` |
 | `inspect` | `cli/inspect` |
 | `tx` | `cli/tx` |

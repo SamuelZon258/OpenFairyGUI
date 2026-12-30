@@ -4,7 +4,7 @@ Backend owns session/runtime errors. Core owns transaction errors/support issues
 
 `BackendDiagnostic.code` is the canonical union of Backend errors, Core transaction errors/support issues and Core project-validation codes. All formal unique codes have guides. `contracts:check` rejects missing, duplicate, unknown and incorrectly owned codes against those sources. Catalog `owners` lists every canonical origin of a shared code; response `owner` retains its actual origin, including transaction versus project-validation uses of `invalid_uam`.
 
-Formal diagnostics add `owner`, `docsUri` and `remediation { kind, message, read? }`. Unknown host inputs outside the typed contract preserve their original error without promised guidance. The current capability schema declares `manifest.diagnostics.recoveryGuides: all-formal-codes` and `automaticRepair: false`. CLI process errors have a separate [CLI output contract](./contracts.md#cli-machine-output), not Backend diagnostic identities.
+Formal diagnostics add `owner`, `docsUri` and `remediation { kind, message, read? }`. Unknown host inputs outside the typed contract preserve their original error without promised guidance. The capability schema declares `manifest.diagnostics.recoveryGuides: all-formal-codes` and `automaticRepair: false`. CLI process errors have a separate [CLI output contract](./contracts.md#cli-machine-output), not Backend diagnostic identities.
 
 `read` is only an executable read-only starting point: `getProjectOutline({ sessionId })`, mapped to `openfairygui_backend_get_project_outline` by MCP. See [contracts](./contracts.md). Query current properties and replan; never merely replace `expectedRevision` on the original transaction. Previews reserve no revision; saving has its own guard.
 
@@ -15,6 +15,12 @@ SDK: `getBackendDiagnosticCatalog()` / `getBackendDiagnosticGuide(code)`. MCP: r
 `revise-operation` covers invalid payloads, conflicts, references and unsupported edits: read schemas and current entities before replanning; never delete data to bypass a failure. Report an already-satisfied no-op, preserve dirty state and inspect actual files after a write failure, and never delete a live lock. Complete guidance does not imply automatic repair.
 
 Transaction payload structure is checked field by field against the operation schema before any domain check. `path` names the exact field, such as `operations[0].node.position.x`, and the code belongs to the domain that owns the payload, such as `invalid_display_node_payload` or `invalid_component_payload`. An unknown `kind` on the payload itself stays `unsupported_display_node_kind` / `unsupported_resource_kind`, and an undeclared `setDisplayNodeProps` property stays `unsupported_display_node_field`. A batch with structural issues reports only those; preflight again after fixing them to get value and reference diagnostics.
+
+## When a component save is blocked
+
+On `stale_write` during a [single-component save](./contracts.md#save-one-component), query again and review what would be saved. `component_save_blocked` means a safe replacement could not be established. Preserve in-memory edits and ask the host to check the selector, all edits, original locked import, adapter and source files on disk. Do not force, redirect, fall back to `saveSession` or automatically close the session.
+
+`written: true` with `dirty: true` is a successful component save, not `save_partial_failure`. The latter indicates a write failure: inspect `failedPaths`, any `recoveryPaths` and actual files. If `diskMayBePartiallyUpdated: true`, further component saves are disabled in this session. Protect unsaved work and reconcile disk state before reopening. Even `false` is not a reason to retry blindly.
 
 ## Complete Formal Diagnostic Catalog
 
@@ -829,6 +835,14 @@ URI: `openfairygui://docs/diagnostics/uam_fidelity_unsupported`
 
 Read capability/error details. Ask the host to provide the required filesystem, decoder or complete UAM adapter. Preserve the session and unsaved work; do not substitute a lossy path or bypass checks.
 
+### component_save_blocked
+
+Owners: `backend` · Recovery: `host-action`
+
+URI: `openfairygui://docs/diagnostics/component_save_blocked`
+
+Preserve unsaved work. Ask the host to review the selected component, pending edits, original locked source and filesystem support. Do not fall back to saveSession, redirect the write or close the session.
+
 ### save_partial_failure
 
 Owners: `backend` · Recovery: `host-action`
@@ -871,7 +885,7 @@ Inspect the execution/cache failure and current session/revision. Preserve sourc
 <!-- diagnostics:end -->
 
 <!-- product-facts:start -->
-Package: `0.7.0` · Backend contract: `4.0.0` · Capability schema: `15`
+Package: `0.7.0` · Backend contract: `4.0.0` · Capability schema: `16`
 
-Operations: 42 · Backend methods: 17 · CLI commands: 18 · Diagnostic codes: 106
+Operations: 42 · Backend methods: 18 · CLI commands: 18 · Diagnostic codes: 107
 <!-- product-facts:end -->

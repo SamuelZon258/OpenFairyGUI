@@ -9,6 +9,7 @@ import {
 import {
 	isOpenFairyGuiMcpPayloadWithinBudget,
 	OPENFAIRYGUI_BACKEND_TOOL_DEFINITIONS,
+	type OpenFairyGuiBackendToolDefinition,
 	type OpenFairyGuiBackendToolName,
 } from './tool-definitions.js';
 
@@ -25,6 +26,37 @@ export interface OpenFairyGuiMcpToolPolicy {
 	beforeCall(
 		input: Readonly<Record<string, unknown>>,
 	): { ok: false } | undefined | Promise<{ ok: false } | undefined>;
+}
+
+export function ownPolicyValue<T extends object, K extends keyof T>(owner: T | undefined, key: K): T[K] | undefined {
+	if (!owner || typeof owner !== 'object' || Array.isArray(owner)) return undefined;
+	const descriptor = Object.getOwnPropertyDescriptor(owner, key);
+	return descriptor && Object.hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+}
+
+export function bindBackendTool(
+	runtime: OpenFairyGuiBackendRuntime,
+	definition: OpenFairyGuiBackendToolDefinition,
+	policy?: OpenFairyGuiMcpToolPolicy,
+	isRegistered?: () => boolean,
+) {
+	let isCurrent: (() => boolean) | undefined;
+	if (definition.backendMethod === 'saveComponent') {
+		const original = policy;
+		const beforeCall = ownPolicyValue(original, 'beforeCall');
+		const failureSchema = ownPolicyValue(original, 'failureSchema');
+		if (typeof beforeCall !== 'function' || !(failureSchema instanceof z.ZodType)) return undefined;
+		// Registration limits authority. Never read a replacement callback or advertise a replacement schema.
+		isCurrent = () =>
+			(!isRegistered || isRegistered()) &&
+			ownPolicyValue(original, 'beforeCall') === beforeCall &&
+			ownPolicyValue(original, 'failureSchema') === failureSchema;
+		policy = { failureSchema, beforeCall: (input) => Reflect.apply(beforeCall, original, [input]) };
+	}
+	return {
+		policy,
+		call: (input: Record<string, unknown>) => dispatchBackendTool(runtime, definition, input, policy, isCurrent),
+	};
 }
 
 // Some clients omit structuredContent for failed calls. Keep actionable codes in
@@ -120,6 +152,19 @@ export async function callOpenFairyGuiBackendTool(
 ): Promise<CallToolResult> {
 	const definition = OPENFAIRYGUI_BACKEND_TOOL_DEFINITIONS.find((entry) => entry.name === name);
 	if (!definition) throw new RangeError(`Unknown OpenFairyGUI backend MCP tool: ${name}`);
+	const tool = bindBackendTool(runtime, definition, policy);
+	if (!tool) throw new RangeError(`${name} requires an explicit host policy.`);
+	return tool.call(input);
+}
+
+async function dispatchBackendTool(
+	runtime: OpenFairyGuiBackendRuntime,
+	definition: OpenFairyGuiBackendToolDefinition,
+	input: Record<string, unknown>,
+	policy?: OpenFairyGuiMcpToolPolicy,
+	isCurrent?: () => boolean,
+): Promise<CallToolResult> {
+	const { name } = definition;
 	const bytePaths = CONTRACT_SNAPSHOT.tools[definition.backendMethod].bytePaths;
 	if (!isOpenFairyGuiMcpPayloadWithinBudget(input, bytePaths)) {
 		throw new RangeError('MCP input exceeds the depth, node, key, string, or byte budget.');
@@ -129,19 +174,23 @@ export async function callOpenFairyGuiBackendTool(
 	const parsed = checked.data as Record<string, unknown>;
 	const decoded = decodeToolBytes(parsed, bytePaths);
 	const startedAt = Date.now();
+	if (isCurrent && !isCurrent()) throw new RangeError(`${name} host policy is no longer current.`);
 	try {
 		let hostFailure = await policy?.beforeCall(structuredClone(parsed));
 		if (hostFailure !== undefined) {
 			hostFailure = policy!.failureSchema.parse(hostFailure);
 			if (!isBackendFailure(hostFailure)) throw new TypeError('Host policy must return a failure or undefined.');
 		}
-		const result =
-			hostFailure ??
-			(await Reflect.apply(
-				runtime[definition.backendMethod],
+		let result: unknown = hostFailure;
+		if (hostFailure === undefined) {
+			const method = runtime[definition.backendMethod];
+			if (isCurrent && !isCurrent()) return jsonResult(unhandledBackendFailure(startedAt), true);
+			result = await Reflect.apply(
+				method,
 				runtime,
 				definition.backendMethod === 'getCapabilities' ? [] : [decoded],
-			));
+			);
+		}
 		let response = jsonResult(
 			result,
 			isBackendFailure(result),
