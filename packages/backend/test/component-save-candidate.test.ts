@@ -69,6 +69,9 @@ async function fixture(t: ExecutionContext) {
 
 test('prepareComponentSaveCandidate uses both guarded reads, escaping only selected text and retaining sibling disk context', async (t) => {
 	const { input, first, second, original, reads } = await fixture(t);
+	// Core probes package.xml even for entries that are not packages.
+	await fs.mkdir(path.join(input.projectRoot, 'assets', 'Empty'));
+	await fs.writeFile(path.join(input.projectRoot, 'assets', 'notes.txt'), 'unrelated');
 	first.text = `A & "B" <'C'>  猫🐾\n\nLine\t2`;
 	second.text = '';
 	const before = structuredClone(input.project);
@@ -81,6 +84,33 @@ test('prepareComponentSaveCandidate uses both guarded reads, escaping only selec
 	t.is(await fs.readFile(input.targetPath, 'utf8'), original);
 	t.is(input.guards[2].bytes.toString(), original);
 });
+
+for (const pass of [1, 2]) {
+	test(`prepareComponentSaveCandidate blocks a contained sibling alias before reading it on pass ${pass}`, async (t) => {
+		const { input, reads } = await fixture(t);
+		const { fileSystem, targetPath } = input;
+		const sibling = path.join(path.dirname(targetPath), 'MainView.xml');
+		const resolvePath = fileSystem.resolvePath;
+		const siblingReads = () => reads.filter((file) => file === sibling).length;
+		fileSystem.resolvePath = (file) =>
+			resolvePath(file === sibling && siblingReads() === pass - 1 ? targetPath : file);
+		await t.throwsAsync(prepareComponentSaveCandidate(input));
+		t.is(siblingReads(), pass - 1);
+	});
+
+	test(`prepareComponentSaveCandidate blocks a new branch discovered on pass ${pass}`, async (t) => {
+		const { input } = await fixture(t);
+		const { fileSystem, projectRoot } = input;
+		const readdir = fileSystem.readdir;
+		let scans = 0;
+		fileSystem.readdir = async (dir) => {
+			if (dir === projectRoot && ++scans === pass) await fs.mkdir(path.join(projectRoot, 'assets_night'));
+			return readdir(dir);
+		};
+		await t.throwsAsync(prepareComponentSaveCandidate(input));
+		t.is(scans, pass);
+	});
+}
 
 test('prepareComponentSaveCandidate refuses noncanonical original bytes even when Core would discard the difference', async (t) => {
 	const { input, original } = await fixture(t);

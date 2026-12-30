@@ -165,6 +165,85 @@ test('saveComponent validates initial clean state and all three on-disk guards w
 	t.deepEqual(events(), before);
 });
 
+test('saveComponent does not scan a redirected project root', async (t) => {
+	const { runtime, input, fileSystem, fairy, edit } = await open(t);
+	assert((await edit(0, main)).ok);
+	const root = path.dirname(fairy);
+	fileSystem.resolvePath = async (file) => file.replace(root, `${root}-redirected`);
+	fileSystem.validateProjectRoot = async () => {
+		t.fail('Unexpected scan of a redirected root');
+	};
+	t.like(await runtime.saveComponent(input), blocked);
+});
+
+test('saveComponent revalidates even unread project-owned paths before accepting a clean no-op', async (t) => {
+	const { runtime, input, fairy, target, events } = await open(t);
+	input.expectedRevision = 0;
+	const before = events();
+	const settings = path.join(path.dirname(fairy), 'settings');
+	await fs.mkdir(settings, { recursive: true });
+	const link = path.join(settings, 'unused');
+	await fs.symlink(path.dirname(target), link, 'junction');
+	t.like(await runtime.saveComponent(input), blocked);
+	await fs.unlink(link);
+	t.like(await runtime.saveComponent(input), { ok: true, data: { written: false, dirty: false } });
+	t.deepEqual(events(), before);
+});
+
+for (const alias of [true, false]) {
+	const change = alias ? 'a sibling symlink to the target' : 'an empty assets_night directory';
+	test(`saveComponent blocks ${change} added after import without consuming either edit`, async (t) => {
+		const { runtime, input, fileSystem, fairy, target: sibling, edit, events } = await open(t);
+		assert((await edit(0, main, details)).ok);
+		const selected = path.join(path.dirname(sibling), 'Details.xml');
+		const branch = path.join(path.dirname(fairy), 'assets_night');
+		const original = await fs.readFile(sibling);
+		if (alias) {
+			await fs.unlink(sibling);
+			await fs.symlink(selected, sibling, 'file');
+			t.is(await fs.realpath(sibling), selected);
+		} else await fs.mkdir(branch);
+
+		const writes: string[] = [];
+		const replace = fileSystem.replaceComponentFile;
+		assert(replace);
+		fileSystem.replaceComponentFile = (request) => {
+			writes.push(request.targetPath);
+			return replace(request);
+		};
+		fileSystem.runProjectWriteTransaction = async () => {
+			writes.push('full save');
+			throw new Error('Unexpected full save');
+		};
+		const before = events();
+		const bytes = await fs.readFile(selected);
+		const saveDetails = { ...input, selector: details };
+		const result = await runtime.saveComponent(saveDetails);
+		const disk = await fs.readFile(selected);
+		const other = await fs.readFile(sibling);
+		if (result.ok) t.log(result.data, { writes, selected: disk.toString(), sibling: other.toString() });
+		t.like(result, { ...blocked, session: { revision: 1, dirty: true, lastSavedRevision: 0 } });
+		t.deepEqual(writes, []);
+		t.deepEqual(disk, bytes);
+		t.deepEqual(other, alias ? bytes : original);
+		t.deepEqual(events(), before);
+
+		if (alias) {
+			await fs.unlink(sibling);
+			await fs.writeFile(sibling, original);
+		} else await fs.rmdir(branch);
+		t.like(await runtime.saveComponent(saveDetails), {
+			ok: true,
+			data: { written: true, dirty: true, lastSavedRevision: 0 },
+		});
+		t.like(await runtime.saveComponent(input), {
+			ok: true,
+			data: { written: true, dirty: false, lastSavedRevision: 1 },
+		});
+		t.deepEqual(writes, [selected, sibling]);
+	});
+}
+
 test('saveComponent invalidates cache on proven write failure, propagates recovery paths and permits retry', async (t) => {
 	const { runtime, input, fileSystem, edit, events, cache, target, sessionId } = await open(t);
 	assert((await edit(0, main)).ok);

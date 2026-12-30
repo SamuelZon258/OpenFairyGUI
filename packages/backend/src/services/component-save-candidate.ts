@@ -45,7 +45,17 @@ function selectedComponent(document: Document, selector: UamComponentSelector) {
 }
 
 function guardedReader({ fileSystem, projectRoot }: ComponentSaveInput, overlay: ReadonlyMap<string, Uint8Array>) {
-	const check = (path: string) => assertProjectPathContained(fileSystem, projectRoot, path);
+	// Containment alone permits a sibling to resolve to the component being replaced.
+	const pathPolicy: BackendFileSystem = {
+		...fileSystem,
+		caseSensitivePaths: fileSystem.caseSensitivePaths,
+		async resolvePath(path) {
+			const resolved = await fileSystem.resolvePath(path);
+			if (resolved !== path) throw new Error('Noncanonical component verification path.');
+			return resolved;
+		},
+	};
+	const check = (path: string) => assertProjectPathContained(pathPolicy, projectRoot, path);
 	const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 	const readOnly = async (): Promise<never> => {
 		throw new Error('Component verification is read-only.');
@@ -92,6 +102,7 @@ async function readCanonicalComponent(input: ComponentSaveInput, overlay: Readon
 	const read = await guardedReader(input, overlay).readDetailed(fairyPath);
 	if (!read.document || !read.complete || read.diagnostics.some((entry) => entry.severity === 'error'))
 		throw new Error('Incomplete project during component verification.');
+	if (read.document.getRoot().listBranches().length) throw new Error('Expected an unbranched project.');
 	const { pkg, component } = selectedComponent(read.document, selector);
 	const source = unique(
 		(read.componentSourceNames ?? []).filter(

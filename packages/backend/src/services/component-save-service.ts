@@ -198,7 +198,9 @@ export async function saveSessionComponent(
 	let bytes: Uint8Array;
 	try {
 		target = resolveComponentSaveTarget(session, selector);
-		if (!target) return blocked('Cannot verify the original component source.');
+		if (!target || (await fileSystem.resolvePath(projectRoot)) !== projectRoot)
+			return blocked('Cannot verify the original component source.');
+		await fileSystem.validateProjectRoot?.(projectRoot);
 		bytes = await prepareComponentSaveCandidate({
 			fileSystem,
 			fairyPath,
