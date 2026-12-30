@@ -781,24 +781,49 @@ test('Unity text proofs distinguish single-line MCP editing, plain text attachme
 	}
 });
 
-test('Unity Loader kind reads and published dependencies do not prove attachment or source edits', () => {
-	for (const id of ['loader.create', 'loader3D.create']) {
-		const { read } = unityClaims(id, ['read']);
-		assert.equal(
-			read.testRef,
-			'packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit',
-		);
+test('Unity synthetic collision, pivot and Loader regressions back only the reviewed native cells', () => {
+	for (const [file, ids, count] of [
+		['core/test/unity-collision', ['branch.create', 'folder.create'], 3],
+		['functions/test/unity-pivot', ['node.pivot.set'], 5],
+		['functions/test/unity-loader-source', ['loader.create', 'loader.source.set'], 7],
+	]) {
+		const claims = registeredEvidence.filter((r) => r.testRef?.startsWith(`packages/${file}.integration.test.ts#`));
+		assert.equal(claims.length, count, file);
+		for (const claim of claims) {
+			assert.ok(ids.includes(claim.id), claim.id);
+			assert.equal(claim.fixturePins, undefined);
+			assert.ok(claim.reviewDigest);
+			assert.equal(claim.reviewDigest, reviewDigest(claim));
+		}
 	}
-	const source = unityClaims('loader.source.set', ['read'], ['publish']);
+});
+
+const loaderKind = 'packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit';
+const loaderBinding =
+	'packages/functions/test/unity-loader-source.integration.test.ts#Unity attaches a Loader and rebinds only its source through XML and native atlas sprites';
+
+test('Unity attaches and publishes an ordinary Loader, not a Loader3D', () => {
+	assertUnityProofs('loader.create', {
+		read: loaderKind,
+		edit: loaderBinding,
+		roundTrip: loaderBinding,
+		publish: loaderBinding,
+		test: loaderBinding,
+	});
+});
+
+test('Unity valid same-package Loader rebinding does not prove missing-package rejection', () => {
+	const source = assertUnityProofs('loader.source.set', {
+		read: 'packages/core/test/read-project-component.test.ts#FairyGUI-Editor samples preserve component root scroll/restrict attrs and loader/richtext display attrs',
+		edit: loaderBinding,
+		roundTrip: loaderBinding,
+		publish: loaderBinding,
+	});
 	assert.deepEqual(Object.keys(source.read.fixturePins), ['FairyGUI-Editor']);
-	assert.equal(
-		source.read.testRef,
-		'packages/core/test/read-project-component.test.ts#FairyGUI-Editor samples preserve component root scroll/restrict attrs and loader/richtext display attrs',
-	);
-	assert.equal(
-		source.publish.testRef,
-		'packages/functions/test/publish-dependencies.test.ts#URL-only migration resolves the rewritten Loader package name in the native dependency block',
-	);
+});
+
+test('Unity ordinary Loader proofs do not extend to Loader3D edits or fill', () => {
+	assertUnityProofs('loader3D.create', { read: loaderKind });
 	const skeleton = unityClaims('loader3D.source.set', [], ['publish']);
 	assert.equal(
 		skeleton.publish.testRef,
@@ -873,15 +898,17 @@ test('Unity Button and ComboBox data do not prove sibling isolation, popup resol
 		unityClaims(id, []);
 });
 
-test('Unity node edits distinguish size, visibility and filters but never vary anchor independently of pivot', () => {
+test('Unity existing text pivots and anchors vary independently through native publication', () => {
+	const ref =
+		'packages/functions/test/unity-pivot.integration.test.ts#Unity native publish keeps pivot coordinates independent of anchor-only edits on existing text nodes';
+	assertUnityProofs('node.pivot.set', { read: ref, edit: ref, roundTrip: ref, publish: ref, test: ref });
+});
+
+test('Unity node edits distinguish size, visibility, filters and group removal', () => {
 	const group =
 		'packages/core/test/uam-transaction-support.test.ts#group references validate against the projected component display list';
 	const filter =
 		'packages/core/test/uam-transaction-support.test.ts#common display and group properties survive transaction, save/reload, inverse, and invalid target checks';
-	const pivotXml =
-		'packages/core/test/display-object-pivot.test.ts#all display node pivot/anchor variants survive XML and binary round-trips';
-	const pivotEdit =
-		'packages/core/test/uam-transaction-support.test.ts#setDisplayNodeProps preserves pivot and anchor through save/reload and inverse';
 	const sizeXml =
 		'packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped size survive write→read';
 	const sizeEdit =
@@ -891,7 +918,6 @@ test('Unity node edits distinguish size, visibility and filters but never vary a
 	unityClaims('group.create', []);
 	assertUnityProofs('group.remove', { edit: group, test: group });
 	assertUnityProofs('node.filter.set', { read: filter, edit: filter, roundTrip: filter, test: filter });
-	assertUnityProofs('node.pivot.set', {}, { read: pivotXml, edit: pivotEdit, roundTrip: pivotEdit, test: pivotXml });
 	assertUnityProofs('node.size.set', { read: sizeXml, edit: sizeEdit, roundTrip: sizeXml, test: sizeEdit });
 	assertUnityProofs('node.visible.set', { edit: visibility, test: visibility });
 });
@@ -946,18 +972,25 @@ test('Unity MovieClip smoothing requires framed clips; whole-file replacement ca
 		unityClaims(id, []);
 });
 
-test('Unity empty branch and folder saves do not prove duplicate rejection or editor branch switching', () => {
+test('Unity branch creation rejects an existing name without proving editor branch switching', () => {
+	const collision =
+		'packages/core/test/unity-collision.integration.test.ts#Unity addBranch rejects an existing name and saves a distinct sibling';
 	const branch =
 		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty branches survive save, reload, cleanup, and inverse operations';
 	const merged =
 		'packages/functions/test/publish.test.ts#publish: Branch package merges active branch resources onto main ids';
+	assertUnityProofs('branch.create', { read: branch, edit: collision, roundTrip: branch, test: collision });
+	assertUnityProofs('branch.select', {}, { publish: merged });
+});
+
+test('Unity folder creation rejects duplicate siblings but allows namesakes under different parents', () => {
+	const collision =
+		'packages/core/test/unity-collision.integration.test.ts#Unity addResourceFolder rejects duplicate siblings but allows namesakes under different parents';
 	const folders =
 		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads';
 	const favorite =
 		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe resource folder favorite transactions survive atomic save, reload, and inverse';
-	assertUnityProofs('branch.create', { read: branch, roundTrip: branch }, { edit: branch });
-	assertUnityProofs('branch.select', {}, { publish: merged });
-	assertUnityProofs('folder.create', { read: folders, roundTrip: folders, test: folders }, { edit: folders });
+	assertUnityProofs('folder.create', { read: folders, edit: collision, roundTrip: folders, test: folders });
 	assertUnityProofs('folder.favorite.set', { read: favorite, edit: favorite, roundTrip: favorite, test: favorite });
 	assertUnityProofs('folder.remove', { read: folders, edit: folders, roundTrip: folders, test: folders });
 	unityClaims('package.remove', []);

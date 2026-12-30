@@ -49,11 +49,11 @@
     "reason": "用新的 ProjectReader 重开 Unity 工程，两次创建 zeta 后根分支列表均恰为 [\"zeta\"]，中间删除后的列表为空。"
   },
   {
-    "id": "branch.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "id": "branch.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty branches survive save, reload, cleanup, and inverse operations",
-    "reviewDigest": "52ed11b4401312b5215deba2a7432c78be6a6f88fa9bcd7f5ce7c317da7ec012",
-    "reason": "已验证 addBranch 创建空分支、删除后重新创建，以及拒绝不安全名称并保持 revision 0；未在同名分支仍存在时验证拒绝及状态不变。"
+    "testRef": "packages/core/test/unity-collision.integration.test.ts#Unity addBranch rejects an existing name and saves a distinct sibling",
+    "reviewDigest": "027cf13052284bb1aa4ce9f93f41445bc0df66663a2587235cc4f6f8c593f216",
+    "reason": "现有 mobile 分支仍存在时，单独执行 addBranch 被 duplicate_branch_name 在 operations[0].branch 拒绝；原输入、Main/package.xml 字节和工程重读结果不变，随后创建 tablet 成功。"
   },
   {
     "id": "branch.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
@@ -61,6 +61,13 @@
     "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty branches survive save, reload, cleanup, and inverse operations",
     "reviewDigest": "48fac381fc5127b1fd5692b3cc10a7a6f7b42c7502f9c74ea07bc1d89c0374aa",
     "reason": "执行 addBranch 后保存，核对 assets_zeta 目录和重读的分支列表；移除后再创建、保存、重读仍只得到 zeta。此处仅验证空分支目录与根分支列表，未核对分支资源描述或映射。"
+  },
+  {
+    "id": "branch.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/unity-collision.integration.test.ts#Unity addBranch rejects an existing name and saves a distinct sibling",
+    "reviewDigest": "cbbe70c2290f12057374293cfaf227c4c8ac70ac4354300b7e1ab0ba8468fa6d",
+    "reason": "独立断言重复分支名的精确诊断及拒绝后状态不变，并验证不同名称的空分支创建、保存和重读。"
   },
   {
     "id": "branch.select", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
@@ -475,11 +482,11 @@
     "reason": "从保存的工程读取主干 /empty/ 的完整目录记录（favorite=true、atlas=0），另核对主干 /target/ 和 mobile 的 /branch-empty/ 所属分支与路径。"
   },
   {
-    "id": "folder.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "id": "folder.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe empty resource folders survive lifecycle saves and reloads",
-    "reviewDigest": "9fd2e3a3b3bf6a42600325924c44da53cefbe46a760154cd2340ecb30519492c",
-    "reason": "已验证在可写包内创建主干和 mobile 的三个不同路径并保存；未独立验证同级重名被拒及原目录和存储保持不变。"
+    "testRef": "packages/core/test/unity-collision.integration.test.ts#Unity addResourceFolder rejects duplicate siblings but allows namesakes under different parents",
+    "reviewDigest": "99b907572e828db68e1de0df8e42dd560ec9f848a1f32b02fdca08efee669b62",
+    "reason": "无资源的可写包中，主干 /shop/icons/ 同级重名被 resource_folder_conflict 在 operations[0].path 拒绝；原输入、描述文件字节和重读结果不变，同级不同名及不同父目录同名均可创建。"
   },
   {
     "id": "folder.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
@@ -1292,6 +1299,34 @@
     "reason": "打开手写 Unity 工程，按 icon 查询节点，核对 kind 为 loader，同组 fx 为 loader3D。"
   },
   {
+    "id": "loader.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-loader-source.integration.test.ts#Unity attaches a Loader and rebinds only its source through XML and native atlas sprites",
+    "reviewDigest": "3ecaacf73b21f8642580263d8d1180745d0b35a7b449e6345e4a9b3d9b581ccd",
+    "reason": "对原本只有 left 的 Panel 执行 attachDisplayNode，在索引 1 添加普通 Loader right，URL 为 ui://main0001old；核对完整组件和未变的事务输入。"
+  },
+  {
+    "id": "loader.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-loader-source.integration.test.ts#Unity attaches a Loader and rebinds only its source through XML and native atlas sprites",
+    "reviewDigest": "8ac6ae8ee8b49b6fb93afec13b06a7bc8e62bea1d1084e393d8a83de05db0692",
+    "reason": "改绑前逐字核对保存的两个 loader 标签及顺序，包括 ID、位置、尺寸、URL 和 right 的居中对齐；独立重开后核对完整组件。"
+  },
+  {
+    "id": "loader.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-loader-source.integration.test.ts#Unity attaches a Loader and rebinds only its source through XML and native atlas sprites",
+    "reviewDigest": "a07f5951bcc3987e7702202941aadcdd32f8c06dd47be6368fa2d47f1caf581c",
+    "reason": "只发布改绑后的最终状态，严格回读 Main_fui.bytes，按顺序核对两个 GLoader 的 ID、名称、位置、尺寸、水平对齐和最终 URL。"
+  },
+  {
+    "id": "loader.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-loader-source.integration.test.ts#Unity attaches a Loader and rebinds only its source through XML and native atlas sprites",
+    "reviewDigest": "c8c980bb5462ef1ab0b76db754f4d44bc761062be54973e044d8ba80a0ad3dcd",
+    "reason": "插入时指定 kind 为 loader，保存后同时匹配 loader 与 loader3D 标签并要求两项均为 loader，发布后两个节点都必须是 GLoader。"
+  },
+  {
     "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit",
@@ -1328,11 +1363,25 @@
     "reason": "从 Unity 格式编辑器样例读出 Basic/ButtonWithIcon 的 icon，URL 为 ui://2pshu6oix5ao5k，对应 Builder/cog.svg。"
   },
   {
-    "id": "loader.source.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
+    "id": "loader.source.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
-    "testRef": "packages/functions/test/publish-dependencies.test.ts#URL-only migration resolves the rewritten Loader package name in the native dependency block",
-    "reviewDigest": "94c63715b7776a8c916a02a679a605fb066fe070e4b56706a8ab9b454dbb97b3",
-    "reason": "原生发布前核对 ui://Shared/icon，解码 Main.fui 依赖只含 shared01/Shared；未读取产物内 Loader 自身 URL。"
+    "testRef": "packages/functions/test/unity-loader-source.integration.test.ts#Unity attaches a Loader and rebinds only its source through XML and native atlas sprites",
+    "reviewDigest": "a998b46d434321d69a8a755a603c82bcb326d63b60ac3f44151c4285b9752630",
+    "reason": "重开后单独执行 setDisplayNodeProps，仅将 right 的同包图片 URL 从 ui://main0001old 改为 ui://main0001next；核对完整组件、原输入和零引用问题。仅验证可解析的 URL。"
+  },
+  {
+    "id": "loader.source.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-loader-source.integration.test.ts#Unity attaches a Loader and rebinds only its source through XML and native atlas sprites",
+    "reviewDigest": "0df1ddf57f8ca0718d18a9cf9d57220c7bf79e07a531dbda745e68477f5c9e2a",
+    "reason": "保存后 Panel.xml 仅替换 right 的 URL，package.xml 字节不变；独立重开后核对完整组件和零引用问题。"
+  },
+  {
+    "id": "loader.source.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-loader-source.integration.test.ts#Unity attaches a Loader and rebinds only its source through XML and native atlas sprites",
+    "reviewDigest": "b8d7938e5b9e55bb1154c77107d84b3830328ca6861f5cb65763ade9cd50ffab",
+    "reason": "严格回读 Main_fui.bytes，断言 left、right 的 URL 分别为 ui://main0001keep 和 ui://main0001next；图片与精灵 ID 均只有 keep、next，逐像素核对图集中对应的两个 8×8 区域分别为红色和蓝色。"
   },
   {
     "id": "loader3D.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
@@ -1503,32 +1552,39 @@
     "reason": "正向及逆向快照分别包含 blendMode、filter 与 filterData；只改变混合模式无法通过比较。未验证渲染效果。"
   },
   {
-    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/core/test/display-object-pivot.test.ts#all display node pivot/anchor variants survive XML and binary round-trips",
-    "reviewDigest": "ecd033293eb7a47eaf9a545b92d4013b4135de8e6e3f4c45e87d4e6af9b03218",
-    "reason": "手写 Unity XML 的九个非零轴心均启用 anchor，逐项核对两坐标与 true；未覆盖非零轴心且关闭锚点，不能排除按轴心推断锚点。"
+    "testRef": "packages/functions/test/unity-pivot.integration.test.ts#Unity native publish keeps pivot coordinates independent of anchor-only edits on existing text nodes",
+    "reviewDigest": "a72bba9cb7e21227536ea063813541b2e3d18251d0fd80959df35f766f0dd047",
+    "reason": "手写 Unity XML 的 disable 和 enable 同为 (0.25,0.75)，读取既有文本时分别断言锚点为 true 和 false，并核对另两项的轴心与锚点。"
   },
   {
-    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/core/test/uam-transaction-support.test.ts#setDisplayNodeProps preserves pivot and anchor through save/reload and inverse",
-    "reviewDigest": "588b9e22eabe0629c44dec8af558856df9827370d62340f4268109b15b3be8bd",
-    "reason": "对既有文本 n1 同时提交非零轴心与开启锚点，再同时重置两项；未验证保持非零轴心时独立关闭锚点。"
+    "testRef": "packages/functions/test/unity-pivot.integration.test.ts#Unity native publish keeps pivot coordinates independent of anchor-only edits on existing text nodes",
+    "reviewDigest": "3b7090f347c19810a07af5dcf0123af5162f95405dfc12d0b2c46fc1d9664c6f",
+    "reason": "对既有文本 disable、enable 仅切换锚点，保留相同非零轴心；adjust 仅改轴心至 (0.5,0.25)，保持锚点开启。核对完整显示列表与未变的事务输入。"
   },
   {
-    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/core/test/uam-transaction-support.test.ts#setDisplayNodeProps preserves pivot and anchor through save/reload and inverse",
-    "reviewDigest": "d87efe7b85c71289d354805847845182d28536cd68d8ba321ddd08799aa938d0",
-    "reason": "两次写出重开分别核对 (0.25,0.5)/true 和 (0,0)/false；未验证非零轴心与关闭锚点组合的独立保存回读。"
+    "testRef": "packages/functions/test/unity-pivot.integration.test.ts#Unity native publish keeps pivot coordinates independent of anchor-only edits on existing text nodes",
+    "reviewDigest": "04384bc66fc1ce51db1d723d907f5c609fdc5ae224d9cf41112fb4a782185158",
+    "reason": "逐项核对写盘 XML 的 ID、位置、轴心和 anchor 的省略或 true；新建 NodeIO 重开 Unity 工程，核对四项完整显示列表。"
   },
   {
-    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/core/test/display-object-pivot.test.ts#all display node pivot/anchor variants survive XML and binary round-trips",
-    "reviewDigest": "c4ae459a1c7bbfd24a751460e345fe9204a659e4babb22fb346a9505b7c87c66",
-    "reason": "分别断言九个节点的 XML 轴心坐标和 anchor=true 并重读，但全部非零轴心均启用锚点，不能排除两者语义混用。"
+    "testRef": "packages/functions/test/unity-pivot.integration.test.ts#Unity native publish keeps pivot coordinates independent of anchor-only edits on existing text nodes",
+    "reviewDigest": "0cf7b2f7b47671e4e9d7eca7ff5965ba6b23331b511e0bfd98c8f40aac1dd553",
+    "reason": "从重开的 Unity 工程原生发布 Main，严格回读 Main_fui.bytes；按包、组件及节点 ID 核对同轴心异锚点、仅改轴心的文本和未编辑同级项的坐标与锚点。"
+  },
+  {
+    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-pivot.integration.test.ts#Unity native publish keeps pivot coordinates independent of anchor-only edits on existing text nodes",
+    "reviewDigest": "93f7253e823cfe62cad5c91cad7ebc9786f70a9373d81004bb217b2c284b73c6",
+    "reason": "同一非零轴心下两项锚点状态相反且分别反转，另有仅改轴心及未编辑的对照项；核对事务结果、XML、重开与严格二进制回读，排除按轴心非零推断锚点。"
   },
   {
     "id": "node.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
