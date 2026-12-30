@@ -344,6 +344,50 @@ test('one skill source: only the complete exact companion set can extend a stand
 	assert.throws(generate, /skill/i);
 });
 
+test('Skill Markdown accepts only exact inline references outside fenced examples', async (t) => {
+	const { complete, put, generate } = skillFixture(t);
+	complete();
+	const quoted = '> [Outside][target]\n>\n> [target]: ../workflow.md';
+	const html = '<a href = "../workflow.md">Outside</a>';
+	for (const [name, markup] of Object.entries({
+		'blockquote reference definition': quoted,
+		'spaced HTML attribute': html,
+		'nested list definition': '- [target]: ../workflow.md',
+		'multiline HTML image': '<IMG\n SRC\t= ../workflow.md>',
+		'raw HTML block next to a fence': '<div>\n```\n\n[bad](../workflow.md)\n```',
+		autolink: '<https://example.org>',
+		'unsupported reference even for present file': '[target]: references/preview.md',
+		'image link': '![image](SKILL.md)',
+		'unsupported link title': '[label](SKILL.md "title")',
+		'multiline destination': '[label](\nSKILL.md)',
+		'invalid fence hiding a link': '```bad`info\n[bad](../workflow.md)\n```',
+		'unsupported opener cannot reverse fence boundaries': '  ```text\nexample\n```\n[bad](../workflow.md)\n```',
+		'unclosed fence': '~~~md\n[bad](../workflow.md)',
+		'link after fenced example': '```text\nexample\n```\n' + quoted,
+	})) {
+		await t.test(name, () => {
+			put('SKILL.md', markup);
+			assert.throws(generate, /Invalid Skill reference in SKILL.md/);
+		});
+	}
+	put(
+		'SKILL.md',
+		[
+			'> [Preview](references/preview.md) and [example](examples/reward-panel.json)',
+			'`docs schema <kind>` and `ofgui doctor [project]`',
+			'```markdown',
+			quoted,
+			html,
+			'```',
+			'~~~text',
+			'[outside](../workflow.md)',
+			'~~~',
+			'[Back](SKILL.md)',
+		].join('\n'),
+	);
+	assert.doesNotThrow(generate);
+});
+
 test('one skill source: synthetic generated bundle reaches CLI and MCP; consumer detects omission and drift', async (t) => {
 	const { root, directory, complete, generate, put, write } = skillFixture(t);
 	complete();

@@ -3,7 +3,6 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { readJson, ROOT } from '../repo-utils.mjs';
-import { markdownLinks, withoutFences } from '../check-guidance.mjs';
 import { CORE_GENERATED, dereference, GENERATED } from './schema.mjs';
 import { corePayloadSchemaSource } from './payload-schema.mjs';
 
@@ -52,6 +51,34 @@ const SKILL_FILES = [
 	'examples/reward-panel.json',
 ];
 
+// Skill links use a narrower grammar than website Markdown. Never resolve a destination as a path.
+function validateSkillReferences(text, file, files) {
+	const error = `Invalid Skill reference in ${file}`;
+	let fence;
+	for (const line of text.split(/\r\n?|\n/)) {
+		if (fence) {
+			const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+			if (close?.[1].startsWith(fence)) fence = undefined;
+			continue;
+		}
+		const open = /^(`{3,}|~{3,})(?:[ \t]*[\w+-]+)?[ \t]*$/.exec(line);
+		if (open) {
+			fence = open[1];
+			continue;
+		}
+		// An unrecognized opener would turn its closing marker into a new fence and hide real links.
+		assert(!/`{3,}|~{3,}/.test(line), `${error}: unsupported example fence`);
+		const rest = line.replace(/(?<!!)\[[^[\]<>`\\]+\]\(([^()\s]+)\)/g, (_, target) => {
+			assert(files.includes(target), `${error}: ${target}`);
+			return ' ';
+		});
+		// Allow <kind> in command spans, not HTML or autolinks. Check link syntax even in quotes and lists.
+		const prose = rest.replace(/`[^`]*`/g, (code) => code.replace(/<[a-zA-Z][\w-]*>/g, ' '));
+		assert(!/\]\s*(?:\(|\[|:)|</.test(prose), error);
+	}
+	assert(!fence, `${error}: unclosed example fence`);
+}
+
 function skillDocuments(root, backend) {
 	assert.deepEqual(
 		backend.files,
@@ -85,11 +112,7 @@ function skillDocuments(root, backend) {
 		const text = readFileSync(path.join(directory, file), 'utf8').replaceAll('\r\n', '\n');
 		assert(text.trim(), `Empty Skill file: ${file}`);
 		if (file.endsWith('.json')) JSON.parse(text);
-		else {
-			assert(!/\]\(\s*\)|<[a-z][\w+.-]*:\S+>/i.test(withoutFences(text)), `Invalid Skill link in ${file}`);
-			for (const target of markdownLinks(text))
-				assert(files.includes(target), `Invalid Skill reference in ${file}: ${target}`);
-		}
+		else validateSkillReferences(text, file, files);
 		const id = file === 'SKILL.md' ? 'skill' : `skill/${file.slice(0, -path.extname(file).length)}`;
 		documents[id] = text;
 	}
