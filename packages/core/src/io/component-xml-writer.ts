@@ -8,6 +8,7 @@ import {
 	formatButtonDownEffect,
 	formatButtonDownEffectValue,
 	formatButtonMode,
+	formatButtonVolume,
 	formatInsets,
 	formatProjectInt32,
 	formatProjectInt32List,
@@ -79,16 +80,6 @@ function formatTrimmedFixed(value: number, precision = 2): string {
 		.toFixed(precision)
 		.replace(/(\.\d*?[1-9])0+$/, '$1')
 		.replace(/\.0+$/, '');
-}
-
-function formatButtonVolume(scale: number): string {
-	const percent = scale * 100;
-	// Shorten multiplication noise only when the reader's division restores the exact scale.
-	for (let digits = 1; digits < 17; digits++) {
-		const candidate = Number(percent.toPrecision(digits));
-		if (candidate / 100 === scale) return String(candidate);
-	}
-	return String(percent);
 }
 
 function formatTransitionFrameValue(value: number): string {

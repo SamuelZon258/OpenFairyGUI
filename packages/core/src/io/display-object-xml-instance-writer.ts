@@ -4,6 +4,7 @@ import type { GComponent, IGComponent } from '../properties/g-component.js';
 import { PROJECT_XML_PROTOCOL, writeXmlAttr } from './project-xml-protocol.js';
 import {
 	EXTENSION_PROTOCOL_MAP,
+	formatButtonVolume,
 	formatProjectInt32,
 	getProtocolChildName,
 	serializePropertyOverrideXmlNode,
@@ -60,14 +61,14 @@ export function writeComponentInstanceXmlNode(
 		}
 		if (object.getInstanceSound() && extSpecs.sound)
 			writeXmlAttr(extAttrs, extSpecs.sound, object.getInstanceSound());
-		if ((object.getInstanceSoundVolumeScale() ?? 1) !== 1 && extSpecs.soundVolumeScale) {
+		const volumeScale = object.getInstanceSoundVolumeScale() ?? 1;
+		if (volumeScale !== 1 && extSpecs.soundVolumeScale) {
+			// Validate the rounded percentage for every extension, even when preserving Button precision.
+			const roundedVolume = formatProjectInt32(Math.round(volumeScale * 100), 'component instance volume');
 			writeXmlAttr(
 				extAttrs,
 				extSpecs.soundVolumeScale,
-				formatProjectInt32(
-					Math.round((object.getInstanceSoundVolumeScale() ?? 1) * 100),
-					'component instance volume',
-				),
+				instanceExtType === 'Button' ? formatButtonVolume(volumeScale) : roundedVolume,
 			);
 		}
 		const input = object.getInstanceLabelInputSettings();

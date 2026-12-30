@@ -16,6 +16,16 @@ export function formatButtonDownEffectValue(value: number): string {
 	return Number(fixed) === value ? fixed : formatProjectDecimal(value);
 }
 
+export function formatButtonVolume(scale: number): string {
+	const percent = scale * 100;
+	// Shorten multiplication noise only when the reader's division restores the exact scale.
+	for (let digits = 1; digits < 17; digits++) {
+		const candidate = Number(percent.toPrecision(digits));
+		if (candidate / 100 === scale) return String(candidate);
+	}
+	return String(percent);
+}
+
 export function formatProjectDecimal(value: number): string {
 	// Keep tiny values in decimal notation without rounding away significant digits.
 	const decimal = String(value);
