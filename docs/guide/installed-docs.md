@@ -2,18 +2,18 @@
 
 安装后无需克隆仓库或访问网站即可读取最小文档语料。`@openfairygui/backend/docs` 提供独立、browser-safe 的数据入口，CLI 和 MCP 共用它；Backend 根入口不加载整份 schema。内容包括索引、工作流、精确 operation/方法 wire schema、逐码诊断及薄 Skill，不复制整个网站。
 
-使用当前项目安装的 `ofgui`（Windows 为 `ofgui.cmd`），先检查 `--version`，再执行：
+使用当前项目安装的 `ofgui`（Windows 为 `ofgui.cmd`），先检查 `--version`。使用 [GitHub 预览版](./getting-started.md#安装与核对版本)时，下文的 `ofgui` 均指在解压目录运行的 `pnpm exec ofgui`，不是全局命令。
 
 ```bash
-ofgui docs ls --json
-ofgui docs find "selector" --json
-ofgui docs cat workflow
-ofgui docs cat restore-limits --json
-ofgui docs cat methods/queryEntity --json
-ofgui docs schema setDisplayNodeProps --json
-ofgui docs schema cli/validate --json
-ofgui docs diagnostic stale_write --json
-ofgui docs cat skill
+pnpm exec ofgui docs ls --json
+pnpm exec ofgui docs find "selector" --json
+pnpm exec ofgui docs cat workflow
+pnpm exec ofgui docs cat restore-limits --json
+pnpm exec ofgui docs cat methods/queryEntity --json
+pnpm exec ofgui docs schema setDisplayNodeProps --json
+pnpm exec ofgui docs schema cli/validate --json
+pnpm exec ofgui docs diagnostic stale_write --json
+pnpm exec ofgui docs cat skill
 ```
 
 `ls` 返回精确 ID 与 MCP URI。`cat` 只接受已登记 ID，不读任意路径或 URL。`find` 只搜索安装语料。所有 JSON 使用[统一 CLI envelope](./contracts.md#cli-机器输出)：包名/版本、契约版本、能力 schema、摘要及正文均在 `result`，正文位于 `result.text`；schema/诊断正文是 JSON 文本。未知 ID、空搜索或 CLI/文档版本不一致返回错误 JSON 和退出码 1，不自动下载其他版本。缺少参数/未知命令为退出码 2。省略 `--json` 时显示安装版本及正文/目录。
@@ -25,9 +25,9 @@ MCP 读取 `openfairygui://docs/index` 后按条目 URI 读取同一份正文。
 ## 产品 doctor
 
 ```bash
-ofgui doctor --json
-ofgui doctor ./MyProject --json
-ofgui doctor ./MyProject --output-dir ./Release --json
+pnpm exec ofgui doctor --json
+pnpm exec ofgui doctor ./MyProject --json
+pnpm exec ofgui doctor ./MyProject --output-dir ./Release --json
 ```
 
 每次检查 Node 最低版本、CLI/文档版本一致性、Node Backend 能力声明、Sharp 的内存 PNG/JPEG 编码与像素解码，以及临时目录访问标志。传入工程时另复用 `validateProjectNode` 的只读路径解析、工程读取与图片解码检查；不创建 Backend session/锁，不安装、不写探针、不改配置、不修复。
@@ -38,9 +38,18 @@ ofgui doctor ./MyProject --output-dir ./Release --json
 
 仓库开发环境仍使用 `pnpm repo:doctor`：它另诊断 Git、pnpm、构建存在性及 fixture；产品 doctor 不检查这些仓库前置条件。
 
+## 随包与独立 Skill
+
+| 来源 | 如何核对 | 作用范围 |
+|---|---|---|
+| `headless/v0.8.0-preview.1` 发布附件 | 在解压目录执行 `pnpm exec ofgui docs cat skill --json`，对照 MCP 的 `skill` 正文 | ZIP 保留发布时的导航版。读取它不会将 Skill 注册到客户端。 |
+| [GitHub 独立版](./getting-started.md#安装共享-skill) | 查看所选作用域的 `.agents/skills/openfairygui/SKILL.md`，在客户端重载并显式调用 | 新增任务示例与停止条件，不改变已装软件、MCP 配置、索引或工程权限。 |
+
+两者可同时存在，正文不必相同。**只按实际安装的索引选择文档 ID**，再核对可用工具和能力；新版指南不能补齐旧安装缺少的方法。即使包版本相同，不同构建的 `documentationDigest` 也可能不同。[只读验收](./getting-started.md#最小连接检查)应比较同一安装的 CLI 和 MCP；若不符，停止操作，核实启动路径并重连，不自动升级或手改 XML。
+
 ## 随包与维护
 
-原始工作流与 Skill 位于 Backend 包的 `docs/workflow.md`、`docs/skills/openfairygui/SKILL.md`。Skill 只导航到当前安装的文档，不维护另一份 operation grammar，也不自动安装到个人目录。可用 `docs cat skill` 阅读，然后由宿主决定如何启用。
+原始工作流与 Skill 位于 Backend 包的 `docs/workflow.md`、`docs/skills/openfairygui/SKILL.md`。后者是唯一维护源；`pnpm contracts:generate` 同时生成离线语料和仓库根目录的 `skills/openfairygui/SKILL.md`，`pnpm contracts:check` 检查漂移。不手改分发文件，不自动安装到个人目录。
 
 当前 Skill 只有入口文件。生成器和 Backend `files` 使用精确白名单；参考页和 JSON 示例只能整组加入，缺件、额外文件、符号链接或无效 JSON 会阻止生成。只有实际生成的文档才进入索引和 `documentationDigest`。Backend、CLI 和 MCP 包版本必须一致，契约版本和能力 schema 版本另计。
 

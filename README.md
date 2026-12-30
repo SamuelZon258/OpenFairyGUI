@@ -10,18 +10,44 @@
 
 ## 安装此分支的预览版
 
-从 [GitHub 预发布页](https://github.com/SamuelZon258/OpenFairyGUI/releases/tag/headless/v0.8.0-preview.1) 下载 `OpenFairyGUI-*.zip`（不是源码 ZIP）。**此预览版未发布到 npm**；指南中的 npm 安装命令和 `@next` 指向上游，不要混装。
+从 [GitHub 预发布页](https://github.com/SamuelZon258/OpenFairyGUI/releases/tag/headless/v0.8.0-preview.1) 下载 `OpenFairyGUI-*.zip`（不是源码 ZIP）。**此预览版未发布到 npm**；npm 的 `@openfairygui/*` 和 `@next` 指向上游，不要混装。
 
-将整个 ZIP 解压到独立目录，查看 `README.txt`，按 `SHA256SUMS` 核对 `.tgz`。保留随附的私有 `package.json` 和所有压缩包的相对位置；`file:` 依赖和 `pnpm.overrides` 让各包使用同一套本地预览版。准备 Node.js 22.24 和 pnpm 10.14，在该 `package.json` 所在目录执行：
+将整个 ZIP 解压到独立目录，查看 `README.txt`，按 `SHA256SUMS` 核对 `.tgz`。保留随附的私有 `package.json` 和所有压缩包的相对位置；`file:` 依赖和 `pnpm.overrides` 让各包使用同一套本地预览版。准备 Node.js 22.24.0 和 pnpm 10.14.0，在该 `package.json` 所在目录执行：
 
 ```bash
 pnpm install --ignore-scripts
+```
+
+先确认解压目录中有 `node_modules/.bin/ofgui`（Windows 为 `ofgui.cmd`）和下方 MCP 启动器，避免误用全局命令。
+
+```bash
 pnpm exec ofgui --version
 pnpm exec ofgui docs ls --json
 pnpm exec ofgui doctor --json
 ```
 
-核对 CLI 版本和文档的 `result.packageVersion`。版本不符或检查不完整时先排查，不要继续编辑。下文命令都从该目录运行。
+核对 CLI 版本和文档的 `result.packageVersion` 均为 `0.8.0-preview.1`。版本不符或检查不完整时先排查，不要继续编辑。下文 CLI 和 SDK 示例都从该目录运行。
+
+### Agent 接入：Pi、Antigravity CLI、Cursor IDE 和 Agent CLI
+
+1. 在客户端工作区[安装共享 Skill](./docs/guide/getting-started.md#安装共享-skill)（可选）：用 Skills CLI，或把 [GitHub 独立版](./skills/openfairygui/SKILL.md)所在的 `skills/openfairygui/` 整个复制到 `.agents/skills/openfairygui/`。它只提供操作指南，不安装服务、不授予读写权限。`pnpm exec ofgui docs cat skill` 仍显示 ZIP 内原有的导航版。
+2. 按[客户端配置表](./docs/guide/getting-started.md#按客户端配置与重载)选择工作区文件、合并服务项并重载。不要覆盖其他服务；`agy mcp add` 写全局。以下为新文件示例，将两个绝对路径分别换成解压目录中的启动器和获准访问的工程副本根目录：
+
+```json
+{
+  "mcpServers": {
+    "openfairygui": {
+      "command": "node",
+      "args": ["/absolute/path/to/preview/node_modules/@openfairygui/mcp/bin/ofgui-mcp.cjs"],
+      "env": {"OPENFAIRYGUI_ALLOWED_PROJECT_ROOTS": "/absolute/path/to/MyProject"}
+    }
+  }
+}
+```
+
+先让 Agent 执行[只读验收](./docs/guide/getting-started.md#最小连接检查)，对照解压目录中的 CLI：
+
+> 读取 `openfairygui://docs/index`（仅支持工具时调用 `openfairygui_docs_read`，传入 `{"id":"index"}`），按索引读取 `workflow` 和 `skill`，报告安装版本、文档摘要和可用工具。不要打开工程会话、修改文件或安装依赖。工具不可用时停止并报告，不手改 XML。
 
 ### CLI：检查工程，预演文案修改
 
@@ -36,26 +62,6 @@ pnpm exec ofgui author ./MyProject --request intent.json --mode plan --json
 ```
 
 `plan` 不改源工程。要在隔离副本中应用计划，见[在副本中创作](./docs/guide/getting-started.md#在副本中创作)。不要省略 `--mode`：默认请求发布。未注入可信宿主时仅可显式使用 `plan`、`draft`。含 `openfairygui.json` 的工程使用 `ofgui publish` 时需要可信发布宿主。
-
-### MCP 与随包 Skill
-
-在 MCP 客户端中配置本地 stdio。将两个路径分别替换为解压目录中的启动器和获准访问的工程副本根目录，均用绝对路径：
-
-```json
-{
-  "mcpServers": {
-    "openfairygui": {
-      "command": "node",
-      "args": ["/absolute/path/to/preview/node_modules/@openfairygui/mcp/bin/ofgui-mcp.cjs"],
-      "env": {"OPENFAIRYGUI_ALLOWED_PROJECT_ROOTS": "/absolute/path/to/MyProject"}
-    }
-  }
-}
-```
-
-用 `pnpm exec ofgui docs cat skill` 阅读随包的[导航 Skill](./packages/backend/docs/skills/openfairygui/SKILL.md)，由宿主选择是否启用。可先让 Agent 执行以下只读任务：
-
-> 读取 `openfairygui://docs/index`（仅支持工具时调用 `openfairygui_docs_read`，传入 `{"id":"index"}`），按索引读取 `workflow` 和 `skill`，报告安装版本与可用工具。不要打开工程会话、修改文件或安装依赖。
 
 ### SDK：只读检查
 

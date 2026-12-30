@@ -10,18 +10,44 @@
 
 ## Install the fork preview
 
-Download `OpenFairyGUI-*.zip` from the [GitHub prerelease](https://github.com/SamuelZon258/OpenFairyGUI/releases/tag/headless/v0.8.0-preview.1), not the source ZIP. **This preview is not published to npm.** The guides’ npm commands and `@next` refer to upstream packages. Don’t mix them with this bundle.
+Download `OpenFairyGUI-*.zip` from the [GitHub prerelease](https://github.com/SamuelZon258/OpenFairyGUI/releases/tag/headless/v0.8.0-preview.1), not the source ZIP. **This preview is not published to npm.** `@openfairygui/*` on npm and `@next` refer to upstream packages. Don’t mix them with this bundle.
 
-Extract the entire ZIP into its own directory. Read `README.txt` and verify the `.tgz` files against `SHA256SUMS`. Preserve the layout: the private `package.json` uses relative `file:` dependencies and `pnpm.overrides` to select the bundled OpenFairyGUI packages. With Node.js 22.24 and pnpm 10.14, run from the directory containing that `package.json`:
+Extract the entire ZIP into its own directory. Read `README.txt` and verify the `.tgz` files against `SHA256SUMS`. Preserve the layout: the private `package.json` uses relative `file:` dependencies and `pnpm.overrides` to select the bundled OpenFairyGUI packages. With Node.js 22.24.0 and pnpm 10.14.0, run from the directory containing that `package.json`:
 
 ```bash
 pnpm install --ignore-scripts
+```
+
+Before continuing, check that `node_modules/.bin/ofgui` (`ofgui.cmd` on Windows) and the MCP launcher below exist locally to avoid running a global command.
+
+```bash
 pnpm exec ofgui --version
 pnpm exec ofgui docs ls --json
 pnpm exec ofgui doctor --json
 ```
 
-Compare the CLI version with `result.packageVersion` in the docs index. Resolve mismatches or incomplete checks before editing. Run the examples below from the same directory.
+The CLI version and `result.packageVersion` in the docs index should both be `0.8.0-preview.1`. Resolve mismatches or incomplete checks before editing. Run the CLI and SDK examples below from this directory.
+
+### Agent setup: Pi, Antigravity CLI, Cursor IDE and Agent CLI
+
+1. Optionally [install the shared Skill](./docs/en/guide/getting-started.md#install-the-shared-skill) in the client workspace. Use the Skills CLI or copy the entire `skills/openfairygui/` directory from the [standalone GitHub version](./skills/openfairygui/SKILL.md) to `.agents/skills/openfairygui/`. This provides instructions only. It does not install a server or grant read or write access. `pnpm exec ofgui docs cat skill` still shows the ZIP’s original navigation guide.
+2. Use the [client setup table](./docs/en/guide/getting-started.md#configure-and-reload-each-client) to choose a workspace file, merge the server entry and reload. Preserve other servers; `agy mcp add` writes globally. For a new file, replace both absolute paths below with the launcher in the extracted bundle and the authorized project copy’s root:
+
+```json
+{
+  "mcpServers": {
+    "openfairygui": {
+      "command": "node",
+      "args": ["/absolute/path/to/preview/node_modules/@openfairygui/mcp/bin/ofgui-mcp.cjs"],
+      "env": {"OPENFAIRYGUI_ALLOWED_PROJECT_ROOTS": "/absolute/path/to/MyProject"}
+    }
+  }
+}
+```
+
+Start with this [read-only check](./docs/en/guide/getting-started.md#minimal-connection-check) and compare against the CLI in the extracted directory:
+
+> Read `openfairygui://docs/index` (for tools-only clients, call `openfairygui_docs_read` with `{"id":"index"}`). Follow the index to `workflow` and `skill`, then report the installed version, documentation digest and available tools. Do not open a project session, change files, or install dependencies. If tools are unavailable, stop and report it. Don’t edit XML by hand.
 
 ### CLI: check a project and plan a text change
 
@@ -36,26 +62,6 @@ pnpm exec ofgui author ./MyProject --request intent.json --mode plan --json
 ```
 
 `plan` leaves the source project unchanged. See [Author on a copy](./docs/en/guide/getting-started.md#author-on-a-copy) to apply the plan in isolation. Don’t omit `--mode`: the default requests publication. Without a trusted host, only explicit `plan` and `draft` are available. For projects with `openfairygui.json`, `ofgui publish` requires a trusted publishing host.
-
-### MCP and the bundled Skill
-
-Configure local stdio in your MCP client. Replace both absolute paths: point to the launcher in the extracted bundle and allow only the authorized project copy’s root.
-
-```json
-{
-  "mcpServers": {
-    "openfairygui": {
-      "command": "node",
-      "args": ["/absolute/path/to/preview/node_modules/@openfairygui/mcp/bin/ofgui-mcp.cjs"],
-      "env": {"OPENFAIRYGUI_ALLOWED_PROJECT_ROOTS": "/absolute/path/to/MyProject"}
-    }
-  }
-}
-```
-
-Read the bundled [navigation Skill](./packages/backend/docs/skills/openfairygui/SKILL.md) with `pnpm exec ofgui docs cat skill`. Your host decides whether to enable it. Try this read-only agent task first:
-
-> Read `openfairygui://docs/index` (for tools-only clients, call `openfairygui_docs_read` with `{"id":"index"}`). Follow the index to `workflow` and `skill`, then report the installed version and available tools. Do not open a project session, change files, or install dependencies.
 
 ### SDK: read-only inspection
 

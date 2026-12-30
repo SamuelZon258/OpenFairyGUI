@@ -13,7 +13,7 @@ This directory contains the English documentation used by the static website. It
 | [Runnable Examples and Consumer Verification](./guide/examples.md) | Reward panel states, layout animation, and card generation, SDK/MCP edit verification, isolated tarballs, real browser storage, and publish/limited recovery. |
 | [Contract Sources and Operation Discovery](./guide/contracts.md) | Core/Backend-derived operations, MCP input/output schemas, binary transport and drift checks. |
 | [Diagnostics and Recovery](./guide/diagnostics.md) | Diagnostic ownership, per-code guides and read-only recovery starting points; no automatic repair. |
-| [Installed Documentation and Product Diagnosis](./guide/installed-docs.md) | CLI/MCP shared offline corpus, thin skill and read-only product doctor. |
+| [Installed Documentation and Product Diagnosis](./guide/installed-docs.md) | Shared CLI/MCP offline corpus, bundled versus standalone Skills, and read-only product doctor. |
 | [Real Agent Task Evaluations](./guide/agent-evaluations.md) | Ten real-tarball tasks, deterministic oracles, manual model observations and failure reproduction. |
 | [Project Validation](./project-validation.md) | Shared project validation reports and API/CLI/Backend/MCP behavior. |
 | [Changelog](https://github.com/OpenFairyGUI/OpenFairyGUI/blob/main/CHANGELOG.md) | Public features, fixes, breaking changes, and maintenance work by release. |
@@ -24,7 +24,7 @@ This directory contains the English documentation used by the static website. It
 | [Project XML Attribute Protocol](./project-xml-attribute-reference.md) | Canonical Project XML attributes, aliases, and node-level semantics. |
 | [Project XML DisplayList Tag Alignment](./project-xml-displaylist-variants.md) | Alignment among raw XML tags, protocol variants, and editor `DisplayListItem.type` values. |
 | [FairyGUI Binary Package Format](./fairygui-binary-package-format.md) | V7 package blocks, component decoding, child records, and runtime-phase mapping. |
-| [Getting Started](./guide/getting-started.md) | Local MCP setup, installed-version checks, a first verifiable edit, and CLI / SDK entrypoints. |
+| [Getting Started](./guide/getting-started.md) | GitHub preview, Skill and MCP setup for Pi, Antigravity CLI, Cursor IDE and Agent CLI, read-only checks, editing and CLI / SDK entrypoints. |
 | [Packages and Tools](./guide/packages.md) | Choose the right package and runtime entrypoint. |
 | [Website Home](./index.md) | Entry points for guides, translated references, and the API. |
 

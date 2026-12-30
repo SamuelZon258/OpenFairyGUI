@@ -13,9 +13,9 @@
 | [可运行示例与消费者验证](./guide/examples.md) | 奖励面板状态、布局动画与模板生成卡片、SDK/MCP 编辑验收、tarball 隔离安装、真实浏览器存储与发布/受限恢复 |
 | [契约事实源与操作查询](./guide/contracts.md) | Core/Backend 类型生成的 operation、MCP 输入输出、二进制传输与漂移检查 |
 | [诊断与恢复](./guide/diagnostics.md) | 诊断归属、逐码文档与只读恢复起点；不自动修复 |
-| [安装版本文档与产品诊断](./guide/installed-docs.md) | CLI/MCP 共用离线语料、薄 Skill 与只读产品 doctor |
+| [安装版本文档与产品诊断](./guide/installed-docs.md) | CLI/MCP 共用离线语料、ZIP 随包与独立 Skill 的区别、只读产品 doctor |
 | [真实 Agent 任务评测](./guide/agent-evaluations.md) | 十个真实 tarball 任务、确定性结果判定、手动模型观察与失败复现 |
-| [快速开始](./guide/getting-started.md) | 本地 MCP 接入、安装版本核对、首个可验证编辑任务与 CLI / SDK 入口 |
+| [快速开始](./guide/getting-started.md) | GitHub 预览版、Pi / Antigravity CLI / Cursor IDE 与 Agent CLI 的 Skill 和 MCP 接入、只读验收、编辑任务与 CLI / SDK 入口 |
 | [包与工具](./guide/packages.md) | 选择公开包与宿主入口 |
 | [版本变更记录](https://github.com/OpenFairyGUI/OpenFairyGUI/blob/main/CHANGELOG_CN.md) | 按发布版本汇总公开功能、修复、破坏性变更与维护事项 |
 | [架构图说明](./architecture-overview.md) | 说明 monorepo 包职责、模块边界、核心数据流，以及 `backend` 的 browser-safe storage adapter、`materializeSession`、stateful runtime、service-layer、events/cache 与 `mcp` 薄适配 / resources / prompts 定位 |
