@@ -609,6 +609,26 @@ test('Unity native single replacement claims name the reviewed file-backed regre
 	}
 });
 
+test('Unity native gear evidence stops at saved state and published data, not runtime behavior', () => {
+	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
+	for (const [id, title, existingAxis] of [
+		['gear.text.set', 'Text gear distinguishes an empty page title from the default', 'edit'],
+		['gear.display.set', 'Display gear restricts the mark to the Claimed page', 'edit'],
+		['gear.look.set', 'Look gear preserves alpha, rotation and touchability when grayed'],
+		['gear.color.set', 'Color gear changes one fill without losing its outline', 'roundTrip'],
+	]) {
+		const claims = evidence.filter((record) => record.id === id);
+		assert.deepEqual(claims.map((r) => r.axis).sort(), ['edit', 'publish', 'read', 'roundTrip', 'test'], id);
+		for (const claim of claims) {
+			assert.deepEqual(claim.context, unity);
+			assert.equal(claim.status, 'verified');
+			if (claim.axis !== existingAxis)
+				assert.equal(claim.testRef, `packages/functions/test/unity-gears.integration.test.ts#${title}`);
+			assert.equal(claim.reviewDigest, reviewDigest(claim));
+		}
+	}
+});
+
 test('public regressions distinguish native edit, reread and package tests from end-to-end acceptance', () => {
 	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
 	const claim = (target, id, axis) =>

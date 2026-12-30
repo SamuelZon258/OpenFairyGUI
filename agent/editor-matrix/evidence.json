@@ -56,11 +56,46 @@
     "reason": "同一干净 TTF 描述在保存和新会话中保留 samplePointSize=60；不验证真实字体可用性。"
   },
   {
+    "id": "gear.color.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Color gear changes one fill without losing its outline",
+    "reviewDigest": "9978863c00be2d1303c294043cba18cbc754c3a791306cb6f7c3db08e696d98c",
+    "reason": "从带描边的标题回读 Color Gear，核对 rewardState 的三页 ID、每页填色和描边色以及两种默认颜色。"
+  },
+  {
+    "id": "gear.color.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Color gear changes one fill without losing its outline",
+    "reviewDigest": "fa7c1174f2038aa8e8052037ec600b0f21f144eccec76c8cb1ad243ca413ef55",
+    "reason": "用 addGear 绑定文字颜色，再用 updateGear 仅修改 Claimed 填色；逐项比对整个组件，描边、其他页和兄弟节点不变。"
+  },
+  {
     "id": "gear.color.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "testRef": "packages/functions/test/authoring-recipes.test.ts#preserve manual edits: three native slots, one shared button and only Claimed title color after reopen",
     "reviewDigest": "cae014571c07fb63a6a85d08fb670ee29277ea9923927a633c73f1fa378e33b6",
     "reason": "仅修改 Claimed 按钮标题色，重开后与手动调整位置和大小后的工程逐项对照，只有第三页颜色变为 #888888。"
+  },
+  {
+    "id": "gear.color.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Color gear changes one fill without losing its outline",
+    "reviewDigest": "5b71743c14298ee12a9ad449e00f2eda779aafaa3ae0c8bd2c815e7d06290444",
+    "reason": "严格解码 Unity 原生 Main_fui.bytes，逐页核对填色与描边色，包括 Claimed 的 #888888 和 #FFEE44，以及默认颜色对。"
+  },
+  {
+    "id": "gear.color.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Color gear changes one fill without losing its outline",
+    "reviewDigest": "5811dd310a15e1a77d38bf4b50a3833d5a2a8fb758bed244efac07d7e8207a76",
+    "reason": "比较两次保存的完整组件 XML，只有 Claimed 填色改变；重开及发布包中都保留该页的非黑描边色。"
+  },
+  {
+    "id": "gear.display.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Display gear restricts the mark to the Claimed page",
+    "reviewDigest": "e28178b477710629aa566b76b075e43fa037c34653a9a55615876cb54aa7b0a4",
+    "reason": "回读三页控制器和标记的 Display Gear，确认绑定 rewardState 的 Claimable、Claimed 两个页面 ID。"
   },
   {
     "id": "gear.display.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
@@ -70,18 +105,67 @@
     "reason": "核对已领取标记的 Display Gear 仅包含第三页 ID；不是运行时画面或点击证明。"
   },
   {
-    "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "id": "gear.display.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
-    "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
-    "reviewDigest": "8c373adffd4d89b89451e93a5136a06f3b07df6f274df962bced7e338920635b",
-    "reason": "提交 Look Gear 后核对绑定控制器、默认透明度和旋转，未核对灰态与交互。"
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Display gear restricts the mark to the Claimed page",
+    "reviewDigest": "999a7e55c8513bba563a20ea8953b91a4187a990ef6b3cc8d9a3556c1f4af81d",
+    "reason": "移除 Claimable 绑定后核对完整 XML 和重开的组件，标记仅绑定 Claimed，另一控制器的兄弟节点绑定不变。"
   },
   {
-    "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "id": "gear.display.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
-    "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
-    "reviewDigest": "aee918948a12418f52078966c6417f8070119c22751bd434ca3e2c21c7d919e7",
-    "reason": "保存回读只断言 Gear 类型为 look，未比较外观参数。"
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Display gear restricts the mark to the Claimed page",
+    "reviewDigest": "37b1350ec91585c8d77ece3dd884efac29ba4d3d57206c6f7c5ba6015baaacf0",
+    "reason": "严格解码 Unity 原生 Main_fui.bytes，标记的 Display Gear 指向第二个控制器，页面列表只有 23；不验证运行时显隐。"
+  },
+  {
+    "id": "gear.display.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Display gear restricts the mark to the Claimed page",
+    "reviewDigest": "95724d65354cc51f32fa161a13c709cd9bd175e5a703294a7956ed85639f2125",
+    "reason": "断言标记的绑定列表从 8,23 变成 23，既不含 Locked 也不含 Claimable；仅核对配置与编码。"
+  },
+  {
+    "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Look gear preserves alpha, rotation and touchability when grayed",
+    "reviewDigest": "96754b3d2994a93ebb32800ad70230a1c80fce438eaee8c0c15a04c62e8e3dea",
+    "reason": "回读 Look Gear 的绑定、三页和默认值，逐项核对透明度、旋转、灰态与可触摸性。"
+  },
+  {
+    "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Look gear preserves alpha, rotation and touchability when grayed",
+    "reviewDigest": "27df8bf7bc3206d2a950762032667e881909220f1215ee2db1b2ff043149cdc0",
+    "reason": "用 addGear 绑定图形的四项外观与交互字段，再用 updateGear 仅把 Claimed 改为灰态；保留可触摸性、旋转、透明度和其他页。"
+  },
+  {
+    "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Look gear preserves alpha, rotation and touchability when grayed",
+    "reviewDigest": "519c6a908d5e6231efea21810f3a07632f72d1465fefdb17037a5ec6b571426c",
+    "reason": "对照完整 XML 和重开的组件，核对全部四项字段与默认值，Locked 和 Claimed 均灰显但可触摸性不同。"
+  },
+  {
+    "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Look gear preserves alpha, rotation and touchability when grayed",
+    "reviewDigest": "3406f67fce29131980b9f5930e7c0dee5057804971e9cb2083f98f722d1f289e",
+    "reason": "严格解码 Unity 原生 Main_fui.bytes，比较 Look 三页及默认值的透明度、旋转、灰态、可触摸性；不是点击验证。"
+  },
+  {
+    "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Look gear preserves alpha, rotation and touchability when grayed",
+    "reviewDigest": "4468f7ae1b70b0618d59c38170a9e0dc3e9b6f7f7afce4b949006edffe2d80a3",
+    "reason": "同一控制器下同时断言灰态且不可触摸和灰态且可触摸，核对编辑、重开和二进制中的完整状态。"
+  },
+  {
+    "id": "gear.text.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Text gear distinguishes an empty page title from the default",
+    "reviewDigest": "8ebf85e51ce7e03922053aa86bc95f0a708d05c9eefe6df9a4eb17c34b646db3",
+    "reason": "回读标题的 Text Gear，核对 Locked 无覆盖、默认值未达成，以及 Claimable 和 Claimed 的两个独立标题与页面 ID。"
   },
   {
     "id": "gear.text.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
@@ -89,6 +173,27 @@
     "testRef": "packages/functions/test/intent-panel.test.ts#reward state and intro",
     "reviewDigest": "a67275dffff072b0051d085d5f4534659c64eb3510fd54997a0eabb9fcc25f6d",
     "reason": "核对按钮 Text Gear 的页面 ID 顺序和未达成、领取奖励、已领取三段文案。"
+  },
+  {
+    "id": "gear.text.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Text gear distinguishes an empty page title from the default",
+    "reviewDigest": "5806b4c7c8860e7c9d8f0ac6e12e49204ba97f465b163007a8bbbe74c453c4ba",
+    "reason": "仅将 Claimable 标题改为空串，核对完整 XML 和重开的组件，保留显式空串、未覆盖页的默认值与 Claimed 标题。"
+  },
+  {
+    "id": "gear.text.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Text gear distinguishes an empty page title from the default",
+    "reviewDigest": "835cecbe5b4a868764b912ffc3051f713d81714690c20f4d272a606ec96f2ffd",
+    "reason": "严格解码 Unity 原生 Main_fui.bytes，核对三页文本及默认值，并定位 Text 状态原始索引 65533（空串），区别于 65534（空引用）。"
+  },
+  {
+    "id": "gear.text.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-gears.integration.test.ts#Text gear distinguishes an empty page title from the default",
+    "reviewDigest": "f1db3b2a0881a13959bc7c208346057ae8e87e22ef40990e08d95250e18137c6",
+    "reason": "断言 41 未覆盖、8 显式为空、23 仍为已领取，核对序列化分隔符、重开值和发布包的空串编码。"
   },
   {
     "id": "gear.tween.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",

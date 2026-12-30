@@ -18,11 +18,11 @@ From the repository root, run `pnpm refs:verify`, then `node scripts/editor-matr
 
 | Target / publisher | Applicable cells | Verified | Gaps (including partial) | Partial |
 |---|---:|---:|---:|---:|
-| Unity / `native` | 1960 | 53 | 1907 | 7 |
+| Unity / `native` | 1960 | 70 | 1890 | 5 |
 | Unity / `official` | 1960 | 0 | 1960 | 0 |
 | Layabox / `native` | 21 | 1 | 20 | 3 |
 | CocosCreator / `native` | 14 | 1 | 13 | 2 |
-| Total | 3955 | 55 | 3900 | 12 |
+| Total | 3955 | 72 | 3883 | 10 |
 
 In a temporary Unity-format project, a test uses `replaceResourceBytes` to replace one PNG of the same dimensions, retaining its ID and path. It checks the originals after a staged write failure, retries the save, compares every file byte for byte and reopens the project.
 
@@ -31,6 +31,8 @@ For `project.saveAll`, a Unity/native test edits two component documents separat
 Neither saving all documents nor isolating two project sessions proves `project.save`. Saving the current document remains unverified. A test must edit two documents in one project, save and independently reread just one, and preserve both the other document’s pending edit and its original file bytes.
 
 For `history.undo` and `history.redo`, only edit and save-and-reread have partial Unity/native evidence. Tests use `runAuthoring` in `save` mode to commit title changes to two components in sequence. `recover` undoes and redoes the second project commit. Byte comparisons and fresh project reads confirm the first edit survives. It cannot undo the first commit while leaving the second in place, so this does not establish per-document history. An immediate redo retry with the same ID succeeds without another write. A new commit after undo invalidates that redo. Both operations refuse to overwrite a manual change to the target file.
+
+Four Unity/native tests use `addGear` and `updateGear` on a three-state panel, reopen the project and decode `Main_fui.bytes`. Text distinguishes an explicit empty string from a page using the default title. Display binds only Claimed. Look checks alpha, rotation, grayed and touchable separately. Color changes one page’s fill while preserving the outline. The tests also check page IDs and siblings. Publication here verifies binary data only, not runtime visibility, rendering, clicks, agent use or official publication.
 
 Public fixtures check controller, per-page text and entrance easing edits on the reward panel. The new popup test saves and rereads the nine-slice grid, single-page title color and entrance/exit timelines. The selected-package tests reread Layabox `Basic.fui` and parse the cross-package dependency in CocosCreator `Main.bin`. Neither proves unrelated packages were untouched, so publication remains partial. These tests do not establish engine visuals, clicks or results for another publisher.
 
