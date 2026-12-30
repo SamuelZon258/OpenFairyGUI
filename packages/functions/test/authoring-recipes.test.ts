@@ -467,6 +467,140 @@ function buttonDefinition(source: UamProject) {
 	return button.component;
 }
 
+for (const writer of ['gear', 'owner track', 'title track'])
+	test(`Button Text ${writer} blocks reward captions and title state edits but not independent discovery`, (t) => {
+		const source = project();
+		const request = input(source).compose().request;
+		const added = apply(t, source, request);
+		const states = { rewardState: { Claimable: { 'claimButton.title': 'Collect' } } };
+		const patch = { component: 'UI/Popup', states };
+		t.is(compileIntent(added, patch).operations[0]?.kind, 'updateGear');
+		const template = panel(added).component;
+		for (const current of [source, added]) {
+			const button = buttonDefinition(current);
+			const title = button.displayList[0];
+			if (writer === 'gear') {
+				button.controllers = [
+					{
+						...template.controllers[0],
+						name: 'button',
+						pages: [
+							{ id: '0', name: 'up', remark: '' },
+							{ id: '1', name: 'over', remark: '' },
+						],
+					},
+				];
+				const text = template.displayList
+					.find((n) => n.name === 'claimButton')!
+					.gears.find((g) => g.kind === 'text')!;
+				title.gears = [
+					{
+						...text,
+						controllerName: 'button',
+						states: [
+							{ pageId: '0', value: { text: 'Up' } },
+							{ pageId: '1', value: { text: 'Over' } },
+						],
+					},
+				];
+			} else {
+				const intro = template.transitions[0];
+				button.transitions = [
+					{
+						...intro,
+						autoPlay: true,
+						items: [
+							{
+								...intro.items[0],
+								actionType: TransitionActionType.Text,
+								targetNodeId: writer === 'owner track' ? '' : title.id,
+								tween: false,
+								startValue: ['Override'],
+								endValue: [],
+								duration: 0,
+							},
+						],
+					},
+				];
+			}
+		}
+		const before = structuredClone({ source, added });
+		const data = input(source);
+		const action = data.index.resources.find((r) => r.identity.resourceId === 'button')!;
+		t.true(action.capabilities.includes('button'));
+		t.true(action.capabilities.includes('titleColor'));
+		t.false(action.capabilities.includes('title'));
+		t.is(data.compose().request.component, '');
+		t.true(data.compose().blockers.some((b) => b.target === 'action'));
+		for (const plan of [compileIntent(source, request), compileIntent(added, patch)]) {
+			t.deepEqual(plan.operations, []);
+			t.true(plan.blockers.length > 0);
+		}
+		t.deepEqual({ source, added }, before);
+	});
+
+for (const role of ['title', 'claimButton'])
+	test(`popup refuses hidden ${role} and restrictive display bindings without changing artist visibility`, (t) => {
+		const source = project();
+		const added = apply(t, source, input(source).compose().request);
+		const current = role === 'title' ? source : added;
+		const owner = role === 'title' ? buttonDefinition(current) : panel(current).component;
+		const node = owner.displayList.find((n) => n.name === role)!;
+		const controller = panel(added).component.controllers[0];
+		if (role === 'title') owner.controllers = [structuredClone(controller)];
+		function compose() {
+			const data = input(current);
+			if (role === 'claimButton') {
+				data.popup.resourceId = panel(current).id;
+				data.popup.childIds = Object.fromEntries(owner.displayList.map((n) => [n.name, n.id]));
+			}
+			return data.compose();
+		}
+		function blocked() {
+			const before = structuredClone(current);
+			const result = compose();
+			t.true(result.blockers.some((b) => b.target === 'action'));
+			t.is(result.request.component, '');
+			t.deepEqual(current, before);
+		}
+		t.deepEqual(compose().blockers, []);
+		node.visible = false;
+		blocked();
+		node.visible = true;
+		const display = {
+			kind: 'display' as const,
+			name: '',
+			controllerName: controller.name,
+			visibleOnPageIds: [controller.pages[0].id],
+		};
+		node.gears.push(display);
+		blocked();
+		display.visibleOnPageIds = controller.pages.map((p) => p.id);
+		t.deepEqual(compose().blockers, []);
+		display.visibleOnPageIds = [];
+		t.deepEqual(compose().blockers, []);
+	});
+
+test('replay surveys missing grid and child confirmation independently even with unresolved candidates', (t) => {
+	const source = project();
+	const next = apply(t, source, input(source).compose().request);
+	const replay = input(next);
+	replay.popup.resourceId = panel(next).id;
+	delete replay.popup.grid;
+	for (const stale of [false, true]) {
+		if (stale) replay.popup.button.selection.key.digest = 'old';
+		const result = replay.compose();
+		t.is(result.request.component, '');
+		t.deepEqual(result.blockers.map((b) => `${b.code}:${b.target}`).sort(), [
+			...(stale ? ['invalid_popup:action'] : []),
+			'invalid_popup:childIds',
+			'shared_scope:bg',
+		]);
+		replay.popup.childIds = Object.fromEntries(panel(next).component.displayList.map((n) => [n.name, n.id]));
+		replay.popup.childIds.claimButton = 'wrong';
+	}
+});
+
 test('owner Color tracks on shared Button prevent capability, popup creation and local page edits', (t) => {
 	const source = project();
 	const added = apply(t, source, input(source).compose().request);

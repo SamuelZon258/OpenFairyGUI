@@ -265,6 +265,13 @@ export function nativeMember(
 			field,
 		);
 		if ('code' in child) return child.code === 'ambiguous' ? child : false;
+		if (
+			field === 'title' &&
+			resource.component.properties.extensionType === 'Button' &&
+			(child.gears.some((gear) => gear.kind === 'text') ||
+				titleTrack(resource.component, child.id, TransitionActionType.Text))
+		)
+			return false;
 		if (field === 'title' ? ['text', 'richText', 'textInput'].includes(child.kind) : child.kind === 'loader')
 			return true;
 		source = componentDefinition(project, pkg.id, child);
@@ -272,10 +279,17 @@ export function nativeMember(
 	return false;
 }
 
+// GButton forwards both owner writes and direct-child writes to the same title.
+function titleTrack(component: UamComponentModel, id: string, type: TransitionActionType) {
+	return component.transitions.some((tr) =>
+		tr.items.some((item) => (item.targetNodeId === id || item.targetNodeId === '') && item.actionType === type),
+	);
+}
+
 /** GButton forwards Color to its title. Require a direct text owner without competing color writers. */
 export function titleColorSource(resource?: UamResource) {
 	if (resource?.kind !== 'component' || resource.component.properties.extensionType !== 'Button') return;
-	const { displayList, transitions } = resource.component;
+	const { displayList } = resource.component;
 	const titles = displayList.filter((n) => n.name === 'title');
 	const title = titles[0];
 	if (
@@ -285,13 +299,7 @@ export function titleColorSource(resource?: UamResource) {
 		!!title.id &&
 		displayList.filter((n) => n.id === title.id).length === 1 &&
 		!title.gears.some((g) => g.kind === 'color') &&
-		!transitions.some((tr) =>
-			tr.items.some(
-				(item) =>
-					(item.targetNodeId === title.id || item.targetNodeId === '') &&
-					item.actionType === TransitionActionType.Color,
-			),
-		)
+		!titleTrack(resource.component, title.id, TransitionActionType.Color)
 	)
 		return title;
 }

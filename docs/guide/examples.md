@@ -233,6 +233,6 @@ pnpm pack:check --artifacts .release
 
 成功后自动删除检查器创建的临时目录；失败保留现场并打印路径。`pnpm pack:check --keep` 可以保留成功现场。安装需要 registry 和匹配 Chromium 的网络或缓存；浏览器下载失败/启动失败不算通过。Playwright 与 Chromium 安装版本绑定，见 [浏览器安装说明](https://playwright.dev/docs/browsers)。默认不安装系统依赖；Linux CI 显式使用 `--browser-deps` 安装 Chromium 所需系统包（可能需要 sudo），Windows 忽略该系统依赖选项。浏览器缓存位于仓库外，不随消费者临时目录删除。
 
-这些检查证明包入口、类型、Node 工作流及真实 Chromium 存储页面行为，不证明本地目录权限、完整编辑器 UI、所有图片格式或全部发布/恢复格式。项目测试与用户示例分别维护；本页八个示例均纳入消费者验证。
+这些检查证明包入口、类型、Node 工作流及真实 Chromium 存储页面行为，不证明本地目录权限、完整编辑器 UI、所有图片格式或全部发布/恢复格式。项目测试与用户示例分别维护；本页八个 Node 示例和一个浏览器示例均纳入消费者验证。
 
 验证入口和 CI 范围见[开发指南](./development.md)，产品入口见[包与工具](./packages.md)。

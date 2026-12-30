@@ -617,7 +617,7 @@ test('same source across hosts: CLI bin and opt-in MCP prepare only the register
 		confidence: 1,
 		version: 'v1',
 	};
-	const input = { kind: 'screenshot' as const, sourceId: 'demo' };
+	const input = { kind: 'screenshot' as const, sourceId: '𐐀'.repeat(96) };
 	const manifest = {
 		version: 'v1',
 		digest: 'a'.repeat(64),
@@ -639,13 +639,24 @@ test('same source across hosts: CLI bin and opt-in MCP prepare only the register
  const source=${JSON.stringify({ input, manifest })};
  source.provider={async inspect(){return source.manifest},async read(){return [${JSON.stringify(layer)}]}};
  grantDesign(source,[],()=>true);
- globalThis[Symbol.for('openfairygui.cli.designHost')]={sources:new Map([['demo',source]])};`,
+ globalThis[Symbol.for('openfairygui.cli.designHost')]={sources:new Map([[source.input.sourceId,source]])};`,
 	);
-	const run = spawnSync(
-		process.execPath,
-		['--import', pathToFileURL(preload).href, path.resolve('packages/cli/bin/cli.cjs'), 'design', 'demo', '--json'],
-		{ encoding: 'utf8' },
-	);
+	const runDesign = (sourceId: string) =>
+		spawnSync(
+			process.execPath,
+			[
+				'--import',
+				pathToFileURL(preload).href,
+				path.resolve('packages/cli/bin/cli.cjs'),
+				'design',
+				sourceId,
+				'--json',
+			],
+			{ encoding: 'utf8' },
+		);
+	const tooLong = '𐐀'.repeat(97);
+	t.is(runDesign(tooLong).status, 2);
+	const run = runDesign(input.sourceId);
 	t.is(run.status, 0, run.stdout + run.stderr);
 	const cli = JSON.parse(run.stdout);
 	t.like(cli, { command: 'design', success: true, result: { status: 'prepared', layers: [layer] } });
@@ -667,7 +678,7 @@ test('same source across hosts: CLI bin and opt-in MCP prepare only the register
 	const missing = { input: { ...input, sourceId: 'other' }, manifest };
 	grantDesign(missing, [], () => true);
 	const sources = new Map<string, import('@openfairygui/backend/node').DesignSource>([
-		['demo', source],
+		[input.sourceId, source],
 		['other', missing],
 	]);
 	for (const enabled of [false, true]) {
@@ -681,27 +692,31 @@ test('same source across hosts: CLI bin and opt-in MCP prepare only the register
 			if (!tool) continue;
 			t.truthy(tool.outputSchema);
 			t.deepEqual(Object.keys(tool.inputSchema.properties ?? {}), ['sourceId']);
+			t.like(tool.inputSchema.properties, { sourceId: { minLength: 1, maxLength: 96 } });
 			const call = (args: Record<string, unknown>) => client.callTool({ name, arguments: args });
+			const invalid = await call({ sourceId: tooLong });
+			t.true(invalid.isError);
+			t.is(invalid.structuredContent, undefined);
 			for (const args of [
 				{ sourceId: '../x' },
 				{ sourceId: 'https://example.invalid' },
 				{ sourceId: 'unknown' },
 				{ sourceId: 'other' },
-				{ sourceId: 'demo', grant: true },
-				{ sourceId: 'demo', provider: 'x' },
+				{ sourceId: input.sourceId, grant: true },
+				{ sourceId: input.sourceId, provider: 'x' },
 			])
 				t.true((await call(args)).isError);
 			t.is(calls, 0);
-			const result = await call({ sourceId: 'demo' });
+			const result = await call({ sourceId: input.sourceId });
 			t.falsy(result.isError, JSON.stringify(result));
 			t.deepEqual(result.structuredContent, cli.result);
 			source.provider = { ...source.provider };
 			grantDesign(source, [], () => true);
-			t.true((await call({ sourceId: 'demo' })).isError);
+			t.true((await call({ sourceId: input.sourceId })).isError);
 			const replacement = { ...source };
 			grantDesign(replacement, [], () => true);
-			sources.set('demo', replacement);
-			t.true((await call({ sourceId: 'demo' })).isError);
+			sources.set(input.sourceId, replacement);
+			t.true((await call({ sourceId: input.sourceId })).isError);
 			t.is(calls, 1);
 		} finally {
 			await client.close();

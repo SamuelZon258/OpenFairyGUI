@@ -240,6 +240,11 @@ export function composePopup(
 			);
 	}
 	const claim = selected(index, packageId, binding.button);
+	const title =
+		claim &&
+		index.components
+			.find((s) => same(s.identity, claim.identity))
+			?.children.find((child) => child.name === 'title');
 	const color = button.style?.color;
 	if (
 		!claim ||
@@ -247,6 +252,8 @@ export function composePopup(
 		claim.buttonMode !== ButtonMode.Common ||
 		!claim.capabilities.includes('title') ||
 		!claim.capabilities.includes('titleColor') ||
+		!title?.unrestrictedDisplay ||
+		existing?.children.some((child) => child.name === 'claimButton' && !child.unrestrictedDisplay) ||
 		claim.size?.[0] !== button.bounds[2] ||
 		claim.size[1] !== button.bounds[3] ||
 		button.asset ||
@@ -324,33 +331,33 @@ export function composePopup(
 		} catch {
 			invalid(bg.id);
 		}
-	if (blockers.length || !pkg || !grid || !background || !first || !claim || !marker || typeof color !== 'string')
-		return stop();
 	const children = existing?.children ?? [];
 	const ordered = children.filter((child) => names.includes(child.name));
 	if (children.length || childIds) {
-		const resources = [background, first, first, first, claim, marker];
+		const resources = [background, first, second, third, claim, marker];
 		if (
 			!childIds ||
 			names.some((n, i) => {
 				const matches = children.filter((child) => child.name === n),
-					node = matches[0];
+					node = matches[0],
+					resource = resources[i];
 				return (
 					matches.length !== 1 ||
 					ordered[i] !== node ||
 					!node.id ||
 					children.filter((child) => child.id === node.id).length !== 1 ||
 					node.id !== childIds[n] ||
-					node.kind !== resources[i].kind ||
-					node.packageId !== resources[i].identity.packageId ||
-					node.resourceId !== resources[i].referenceId
+					(resource &&
+						(node.kind !== resource.kind ||
+							node.packageId !== resource.identity.packageId ||
+							node.resourceId !== resource.referenceId))
 				);
 			})
-		) {
+		)
 			invalid('childIds');
-			return stop();
-		}
 	}
+	if (blockers.length || !pkg || !grid || !background || !first || !claim || !marker || typeof color !== 'string')
+		return stop();
 	const position = ([x, y]: DesignLayer['bounds']) => ({ x, y });
 	const page = (title: string, enabled: boolean, claimed = false) => ({
 		'@claimButton.title': title,

@@ -1,4 +1,4 @@
-import { ButtonMode, TransitionActionType } from '@openfairygui/core';
+import { ButtonMode, parseURL, TransitionActionType } from '@openfairygui/core';
 import {
 	validateUamReferences,
 	type UamComponentModel,
@@ -52,6 +52,9 @@ export interface IndexedResource {
 	/** One entry per resolved reference, including repeated uses by one component. */
 	dependencies: ResourceIdentity[];
 	consumers: ResourceIdentity[];
+	settingsReferenceCount: number;
+	/** Cross-package cycle edges, excluding proven native external font fields. */
+	packageDependencies: string[];
 }
 
 type Frequency<T> = { value: T; count: number }[];
@@ -66,7 +69,14 @@ export interface ProjectIndex {
 		controllers: (Pick<UamControllerModel, 'name' | 'homePageType' | 'homePage'> & {
 			pages: { id: string; name: string }[];
 		})[];
-		children: { id: string; name: string; kind: UamDisplayNode['kind']; resourceId?: string; packageId?: string }[];
+		children: {
+			id: string;
+			name: string;
+			kind: UamDisplayNode['kind'];
+			unrestrictedDisplay: boolean;
+			resourceId?: string;
+			packageId?: string;
+		}[];
 	}[];
 	resources: IndexedResource[];
 	style: { font?: string; fontSize?: number; color?: string };
@@ -240,6 +250,8 @@ function describe(project: UamProject, source: Source): IndexedResource {
 		restrictions: [],
 		dependencies: [],
 		consumers: [],
+		settingsReferenceCount: 0,
+		packageDependencies: [],
 	};
 	const size = resource.kind === 'component' ? resource.component.size : resource.dimensions;
 	if (size && [size.width, size.height].every((n) => Number.isFinite(n) && n > 0))
@@ -358,6 +370,10 @@ function visitComponentUrls(
 			}
 }
 
+function externalFont(resource: UamResource) {
+	return resource.kind === 'font' && /\.(?:ttf|ttc|otf)$/i.test(resource.fileName ?? '');
+}
+
 // This is a source index, not a publish-only scan: retain saved Gear pages, overrides,
 // list items and transition endpoints even when the current page does not display them.
 function references(project: UamProject, sources: Source[], resources: IndexedResource[]) {
@@ -375,10 +391,23 @@ function references(project: UamProject, sources: Source[], resources: IndexedRe
 		if (index !== undefined && index >= 0 && sources[index].resource.id === resourceId)
 			sources[index].restrictions.add('invalid_reference');
 	}
+	// Settings have no resource owner. Count only exact resolved URLs, not their paths or surrounding data.
+	const settings = new Set<object>([project.settings]);
+	for (const object of settings) {
+		for (const { value } of Object.values(Object.getOwnPropertyDescriptors(object))) {
+			if (value && typeof value === 'object' && !ArrayBuffer.isView(value)) settings.add(value);
+			if (typeof value !== 'string' || !value.startsWith('ui://')) continue;
+			const match = resolveResource(project, value);
+			if ('code' in match) continue;
+			const index = targets.get(key(match.pkg.id, match.resource.id));
+			if (index !== undefined && index >= 0) resources[index].settingsReferenceCount++;
+		}
+	}
 	const parents = sources.map((): number[] => []);
 	for (const [i, { pkg, resource, restrictions }] of sources.entries()) {
 		const owner = resources[i];
-		function link(packageId: string, id: string) {
+		const packages = new Set<string>();
+		function link(packageId: string, id: string, externalFontField = false) {
 			const index = targets.get(key(packageId, id));
 			if (!id || index === undefined || index < 0) {
 				restrictions.add('unresolved_dependency');
@@ -386,6 +415,7 @@ function references(project: UamProject, sources: Source[], resources: IndexedRe
 			}
 			const target = resources[index];
 			if (packageId !== pkg.id && !target.crossPackage) restrictions.add('private_dependency');
+			if (packageId !== pkg.id && !externalFontField) packages.add(packageId);
 			owner.dependencies.push(target.identity);
 			target.consumers.push(owner.identity);
 			parents[index].push(i);
@@ -422,7 +452,13 @@ function references(project: UamProject, sources: Source[], resources: IndexedRe
 				if ('code' in match)
 					restrictions.add(match.code === 'ambiguous' ? 'ambiguous_dependency' : 'unresolved_dependency');
 				else {
-					const target = link(match.pkg.id, match.resource.id);
+					// Native publication replaces an exact ID URL in a font field with the family name.
+					const font = expected?.[0] === 'font' && externalFont(match.resource) && parseURL(url);
+					const target = link(
+						match.pkg.id,
+						match.resource.id,
+						!!font && font.packageId === match.pkg.id && font.resourceId === match.resource.id,
+					);
 					if (target && expected && !expected.includes(target.kind)) restrictions.add('invalid_reference');
 				}
 			});
@@ -430,12 +466,13 @@ function references(project: UamProject, sources: Source[], resources: IndexedRe
 			const texture = resource.metadata?.textureId;
 			if (typeof texture === 'string' && texture) link(pkg.id, texture);
 			// The complete glyph dependency set is in the .fnt bytes, outside this projection.
-			if (!/\.(?:ttf|ttc|otf)$/i.test(resource.fileName ?? '')) restrictions.add('glyphs_unverified');
+			if (!externalFont(resource)) restrictions.add('glyphs_unverified');
 		} else if (resource.kind === 'spine' || resource.kind === 'dragonBones') {
 			const ids = resource.metadata?.requireIds;
 			if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) for (const id of ids) link(pkg.id, id);
 			else restrictions.add('unresolved_dependency');
 		}
+		owner.packageDependencies = [...packages].sort();
 	}
 	// Remove leaves first. Remaining nodes are cycles or depend on them. Iterative even on deep graphs.
 	const remaining = resources.map((r) => r.dependencies.length);
@@ -449,6 +486,20 @@ function references(project: UamProject, sources: Source[], resources: IndexedRe
 		if (remaining[i]) source.restrictions.add('dependency_cycle');
 		resources[i].restrictions = [...source.restrictions].sort();
 	}
+}
+
+// Look/Text Gears cannot undo a hidden base or a Display binding that excludes a page.
+function unrestrictedDisplay(component: UamComponentModel, node: UamDisplayNode): boolean {
+	return (
+		node.visible &&
+		node.gears.every((gear) => {
+			if ((gear.kind !== 'display' && gear.kind !== 'display2') || !gear.visibleOnPageIds.length) return true;
+			const controller = component.controllers.find((c) => c.name === gear.controllerName);
+			return (
+				!!controller?.pages.length && controller.pages.every((page) => gear.visibleOnPageIds.includes(page.id))
+			);
+		})
+	);
 }
 
 /** Pure projection of a readable snapshot. Only the host can attest to the supplied digest. */
@@ -527,6 +578,7 @@ export function indexProject(project: UamProject, { projectId, branch, digest }:
 							id: node.id,
 							name: node.name,
 							kind: node.kind,
+							unrestrictedDisplay: unrestrictedDisplay(resource.component, node),
 							...('resource' in node && {
 								resourceId: node.resource.resourceId,
 								packageId: node.resource.packageId || pkg.id,

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { prepareAssets, findReuse, type DesignLayer, type DesignInput, type AssetOffer } from '@openfairygui/functions';
-import test from 'ava';
+import test, { type ExecutionContext } from 'ava';
 import {
 	grantDesign,
 	createNodeBackendRuntime,
@@ -408,7 +408,7 @@ test('multi-asset revocation and source drift stop the next provider call; no pa
 	}
 });
 
-test('T1 project image wins over slice, never permits mutation and is revalidated on staged use', async (t) => {
+async function projectImage(t: ExecutionContext) {
 	const png = Buffer.from(
 		'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
 		'base64',
@@ -430,6 +430,36 @@ test('T1 project image wins over slice, never permits mutation and is revalidate
 	const projectHost = { ...host, branch: '' };
 	const query = { targetPackageId: 'bag00001', purpose: 'image' } as const;
 	const [{ key, identity, shared }] = findReuse(await readAuthoringIndex(root, projectHost), query);
+	return { root, projectHost, query, key, identity, shared };
+}
+
+test('one stale project selection blocks the batch without invalidating independent aliases', async (t) => {
+	const { root, projectHost, query, key, identity } = await projectImage(t);
+	for (const stale of ['first', 'second']) {
+		const f = fixture();
+		f.source.project = { projectPath: root, host: projectHost };
+		f.source.manifest.assets = ['first', 'second'];
+		f.source.manifest.offers = f.source.manifest.assets.map((asset) => ({
+			...icon,
+			asset,
+			source: 'project',
+			reuse: { query, selection: { identity, key: asset === stale ? { ...key, digest: 'expired' } : key } },
+		}));
+		f.grant();
+		const result = await f.run();
+		t.is(result.status, 'blocked');
+		t.deepEqual(result.layers, []);
+		t.deepEqual(result.assets, []);
+		t.deepEqual(f.calls, []);
+		t.deepEqual(
+			result.blockers.map((b) => `${b.code}:${b.target}`),
+			[`reuse_unavailable:${stale}`],
+		);
+	}
+});
+
+test('T1 project image wins over slice, never permits mutation and is revalidated on staged use', async (t) => {
+	const { root, projectHost, query, key, identity, shared } = await projectImage(t);
 	t.false(shared);
 	const f = fixture('screenshot', [{ ...layer, asset: 'gold' }]);
 	f.source.project = { projectPath: root, host: projectHost };
@@ -607,6 +637,29 @@ for (const boundary of ['read', 'acquire', 'release'] as const) {
 		}
 	});
 }
+
+test('free read preserves known questions on revocation during read without exposing layers or acquiring assets', async (t) => {
+	const f = fixture();
+	f.source.manifest.assets = ['absent'];
+	f.source.manifest.fonts = ['Missing'];
+	f.source.manifest.offers = [icon];
+	f.provider.read = async () => {
+		f.calls.push('read');
+		f.revoke();
+		return [{ ...layer, asset: 'gold' }];
+	};
+	f.grant();
+	const result = await f.run();
+	t.is(result.status, 'blocked');
+	t.deepEqual(result.layers, []);
+	t.deepEqual(result.assets, []);
+	t.deepEqual(f.calls, ['read']);
+	t.deepEqual(result.blockers.map((b) => `${b.code}:${b.target}`).sort(), [
+		'asset_missing:absent',
+		'font_missing:Missing',
+		'stale_design:design',
+	]);
+});
 
 test('free read preserves missing asset and font questions when the final source probe detects project-time drift', async (t) => {
 	const { host, root } = await authorFixture(t);

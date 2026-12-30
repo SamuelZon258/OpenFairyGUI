@@ -473,6 +473,7 @@ export type {
 	PreparedAsset,
 	AssetOffer,
 } from './runtime/design.js';
+export { designId } from '@openfairygui/functions';
 export { grantDesign, readPreparedAsset } from './services/design-intake.js';
 export function prepareDesign(input: DesignInput, host: DesignHost) {
 	return prepareNodeDesign(input, host, (path, project) =>

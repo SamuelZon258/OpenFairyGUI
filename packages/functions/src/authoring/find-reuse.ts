@@ -13,7 +13,7 @@ export interface ReuseQuery {
 	limit?: number;
 }
 
-export interface Candidate extends Omit<IndexedResource, 'consumers' | 'dependencies'> {
+export interface Candidate extends Omit<IndexedResource, 'consumers' | 'dependencies' | 'packageDependencies'> {
 	key: IndexKey;
 	referenceCount: number;
 	dependencyCount: number;
@@ -28,12 +28,11 @@ export interface Candidate extends Omit<IndexedResource, 'consumers' | 'dependen
 // Adding an edge from the target to any existing transitive consumer would close a package cycle.
 function consumingPackages(index: ProjectIndex, targetPackageId: string) {
 	const parents = new Map<string, Set<string>>();
-	for (const { identity, dependencies } of index.resources)
-		for (const dependency of dependencies) {
-			if (dependency.packageId === identity.packageId) continue;
-			const users = parents.get(dependency.packageId) ?? new Set<string>();
+	for (const { identity, packageDependencies } of index.resources)
+		for (const dependency of packageDependencies) {
+			const users = parents.get(dependency) ?? new Set<string>();
 			users.add(identity.packageId);
-			parents.set(dependency.packageId, users);
+			parents.set(dependency, users);
 		}
 	const consumers = new Set([targetPackageId]);
 	for (const id of consumers) for (const parent of parents.get(id) ?? []) consumers.add(parent);
@@ -63,7 +62,7 @@ export function findReuse(index: ProjectIndex, query: ReuseQuery): Candidate[] {
 	const consumersOfTarget = consumingPackages(index, targetPackageId);
 	const matches: Candidate[] = [];
 	const names = new Map<string, number>();
-	for (const { consumers, dependencies, ...resource } of index.resources) {
+	for (const { consumers, dependencies, packageDependencies: _, ...resource } of index.resources) {
 		if (resource.kind !== purpose || (name !== undefined && resource.name !== name)) continue;
 		const local = resource.identity.packageId === targetPackageId;
 		const restrictions = [...resource.restrictions];
@@ -93,12 +92,13 @@ export function findReuse(index: ProjectIndex, query: ReuseQuery): Candidate[] {
 			if (resource.buttonMode !== buttonMode) restrictions.push('button_mode_mismatch');
 			else reasons.push('button_mode');
 		}
+		const referenceCount = consumers.length + resource.settingsReferenceCount;
 		const candidate: Candidate = {
 			...resource,
 			key: index.key,
-			referenceCount: consumers.length,
+			referenceCount,
 			dependencyCount: dependencies.length,
-			shared: resource.exported || resource.referenceId !== resource.identity.resourceId || consumers.length > 0,
+			shared: resource.exported || resource.referenceId !== resource.identity.resourceId || referenceCount > 0,
 			usable: !restrictions.length,
 			ambiguous: false,
 			reasons,

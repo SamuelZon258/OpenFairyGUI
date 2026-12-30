@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import {
 	createNodeBackendRuntime,
+	designId,
 	prepareRegisteredDesign,
 	type DesignHost,
 	runAuthoring,
@@ -195,7 +196,8 @@ export function createOpenFairyGuiMcpServer(options: CreateOpenFairyGuiMcpServer
 				title: 'Prepare a registered design',
 				description:
 					'Prepare structured layers and staged asset metadata only. May use services explicitly approved by the host; never edits the project.',
-				inputSchema: z.strictObject({ sourceId: z.string().min(1).max(96) }),
+				// JSON Schema counts code points; Zod max() counts UTF-16 code units.
+				inputSchema: z.strictObject({ sourceId: z.string().min(1).refine(designId).meta({ maxLength: 96 }) }),
 				outputSchema: compactToolSchema(() => output, 'output'),
 				_meta: { 'openfairygui/contractDigest': CONTRACT_SNAPSHOT.digest },
 				annotations: {

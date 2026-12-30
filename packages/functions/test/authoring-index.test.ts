@@ -415,6 +415,61 @@ test('base reference must also preserve native member, button mode and instance 
 	t.false(find().usable);
 });
 
+function fontProject() {
+	const doc = new Document();
+	doc.getRoot().setProjectId('demo');
+	const action = doc.createComponent('Action').setId('act').setPath('/').setSize(64, 32).setExported(true);
+	action.addChild(doc.createGTextField('title').setId('title'));
+	doc.createPackage('Shared').setId('shared01').addResource(action);
+	doc.createPackage('Main')
+		.setId('main0001')
+		.addResource(doc.createFontResource('Custom').setId('font').setFileName('Custom.ttf'));
+	return liftDocumentToUamProject(doc);
+}
+
+test('settings-only references count as shared impact without a fabricated owner or retained settings', (t) => {
+	const project = fontProject();
+	project.settings.common = { font: 'ui://main0001font' };
+	project.settings.customProperties = { token: 'secret' };
+	const index = authoring.indexProject(project, key);
+	const fonts = { targetPackageId: 'main0001', purpose: 'font' as const };
+	const [font] = authoring.findReuse(index, fonts);
+	t.like(font, { referenceCount: 1, shared: true, settingsReferenceCount: 1 });
+	t.deepEqual(index.resources.find((r) => r.kind === 'font')?.consumers, []);
+	t.false(JSON.stringify(index).includes('secret'));
+	project.settings.common.font = 'Sans';
+	t.like(authoring.findReuse(authoring.indexProject(project, key), fonts)[0], {
+		referenceCount: 0,
+		shared: false,
+		settingsReferenceCount: 0,
+	});
+});
+
+test('external font links keep saved consumers but cannot alone create a published package cycle', (t) => {
+	const project = fontProject();
+	const action = project.packages[0].resources[0];
+	const font = project.packages[1].resources[0];
+	assert(action.kind === 'component' && font.kind === 'font');
+	const title = action.component.displayList[0];
+	assert(title.kind === 'text');
+	font.exported = true;
+	title.font = 'ui://main0001font';
+	for (const extension of ['ttf', 'TTC', 'otf']) {
+		font.fileName = `Custom.${extension}`;
+		const index = authoring.indexProject(project, key);
+		const [candidate] = authoring.findReuse(index, query);
+		t.deepEqual(index.resources.find((r) => r.kind === 'font')?.consumers, [candidate.identity]);
+		t.is(candidate.dependencyCount, 1);
+		t.true(candidate.usable, JSON.stringify(candidate.restrictions));
+	}
+	// A second, ordinary URL into the same package still contributes an edge.
+	title.text = title.font;
+	t.true(authoring.findReuse(authoring.indexProject(project, key), query)[0].restrictions.includes('package_cycle'));
+	title.text = '';
+	font.fileName = 'Custom.fnt';
+	t.true(authoring.findReuse(authoring.indexProject(project, key), query)[0].restrictions.includes('package_cycle'));
+});
+
 test('punctuation in explicit font families survives instead of yielding to observed text', (t) => {
 	const project = fixture();
 	for (const font of ['M+ 1p', 'Noto Sans (CJK)', "O'Brien & Co."]) {

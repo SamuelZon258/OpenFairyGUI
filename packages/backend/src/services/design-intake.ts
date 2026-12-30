@@ -8,6 +8,7 @@ import {
 	prepareAssets,
 	type AssetGrants,
 	type Blocker,
+	type DesignReuse,
 	type ProjectIndex,
 } from '@openfairygui/functions';
 import type {
@@ -216,7 +217,7 @@ export async function prepareNodeDesign(
 			};
 		}
 		let layers: DesignLayer[] = [];
-		async function checkProject() {
+		async function checkProject(unavailable?: Set<string>) {
 			const needed =
 				kind === 'component' || component || manifest.offers.some((offer) => offer.source === 'project');
 			if (!needed) return;
@@ -225,11 +226,19 @@ export async function prepareNodeDesign(
 			requireCurrent();
 			const index = await readIndex(project.projectPath, project.host);
 			requireCurrent();
-			if (component) await resolveNodeReuse(component.query, component.selection, async () => index);
+			// Keep the fresh index for independent survey questions. Rechecks still fail closed immediately.
+			async function verify(reuse: DesignReuse, target: string) {
+				try {
+					await resolveNodeReuse(reuse.query, reuse.selection, async () => index);
+				} catch (error) {
+					if (!unavailable) throw error;
+					unavailable.add(designId(target) ? target : 'asset');
+				}
+			}
+			if (component) await verify(component, 'project');
 			const required = new Set([...manifest.assets, ...layers.map((layer) => layer.asset)]);
 			for (const { source, asset, reuse } of manifest.offers) {
-				if (source === 'project' && required.has(asset) && reuse)
-					await resolveNodeReuse(reuse.query, reuse.selection, async () => index);
+				if (source === 'project' && required.has(asset) && reuse) await verify(reuse, asset);
 			}
 			return index;
 		}
@@ -249,6 +258,7 @@ export async function prepareNodeDesign(
 			requireCurrent();
 		}
 		let index: ProjectIndex | undefined;
+		const unavailable = new Set<string>();
 		if (approved) {
 			if (provider) {
 				try {
@@ -258,15 +268,18 @@ export async function prepareNodeDesign(
 				}
 			}
 			try {
-				index = await checkProject();
+				index = await checkProject(unavailable);
 			} catch {
-				blockers.push(
-					designQuestion('reuse_unavailable', 'project', 'Refresh the exact saved project selection.'),
-				);
+				unavailable.add('project');
 			}
 		}
 		const known = inspectAssets([], index, inventory);
-		if (blockers.length || !provider || (manifest.access.length && known.blockers.length))
+		for (const target of unavailable)
+			if (!known.blockers.some((b) => b.code === 'reuse_unavailable' && b.target === target))
+				blockers.push(
+					designQuestion('reuse_unavailable', target, 'Refresh the exact saved project selection.'),
+				);
+		if (unavailable.size || blockers.length || !provider || (manifest.access.length && known.blockers.length))
 			return designBlocked(...blockers, ...known.blockers);
 		try {
 			if (index) await checkSource();
@@ -282,7 +295,11 @@ export async function prepareNodeDesign(
 				...known.blockers,
 			);
 		}
-		requireCurrent();
+		try {
+			requireCurrent();
+		} catch {
+			return designBlocked(stale(), ...known.blockers);
+		}
 		const prepared = await prepareAssets(layers, index, inventory);
 		if (prepared.blockers.length) return designBlocked(...prepared.blockers);
 		await recheck();

@@ -307,6 +307,53 @@ test('existing-root alias transition sees only an earlier attachment in the same
 	refuse(t, project, conflict, 'gear_conflict');
 });
 
+test('mixed detach protects saved transition targets, not unrelated baseline problems or superseded tracks', async (t) => {
+	const { saved } = await reopen(
+		t,
+		apply(t, fixture(true), {
+			component,
+			transitions: { old: { ...fade, target: 'title' } },
+		}),
+	);
+	const [attach, add] = compileIntent(saved, {
+		component,
+		children: [{ name: 'mark', kind: 'text' }],
+		transitions: { blink: { ...fade, target: '@mark' } },
+	}).operations;
+	if (attach?.kind !== 'attachDisplayNode' || add?.kind !== 'addTransition') return t.fail();
+	const selector = { ...add.selector, transitionName: 'old' };
+	const detach = { kind: 'detachDisplayNode' as const, selector: { ...attach.selector, displayNodeId: 'n1' } };
+	const old = panel(saved).transitions[0];
+	t.is(old.items[0].targetNodeId, 'n1');
+	const update = { kind: 'updateTransition' as const, selector, transition: { ...add.transition, name: 'old' } };
+	const remove = { kind: 'removeTransition' as const, selector };
+	const batch = [attach, add, detach];
+	const before = structuredClone(saved);
+	for (const ops of [batch, [detach], [attach, add, { ...update, transition: old }, detach]]) {
+		t.true(validateTransactionSupport(saved, ops).some((i) => i.code === 'invalid_display_node_selector'));
+		t.throws(() => applyUamTransaction(saved, ops));
+	}
+	t.deepEqual(saved, before);
+	for (const change of [remove, update]) {
+		for (const ops of [
+			[attach, add, change, detach],
+			[...batch, change],
+		]) {
+			t.deepEqual(validateTransactionSupport(saved, ops), []);
+			const next = panel(applyUamTransaction(saved, ops));
+			t.false(next.displayList.some((n) => n.id === 'n1'));
+			t.deepEqual(
+				next.transitions.map((tr) => tr.name),
+				change === remove ? ['blink'] : ['old', 'blink'],
+			);
+			t.true(next.transitions.every((tr) => tr.items[0].targetNodeId === attach.node.id));
+		}
+	}
+	old.items[0].targetNodeId = 'alreadyMissing';
+	t.deepEqual(validateTransactionSupport(saved, batch), []);
+	t.is(panel(applyUamTransaction(saved, batch)).transitions[0].items[0].targetNodeId, 'alreadyMissing');
+});
+
 test('shared scale9 snapshot and instance tint are distinct, XML matches pinned Builder highlight_border and replays', async (t) => {
 	const project = fixture(true);
 	const original = structuredClone(image(project).image);

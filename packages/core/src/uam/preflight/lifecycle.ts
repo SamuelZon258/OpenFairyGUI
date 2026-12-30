@@ -407,7 +407,8 @@ export function validateLifecycleOperationPayloads(
 	const initialIssueCount = issues.length;
 	const rewrites = operations.some(isDisplayListRewriteOperation);
 	// A later detach must not orphan a retained track. A replacement or removal supersedes that check.
-	const retained = new Map<string, () => void>();
+	const retained = new Map<string, (() => void) | null>();
+	const savedTargets: (() => void)[] = [];
 	for (const [operationIndex, operation] of operations.entries()) {
 		if (
 			rewrites &&
@@ -417,7 +418,7 @@ export function validateLifecycleOperationPayloads(
 		) {
 			const { packageId, componentResourceId, transitionName } = operation.selector;
 			const key = JSON.stringify([packageId, componentResourceId, transitionName]);
-			if (operation.kind === 'removeTransition') retained.delete(key);
+			if (operation.kind === 'removeTransition') retained.set(key, null);
 			else {
 				const check = () =>
 					validateTransitionTargets(
@@ -1106,6 +1107,32 @@ export function validateLifecycleOperationPayloads(
 				}
 				break;
 			}
+			case 'detachDisplayNode': {
+				const { packageId, componentResourceId, displayNodeId } = operation.selector;
+				const owner = findComponentSpec(projected, operation.selector)!;
+				// Check only targets that existed before the batch, never unrelated baseline defects.
+				if (!findDisplayNodeSpec(project, operation.selector)) break;
+				for (const transition of owner.component.transitions) {
+					if (!transition.items.some((item) => item.targetNodeId === displayNodeId)) continue;
+					const key = JSON.stringify([packageId, componentResourceId, transition.name]);
+					savedTargets.push(() => {
+						if (
+							retained.has(key) ||
+							!findComponentPackageByIdentity(projected, owner) ||
+							owner.component.displayList.some((node) => node.id === displayNodeId)
+						)
+							return;
+						pushSupportIssue(
+							issues,
+							'invalid_display_node_selector',
+							`${operationPath}.selector.displayNodeId`,
+							`Transition "${describeValue(transition.name)}" still targets detached node "${describeValue(displayNodeId)}".`,
+							{ operationKind: operation.kind },
+						);
+					});
+				}
+				break;
+			}
 			case 'attachDisplayNode': {
 				const component = findComponentSpec(projected, operation.selector);
 				const node = component?.component.displayList.find((candidate) => candidate.id === operation.node.id);
@@ -1124,7 +1151,10 @@ export function validateLifecycleOperationPayloads(
 	}
 	if (issues.length === initialIssueCount) {
 		validateLifecycleReferenceChecks(projected, referenceChecks, issues);
-		if (operations.some((op) => op.kind === 'detachDisplayNode')) for (const check of retained.values()) check();
+		if (operations.some((op) => op.kind === 'detachDisplayNode')) {
+			for (const check of savedTargets) check();
+			for (const check of retained.values()) check?.();
+		}
 	}
 }
 
@@ -1176,7 +1206,9 @@ export function validateLifecycleBatchCompatibility(
 export function requiresSequentialDisplayProjection(operations: UamTransactionOperation[]): boolean {
 	const hasDisplayListRewrite = operations.some(isDisplayListRewriteOperation);
 	return (
-		operations.some((operation) => operation.kind === 'setDisplayNodeProps') ||
+		operations.some(
+			(operation) => operation.kind === 'setDisplayNodeProps' || operation.kind === 'detachDisplayNode',
+		) ||
 		operations.some(isLifecycleOperation) ||
 		operations.some(isResourceLifecycleOperation) ||
 		operations.some(isResourceFolderLifecycleOperation) ||
