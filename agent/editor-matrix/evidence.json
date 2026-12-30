@@ -7,6 +7,142 @@
     "reason": "Unity 类型的 UAM 工程将全局图集上限从 2048 改为 1024，提交后修改输入对象不影响结果。"
   },
   {
+    "id": "button.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "635637dc25de73a9e4d5bbc629561d5f2feac5a8973b5e9a12311423469b9a18",
+    "reason": "按名称从重读的 Demo5 包定位 ExtendedButton 定义，核对扩展类型为 Button，非普通组件或实例覆盖。"
+  },
+  {
+    "id": "button.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "78f94c3ce1d2000c05cf4d57cd863da761a3edede3f5aaa60cc686676acade84",
+    "reason": "将按钮定义写入 Unity 工程，检查 ExtendedButton.xml 的 Button 扩展节点；重新打开后定义仍为 Button，模式为 2。"
+  },
+  {
+    "id": "button.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish.test.ts#publish: binary output excludes unpublished image resources and preserves component extension type",
+    "reviewDigest": "339693831cb1ee76e94a50aae13dc21c4d561f99bffec108ca8810d4f49c4dea",
+    "reason": "原生发布 GhostPkg 并解析 GhostPkg_fui.bytes 的资源表，按 cmp_button 定位组件，其扩展字节为 12（Button），不是普通组件。"
+  },
+  {
+    "id": "button.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish.test.ts#publish: binary output excludes unpublished image resources and preserves component extension type",
+    "reviewDigest": "03293c430638aa70c3dee54b23aeae46d465f926bb6dda65057f46cd20a68be1",
+    "reason": "断言资源表中 cmp_button 的扩展字节严格等于 12；非组件项、普通组件或未发布该项均不能通过。"
+  },
+  {
+    "id": "button.mode.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "1b97bc14dbbc86d8772b250bf676e965d546f5809253d6100ad9a9cf69e2e3a0",
+    "reason": "从 Unity 工程重读 ExtendedButton 定义，核对扩展为 Button、getButtonMode() 为 2（Radio），不是 1（Check）。"
+  },
+  {
+    "id": "button.mode.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "d9de60552cd39ea759eac902f4deb1297e1995edb7c39a2cf6028217b262f8d2",
+    "reason": "把模式 2 写入 ExtendedButton.xml，检查 mode=\"Radio\" 后重新打开工程，按定义名核对模式仍为 2。"
+  },
+  {
+    "id": "button.mode.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "b9d4bc218d10650cdd48db5c8adcc4daf97f839644b12804af1eb180a56c5442",
+    "reason": "同时断言规范 XML 字面量 Radio 和重读枚举 2，避免写读两端都误用 Check 而相互抵消。"
+  },
+  {
+    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f"},
+    "testRef": "packages/core/test/read-project-component.test.ts#FairyGUI-Editor samples preserve component instance attrs and extension overlays",
+    "reviewDigest": "7b6096a8bde08699c729d0e283d7a1ebf49f6b93c0e4215a936825a14415612c",
+    "reason": "按 ID 读取 n23_ss7s 的 Button 覆盖标题“确定”；同源 n24_ss7s 的“取消”未断言，不能排除覆盖串到其他实例。"
+  },
+  {
+    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "641253471c65e8cf4e795156488b4d32c5c309790ac34d6fd2ebe4a00465b63c",
+    "reason": "写出 Host 的 Button 实例覆盖并重读 n0，标题“点我”和选中标题“已选”分别保留；只有一个按钮实例，不能排除同源实例被一并改写。"
+  },
+  {
+    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "13296c8913139f61ebdfc9f46718c21cf372b77a586d32bcbf6266e2dcc3e7ff",
+    "reason": "断言单个 n0 的普通标题和选中标题分别保留；没有第二个同源实例作对照，不能检出实例间标题污染。"
+  },
+  {
+    "id": "comboBox.direction.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "07ee831e7d1c1610b25a2dd8a33d939d4ed717c6b3700c72d348db58c80d1ad6",
+    "reason": "在重读的 Host 中按 n1 定位 ComboBox 实例，核对展开方向为 2（向下），不是 1（向上）。"
+  },
+  {
+    "id": "comboBox.direction.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "e54a31490a4b4b98dc5afd72c341e90262e816a7a1ba13c90d95baba18ce7467",
+    "reason": "将 ComboBox 实例方向 2 写入 Unity 工程，检查 Host.xml 中 direction=\"down\"，重新读取 n1 的方向仍为 2。"
+  },
+  {
+    "id": "comboBox.direction.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "c7df4a28d84802da5910f0ee421c4934c7a7aeea511dd9cff8a005f593077613",
+    "reason": "精确匹配 ComboBox 覆盖节点的 direction=\"down\" 并断言回读枚举为 2；上下方向写反不能通过。"
+  },
+  {
+    "id": "comboBox.dropdown.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "0df9fe3af2e8b3ea656041f8bb21b8336a6e5eed1d66f7a7b85a98deec7581e6",
+    "reason": "重读 ExtendedCombo 定义，核对类型 ComboBox 和非空 dropdown 字符串 ui://pkg005/dropdown；样例没有对应的弹出组件，未验证引用解析。"
+  },
+  {
+    "id": "comboBox.dropdown.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "867c9724d0e361a507616b0961f9cf490a3f80f8a1a3982910e19a9b02d0d5c7",
+    "reason": "核对 ExtendedCombo.xml 写出 dropdown=\"ui://pkg005/dropdown\" 且重读返回相同字符串；没有真实目标组件，不能确认重开后能解析。"
+  },
+  {
+    "id": "comboBox.dropdown.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "dbe144d95d02a98f7de1fae7c271e75a5e9a6fd31ce38521e62b866d12c86455",
+    "reason": "断言定义 XML 与重读的 dropdown 字符串均为 ui://pkg005/dropdown，可检出空串；未创建或解析弹出组件，未验证向导第二步。"
+  },
+  {
+    "id": "comboBox.item.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f"},
+    "testRef": "packages/core/test/read-project-component.test.ts#Builder package preserves ComboBox static item collection from source XML",
+    "reviewDigest": "bbfa90b6bfb4702eb36bbdcaaaec5071370a08585e6490cc6c4a11a7161c4324",
+    "reason": "从编辑器 Unity 工程 Builder/CreatePluginDialog 的 template 实例读取五个选项，按序比较每项的显示名、值和空图标。"
+  },
+  {
+    "id": "comboBox.item.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
+    "reviewDigest": "9a91a1cb3948d1bdb8ba9276943b563d6d303bde3974cba36cb73b290fe71b12",
+    "reason": "写入 Unity 工程并重读 Host/n1，逐项核对 A 对应 1 和图标 ui://pkg005/a，B 对应 2 且图标为空，顺序不变。"
+  },
+  {
+    "id": "comboBox.item.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f"},
+    "testRef": "packages/core/test/read-project-component.test.ts#Builder package preserves ComboBox static item collection from source XML",
+    "reviewDigest": "ab12cff66acfc5a5ce0a70cc0e62379c4ce4bb83ddfd092eddd5f788c91fce86",
+    "reason": "深比较五项数组，例如“空白(Lua)”对应 empty、“发布代码(TypeScript)”对应 code_ts；显示名和值互换不能通过。"
+  },
+  {
     "id": "component.hitTest.pixel", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
@@ -269,6 +405,49 @@
     "reason": "核对显式配套删除后控制器和 n0 的 Gear 数量均为零，不推断单独删除会自动清理引用。"
   },
   {
+    "id": "font.bitmap.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: font fileName and textureId survive package.xml write→read",
+    "reviewDigest": "28677e7826b573e16560ccea89daf67c74a1d58f42a69c8c66b97619bb4d676b",
+    "reason": "回读 Unity 工程的 FontPkg，按 FONT_RESOURCE 类型找到 DemoFont，核对文件名 DemoFont.fnt；不是仅有同包图片。"
+  },
+  {
+    "id": "font.bitmap.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/functions/test/publish-fonts.test.ts#official Unity font pairs retain glyph textures and engine font names when republished",
+    "reviewDigest": "51abf08c1ae5703d911f209c2aa67bdf94f557fd9fd1def7eb1f7ac5da0bd369",
+    "reason": "原生重发 Unity 样例 Basics，解码新包的 duef6m，断言为 FontResource 且有 10 个字形；每个字形的图片 ID 在原包和新包都有资源，在新包图集中也有条目。"
+  },
+  {
+    "id": "font.bitmap.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: font fileName and textureId survive package.xml write→read",
+    "reviewDigest": "f101b633adf90a3461d4e65ea28430f79379fe194fc7c4f2e747f2b4d16bdf9c",
+    "reason": "同包分别放入 img001 图片与 font001 字体，断言 package.xml 写出 DemoFont.fnt，并在重读后按字体类型核对资源名和文件名；只有图片不能通过。"
+  },
+  {
+    "id": "font.bitmap.texture", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: font fileName and textureId survive package.xml write→read",
+    "reviewDigest": "5b371405a702732e7ac174a5fcdb89bc3685c91cacf875916141015022d542f6",
+    "reason": "从 FontPkg 回读 DemoFont.fnt，核对 getTextureId() 为 img001；没有在回读包中按该 ID 查找并确认图片资源。"
+  },
+  {
+    "id": "font.bitmap.texture", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: font fileName and textureId survive package.xml write→read",
+    "reviewDigest": "fab78061969bcdb868317a75d1447741d9314c8748b56bb739cbcc11824de1d4",
+    "reason": "写出 texture=\"img001\" 后重开工程核对字体纹理 ID；未核对同包目标图片是否仍存在，不能排除悬空引用。"
+  },
+  {
+    "id": "font.bitmap.texture", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: font fileName and textureId survive package.xml write→read",
+    "reviewDigest": "4a9b2df16ea812c22f468d803aa49d48f83858aadaa177cf793b8ed982e940c2",
+    "reason": "检查 XML 的 texture 属性及回读字体的纹理 ID；未断言 img001 在回读包中解析为图片，目标丢失但 ID 保留仍能通过。"
+  },
+  {
     "id": "font.ttf.padding", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "unverified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#unrepresented resource attributes allow inspection but block clean, dirty and copied sessions",
@@ -471,6 +650,20 @@
     "testRef": "packages/backend/test/save-semantics.integration.test.ts#percentage XY source sessions remain fully editable and save all four coordinates",
     "reviewDigest": "d5d4d759b1ccaf2fbc58781515e92a792fe16c04ac854309841b9af028049874",
     "reason": "比较 80,45,0.25,0.25 和 160,90,0.5,0.5 及默认值 0,0,0,0；未断言 XY 类型、控制器和有序页面 ID，无法排除页面对调。"
+  },
+  {
+    "id": "group.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#group references validate against the projected component display list",
+    "reviewDigest": "627a76c6344ff4c9978f6de018bd997636dfa70c1ce1d1bc1307a48f0f15f5b1",
+    "reason": "先清空标题 n1 的 group，再从 cmp001 中移除 group-1；提交后组已消失，标题仍在且 group 为空。"
+  },
+  {
+    "id": "group.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#group references validate against the projected component display list",
+    "reviewDigest": "c2c1b05b77a72bf9ff7d8eba0971596fa0971060f3a2c0912e6d3fd0f2bb533e",
+    "reason": "仍有标题引用时单独移除组报 invalid_group_reference；同批解除引用后再移除，分别断言组不存在、标题未被删除。"
   },
   {
     "id": "history.redo", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
@@ -693,6 +886,55 @@
     "reason": "未找到 disableTrim 的配对工程 XML；合成分支样例只验证能定位并阻止有损保存，不证明缺省值、往返或发布裁剪行为。"
   },
   {
+    "id": "input.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
+    "reviewDigest": "7808a0ef9b8792fb428135bad1b51d4bbf746cbf712e70e61b5d4ea5fab474e4",
+    "reason": "重开 Unity 工程后按 n1 读取输入专属的提示 Search here、限制 A-Z 和最大长度 24；普通静态文本没有这些输入属性。"
+  },
+  {
+    "id": "input.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
+    "reviewDigest": "b86b12aede48072e0879cc9b5b19bcf9ff7fdf8084be047c460d096356a019b4",
+    "reason": "核对同一 text 标签含 input=\"true\" 和空正文，再按 n1 核对输入框专属属性；只写普通静态文本不能通过。"
+  },
+  {
+    "id": "input.prompt.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
+    "reviewDigest": "232a72bdd56def5371db996de2589d3e8e260efb1c43cac6d488c143683d58c8",
+    "reason": "重读 CanonicalAttrs 的输入框 n1，分别断言 getPromptText() 为 Search here、getText() 为空串，提示未充当输入内容。"
+  },
+  {
+    "id": "input.prompt.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
+    "reviewDigest": "99edbdbda235c1c784db278c5dd57e7bd6c6a36b57ab7d1eb953a674fad0f518",
+    "reason": "空输入框 n1 写出 prompt=\"Search here\" 与空 text，不写 promptText 属性；从工程重新读取后提示和正文仍分别为 Search here 和空串。"
+  },
+  {
+    "id": "input.prompt.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
+    "reviewDigest": "47693a6a6204e2e0b9c2fa6d5e19b392d9edc957d2877350d26252c925e594c1",
+    "reason": "同时检查 prompt 的规范拼写、input=\"true\" 标签的空 text 以及 n1 重读后的提示与正文，能检出提示误写成实际值。"
+  },
+  {
+    "id": "input.restrict.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
+    "reviewDigest": "8836cc336f21b02bb8c813e794490571def34b50b6c293bf1af1231b6843b98e",
+    "reason": "按 n1 读取输入框的非空字符限制 A-Z，另查 maxLength=24 和 keyboardType=2；只验证限制表达式。"
+  },
+  {
+    "id": "input.restrict.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
+    "reviewDigest": "3ffcdf9addb0e9a0f916597a6d74bc3157169e6dbaba4bbfdfbbb4c05d7ea2f6",
+    "reason": "Unity 输入框 n1 配置 A-Z，写入临时工程再从磁盘读取后 getRestrict() 仍为 A-Z；未模拟按键或判断运行时过滤。"
+  },
+  {
     "id": "list.item.title", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
@@ -804,6 +1046,230 @@
     "testRef": "packages/functions/test/publish.test.ts#publish: exports loader skeleton resources and dependency closure with editor-aligned naming",
     "reviewDigest": "3f83c12099e65a82119b161e45edf5726c766b5b2d5696310045f916e957584e",
     "reason": "原生发布 Loader，核对骨骼 nbcge、biss6 的文件映射并排除未用骨骼；未解码 Loader3D 节点 URL，不能排除误绑静态图。"
+  },
+  {
+    "id": "movieClip.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#ProjectReader and MovieClip replacement hydrate the complete typed JTA model with inverse support",
+    "reviewDigest": "4e07afff4a018e1bf24a92dbf8ff15675b62ff47d3f726986467ad87e062513c",
+    "reason": "从 Unity 临时工程按 ID 回读 movie100、movie101、movie102，逐个确认 kind 为 movieClip、尺寸为 96×72 且含帧和计时属性，不是图片。"
+  },
+  {
+    "id": "movieClip.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#ProjectReader and MovieClip replacement hydrate the complete typed JTA model with inverse support",
+    "reviewDigest": "b54baa739805c60f9d6a2c92de9be6cead8aabfdc9095a53dbbc94fc907fe72c",
+    "reason": "向可写包 pkg001 执行 addResource，核对 movieAdded 是 movieClip，按 JTA 覆盖过期快照得到 120×84 和两帧；只证资源创建，不验证纹理解码。"
+  },
+  {
+    "id": "movieClip.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#ProjectReader and MovieClip replacement hydrate the complete typed JTA model with inverse support",
+    "reviewDigest": "7f29150e7785330d2c98ff223ae68559c6fa5dc5e43d733a149d94ae6c317ebc",
+    "reason": "直接填入包的三个版本 JTA 经工程写读仍为 movieClip 并保留帧数据；另行 addResource 创建的 movieAdded 只在内存断言，未将其保存重开。"
+  },
+  {
+    "id": "movieClip.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish-verification.test.ts#JTA timeline and repeated texture coverage come from saved bytes, not the binary",
+    "reviewDigest": "c0113bffc339cf5436d234da71c2e575770cb0b6b4177c880cd5f783840f71df",
+    "reason": "向 Bag 直接加入含 PNG 的两帧 Repeat.jta，保存后原生发布；验包比对 movieClip 类型和帧序列，图集只含 loop_0 与 red。未发布 UAM addResource 的结果。"
+  },
+  {
+    "id": "movieClip.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#ProjectReader and MovieClip replacement hydrate the complete typed JTA model with inverse support",
+    "reviewDigest": "16c22f9d9e9c4c3de9cfe0dd8a2a0210f3719384e6150083a0f1473284841cc7",
+    "reason": "按新 ID 断言 addResource 产物为 movieClip 且有两帧；另断言截断 JTA 和负帧延迟被拒绝、输入不变。"
+  },
+  {
+    "id": "movieClip.delay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe MovieClip replacement, save, inverse, and invalid JTA keep session and storage atomic",
+    "reviewDigest": "18f4d9ad86fc67b2ce58864b8cf735b3782ef5bfbb2798550dc68a174abe1d8b",
+    "reason": "从 Unity 工程重读 movie001 的两帧，按不同矩形分别确认 addDelay 为 100 和 20 毫秒，不是统一延迟。"
+  },
+  {
+    "id": "movieClip.delay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe MovieClip replacement, save, inverse, and invalid JTA keep session and storage atomic",
+    "reviewDigest": "56ece2c450cb19e7d5ba4f607781dd853453040d86be21bfa6f2611b67470eb1",
+    "reason": "整体替换 JTA 后保存并逐字节核对，重读两帧附加延迟 100、20 毫秒；原动画仅一帧，未单选一帧修改并核对未选帧保持不变。"
+  },
+  {
+    "id": "movieClip.delay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish-verification.test.ts#JTA timeline and repeated texture coverage come from saved bytes, not the binary",
+    "reviewDigest": "49e68f7243b640fa5d68bef45264923bceb510f7232ebce3a62afe5181028d88",
+    "reason": "原生发布共用纹理的两帧 JTA，仅第二帧指定 delay=2；验包将二进制每帧的 addDelay 和图块引用与源 JTA 派生序列逐项比对。"
+  },
+  {
+    "id": "movieClip.delay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe MovieClip replacement, save, inverse, and invalid JTA keep session and storage atomic",
+    "reviewDigest": "6f20cda7540fb2fb0143402a3103ce2d7ccb75eea9d83844ae9b8beaca587536",
+    "reason": "逐帧断言 50 fps 下 delay=5、1 分别读为 100、20 毫秒，同时核对帧矩形和独立的轮次间隔，不验证单帧修改命令。"
+  },
+  {
+    "id": "movieClip.repeatDelay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe MovieClip replacement, save, inverse, and invalid JTA keep session and storage atomic",
+    "reviewDigest": "595f32f9788147ce932286f41882565d2c2c2a39ab53b4758c44436cf2b3beb1",
+    "reason": "从 movie001 回读片段级 repeatDelay=40 毫秒，分别核对两帧 addDelay=100、20 毫秒，回读帧数据中未叠加轮次间隔；未构造循环播放实例或验证轮次边界。"
+  },
+  {
+    "id": "movieClip.repeatDelay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe MovieClip replacement, save, inverse, and invalid JTA keep session and storage atomic",
+    "reviewDigest": "23dc5a468e1821dd55364c1212744be4858ce37118a9b17b9c3969ca6ffce6e8",
+    "reason": "整体替换 JTA 后保存并核对原始字节，独立重读得到 repeatDelay=40、interval=60 及两帧各自的附加延迟；未构造循环播放实例或验证轮次边界。"
+  },
+  {
+    "id": "movieClip.repeatDelay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe MovieClip replacement, save, inverse, and invalid JTA keep session and storage atomic",
+    "reviewDigest": "def95c8f1e02a14805f3f62215198ec1cb0a25e9d0cc4747d0c2f2e24a87ccec",
+    "reason": "定值断言 50 fps 的 JTA 中 repeatDelay=2 对应 40 毫秒，区别于帧间隔和两帧附加延迟；未构造循环播放实例或验证轮次边界。"
+  },
+  {
+    "id": "movieClip.smoothing.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#ProjectReader and MovieClip replacement hydrate the complete typed JTA model with inverse support",
+    "reviewDigest": "7a32579f988a6243fdeb43ca5e9eb1539a7c1833a90afebd9206627fc936251f",
+    "reason": "按 ID 回读含帧的 movie100、movie101、movie102，核对资源类型为 movieClip，平滑值分别为 true、true、false。"
+  },
+  {
+    "id": "movieClip.smoothing.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#ProjectReader and MovieClip replacement hydrate the complete typed JTA model with inverse support",
+    "reviewDigest": "440456707e58e8d398f1312d287af0b8b88b98c6f530e702956323fc7de9f67d",
+    "reason": "三个含帧 JTA 资源写出工程后独立重读，核对各动画资源的平滑值与帧数据均保留；未验证切换命令。"
+  },
+  {
+    "id": "movieClip.smoothing.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#ProjectReader and MovieClip replacement hydrate the complete typed JTA model with inverse support",
+    "reviewDigest": "745564bdf666cabb92423f15d912a1eae9705f6fb54898c4a698fab6044f98ff",
+    "reason": "逐个断言 movieClip 类型、帧矩形和 smoothing 布尔值，区分 movie102 的 false 与另两个资源的 true，非图片平滑属性。"
+  },
+  {
+    "id": "movieClip.speed.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe MovieClip replacement, save, inverse, and invalid JTA keep session and storage atomic",
+    "reviewDigest": "ed461517df73c093ff06e4e71f0b5399e22f79a060b617e3625c24520b9c1892",
+    "reason": "回读两帧动画 movie001 的 interval=60 毫秒，对应 JTA 的 fps=50、speed=3；核对的是动画资源而非时间轴属性。"
+  },
+  {
+    "id": "movieClip.speed.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe MovieClip replacement, save, inverse, and invalid JTA keep session and storage atomic",
+    "reviewDigest": "20ac7b5e14104ea81f426fa19a6277eb0c13d4b8ef93a9de821deb4a7319195b",
+    "reason": "整体替换两帧 JTA 并保存，核对文件字节相同；用新的 ProjectReader 重读动画资源，帧间隔仍为 60 毫秒。"
+  },
+  {
+    "id": "movieClip.speed.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe MovieClip replacement, save, inverse, and invalid JTA keep session and storage atomic",
+    "reviewDigest": "91d233c1b6aa1c9fbaf84de6990b5e76d47dffdd558b43da8de9f836f2eb64bf",
+    "reason": "断言两帧动画的非默认 speed=3 在 50 fps 下得到 interval=60 毫秒，与 repeatDelay=40 和各帧附加延迟区分；未单独修改速度。"
+  },
+  {
+    "id": "node.filter.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#common display and group properties survive transaction, save/reload, inverse, and invalid target checks",
+    "reviewDigest": "3bcce8bd01ca2ba4ae2b4a5a90dbf3bca2258cc11ba996659022b761f078a7a1",
+    "reason": "从临时工程回读已有文本 n1，核对 filter 为 color、filterData 为 1,0.5,0.25,1，另行核对 blendMode 为 add。"
+  },
+  {
+    "id": "node.filter.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#common display and group properties survive transaction, save/reload, inverse, and invalid target checks",
+    "reviewDigest": "f32abb7bdff7d309df717d527a4d3962fcc73175efdb5c19a8796c0096f8455d",
+    "reason": "对可见文本 n1 用 setDisplayNodeProps 同时指定颜色滤镜、参数与混合模式，提交并重读后核对三个字段。"
+  },
+  {
+    "id": "node.filter.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#common display and group properties survive transaction, save/reload, inverse, and invalid target checks",
+    "reviewDigest": "a8703c82291ebdf40b3915d81d2c43a6a0f0070d663f62ac5adffbf30103290a",
+    "reason": "写出并重读后核对 n1 的颜色滤镜和参数，再用原快照反向提交并二次重读，核对恢复到原值。"
+  },
+  {
+    "id": "node.filter.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#common display and group properties survive transaction, save/reload, inverse, and invalid target checks",
+    "reviewDigest": "8f8a666cf5f1d504a4e5ce72b617a2ba81e6d94d5f26d466139c8312e1010344",
+    "reason": "正向及逆向快照分别包含 blendMode、filter 与 filterData；只改变混合模式无法通过比较。未验证渲染效果。"
+  },
+  {
+    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/display-object-pivot.test.ts#all display node pivot/anchor variants survive XML and binary round-trips",
+    "reviewDigest": "ecd033293eb7a47eaf9a545b92d4013b4135de8e6e3f4c45e87d4e6af9b03218",
+    "reason": "手写 Unity XML 的九个非零轴心均启用 anchor，逐项核对两坐标与 true；未覆盖非零轴心且关闭锚点，不能排除按轴心推断锚点。"
+  },
+  {
+    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#setDisplayNodeProps preserves pivot and anchor through save/reload and inverse",
+    "reviewDigest": "588b9e22eabe0629c44dec8af558856df9827370d62340f4268109b15b3be8bd",
+    "reason": "对既有文本 n1 同时提交非零轴心与开启锚点，再同时重置两项；未验证保持非零轴心时独立关闭锚点。"
+  },
+  {
+    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#setDisplayNodeProps preserves pivot and anchor through save/reload and inverse",
+    "reviewDigest": "d87efe7b85c71289d354805847845182d28536cd68d8ba321ddd08799aa938d0",
+    "reason": "两次写出重开分别核对 (0.25,0.5)/true 和 (0,0)/false；未验证非零轴心与关闭锚点组合的独立保存回读。"
+  },
+  {
+    "id": "node.pivot.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/display-object-pivot.test.ts#all display node pivot/anchor variants survive XML and binary round-trips",
+    "reviewDigest": "c4ae459a1c7bbfd24a751460e345fe9204a659e4babb22fb346a9505b7c87c66",
+    "reason": "分别断言九个节点的 XML 轴心坐标和 anchor=true 并重读，但全部非零轴心均启用锚点，不能排除两者语义混用。"
+  },
+  {
+    "id": "node.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped size survive write→read",
+    "reviewDigest": "dfe803a34eb1045476b7f1962b874c8e7477c2785e5e121d2400ce3d6928efe5",
+    "reason": "回读 SizeAttrs，按 ID 分别核对九类子项宽高，包括文本 51×61、图形 71×81 和 Loader 131×141。"
+  },
+  {
+    "id": "node.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#Phase A transactions support common FairyGUI display node kinds for common props",
+    "reviewDigest": "b45c855db717305d6bfc58d260dd74571dbc13058d8240857e6190ac493c71ef",
+    "reason": "对显示列表中已有的八个节点按 ID 提交 setDisplayNodeProps.size，按序逐项核对宽 200+i、高 40+i，不以缩放代替尺寸。"
+  },
+  {
+    "id": "node.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped size survive write→read",
+    "reviewDigest": "de9147a796d40244a06690219d92353b7557857495fb630cfb01039d2aa46028",
+    "reason": "逐标签检查九个非对称 size 的 XML 值，重新打开工程，按相同 ID 分别断言 getWidth 和 getHeight。"
+  },
+  {
+    "id": "node.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#Phase A transactions support common FairyGUI display node kinds for common props",
+    "reviewDigest": "6e123843e225a255e28672230a31fb9ba5b22017f4abb4066cb861a7b0a0288d",
+    "reason": "逐个按原 ID 和类型找到事务结果，直接比较 size 的宽高；仅更新 scale 会保留旧尺寸，无法通过。"
+  },
+  {
+    "id": "node.visible.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-parity.test.ts#both routes clear instance overlays and preserve explicit empty, false and zero values",
+    "reviewDigest": "3dd7238ba84f413c0a107a6073fed58e0b91da16c5b2c40f0adf010cea8eadac",
+    "reason": "对原可见文本 n1 用 setDisplayNodeProps 指定 visible=false，同时清空文字并设 alpha=0；提交后直接断言 visible 为 false。"
+  },
+  {
+    "id": "node.visible.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-parity.test.ts#both routes clear instance overlays and preserve explicit empty, false and zero values",
+    "reviewDigest": "ac1492dd3ebf852274d3ad17dfba86c742494e26f3e97f1d6fa6595e3ebacded",
+    "reason": "逐项断言 n1 的文字、visible、alpha 和锚点状态，并比较两条事务路径；只关闭命中或只清零透明度不会满足 visible=false。"
   },
   {
     "id": "project.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
@@ -1201,6 +1667,13 @@
     "testRef": "packages/backend/test/unity-persistence.integration.test.ts#replaceResourceBytes updates one existing Unity PNG and rejects invalid bytes without a commit",
     "reviewDigest": "ec4eefd0d570d9193fc3a706e9238654f2b5b856ef2705bfd53ab52fd5bbfb41",
     "reason": "自动核对非法图片字节在预检和提交时被拒绝，暂存 PNG 写入失败不改磁盘；重试后仅目标文件字节改变，重开核对原 ID、路径和新字节。"
+  },
+  {
+    "id": "richText.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
+    "reviewDigest": "1e2234d5882ed3e79be8d6cbd8584aefa0d4686755c52827799eb4eed6162dd9",
+    "reason": "检查 CanonicalAttrs.xml 中确有 richtext 标签，同时匹配该标签上的 autoClearText 和显示属性；只写带 UBB 的普通 text 标签不能通过。"
   },
   {
     "id": "text.autoSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",

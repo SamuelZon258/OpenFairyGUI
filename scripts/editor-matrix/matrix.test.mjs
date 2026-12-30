@@ -821,6 +821,119 @@ test('Unity parent relations on new children do not prove editing existing links
 	unityClaims('relation.suspend', []);
 });
 
+function assertUnityProofs(id, verified, partial = {}) {
+	const claims = unityClaims(id, Object.keys(verified), Object.keys(partial));
+	for (const [axis, testRef] of Object.entries({ ...verified, ...partial })) {
+		assert.equal(claims[axis].testRef, testRef, `${id}/${axis}`);
+	}
+	return claims;
+}
+
+test('Unity Button and ComboBox data do not prove sibling isolation, popup resolution or edits', () => {
+	const extensions =
+		'packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read';
+	const binary =
+		'packages/functions/test/publish.test.ts#publish: binary output excludes unpublished image resources and preserves component extension type';
+	const overrides =
+		'packages/core/test/read-project-component.test.ts#FairyGUI-Editor samples preserve component instance attrs and extension overlays';
+	const items =
+		'packages/core/test/read-project-component.test.ts#Builder package preserves ComboBox static item collection from source XML';
+	const roundTrip = { read: extensions, roundTrip: extensions, test: extensions };
+	assertUnityProofs('button.create', { read: extensions, roundTrip: extensions, publish: binary, test: binary });
+	assertUnityProofs('button.mode.set', roundTrip);
+	const title = assertUnityProofs('button.title.override', {}, { ...roundTrip, read: overrides });
+	assertUnityProofs('comboBox.direction.set', roundTrip);
+	assertUnityProofs('comboBox.dropdown.set', {}, roundTrip);
+	const options = assertUnityProofs('comboBox.item.add', { read: items, roundTrip: extensions, test: items });
+	for (const claim of [title.read, options.read, options.test]) {
+		assert.deepEqual(Object.keys(claim.fixturePins), ['FairyGUI-Editor']);
+	}
+	for (const id of [
+		'button.icon.create',
+		'button.relations.create',
+		'button.stateImages.set',
+		'comboBox.button.set',
+		'comboBox.create',
+		'comboBox.item.set',
+		'label.create',
+		'label.icon.override',
+	])
+		unityClaims(id, []);
+});
+
+test('Unity node edits distinguish size, visibility and filters but never vary anchor independently of pivot', () => {
+	const group =
+		'packages/core/test/uam-transaction-support.test.ts#group references validate against the projected component display list';
+	const filter =
+		'packages/core/test/uam-transaction-support.test.ts#common display and group properties survive transaction, save/reload, inverse, and invalid target checks';
+	const pivotXml =
+		'packages/core/test/display-object-pivot.test.ts#all display node pivot/anchor variants survive XML and binary round-trips';
+	const pivotEdit =
+		'packages/core/test/uam-transaction-support.test.ts#setDisplayNodeProps preserves pivot and anchor through save/reload and inverse';
+	const sizeXml =
+		'packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped size survive write→read';
+	const sizeEdit =
+		'packages/core/test/uam-transaction-support.test.ts#Phase A transactions support common FairyGUI display node kinds for common props';
+	const visibility =
+		'packages/core/test/uam-transaction-parity.test.ts#both routes clear instance overlays and preserve explicit empty, false and zero values';
+	unityClaims('group.create', []);
+	assertUnityProofs('group.remove', { edit: group, test: group });
+	assertUnityProofs('node.filter.set', { read: filter, edit: filter, roundTrip: filter, test: filter });
+	assertUnityProofs('node.pivot.set', {}, { read: pivotXml, edit: pivotEdit, roundTrip: pivotEdit, test: pivotXml });
+	assertUnityProofs('node.size.set', { read: sizeXml, edit: sizeEdit, roundTrip: sizeXml, test: sizeEdit });
+	assertUnityProofs('node.visible.set', { edit: visibility, test: visibility });
+});
+
+test('Unity bitmap font and input proofs stop short of resolving texture IDs or rejecting keystrokes', () => {
+	const font =
+		'packages/core/test/write-project-package.test.ts#round-trip: font fileName and textureId survive package.xml write→read';
+	const glyphs =
+		'packages/functions/test/publish-fonts.test.ts#official Unity font pairs retain glyph textures and engine font names when republished';
+	const xml =
+		'packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes';
+	const bitmap = assertUnityProofs('font.bitmap.create', { read: font, publish: glyphs, test: font });
+	assert.deepEqual(Object.keys(bitmap.publish.fixturePins), ['FairyGUI-unity']);
+	assertUnityProofs('font.bitmap.texture', {}, { read: font, roundTrip: font, test: font });
+	assertUnityProofs('input.create', { read: xml, test: xml });
+	assertUnityProofs('input.prompt.set', { read: xml, roundTrip: xml, test: xml });
+	assertUnityProofs('input.restrict.set', { read: xml, roundTrip: xml });
+	assertUnityProofs('richText.create', { test: xml });
+});
+
+test('Unity MovieClip smoothing requires framed clips; whole-file replacement cannot prove isolated edits or looping', () => {
+	const framed =
+		'packages/core/test/uam-transaction-apply.test.ts#ProjectReader and MovieClip replacement hydrate the complete typed JTA model with inverse support';
+	const replacement =
+		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe MovieClip replacement, save, inverse, and invalid JTA keep session and storage atomic';
+	const published =
+		'packages/functions/test/publish-verification.test.ts#JTA timeline and repeated texture coverage come from saved bytes, not the binary';
+	assertUnityProofs(
+		'movieClip.create',
+		{ read: framed, edit: framed, test: framed },
+		{ roundTrip: framed, publish: published },
+	);
+	assertUnityProofs(
+		'movieClip.delay.set',
+		{ read: replacement, publish: published, test: replacement },
+		{ roundTrip: replacement },
+	);
+	const timing = { read: replacement, roundTrip: replacement, test: replacement };
+	assertUnityProofs('movieClip.repeatDelay.set', {}, timing);
+	assertUnityProofs('movieClip.smoothing.set', { read: framed, roundTrip: framed, test: framed });
+	assertUnityProofs('movieClip.speed.set', timing);
+	for (const id of [
+		'movieClip.frames.export',
+		'movieClip.frames.import',
+		'movieClip.instance.frame',
+		'movieClip.instance.insert',
+		'movieClip.sheet.import',
+		'movieClip.swing.set',
+		'sound.import',
+		'sound.preview',
+	])
+		unityClaims(id, []);
+});
+
 test('public regressions distinguish native edit, reread and package tests from end-to-end acceptance', () => {
 	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
 	const claim = (target, id, axis) =>

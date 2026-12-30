@@ -18,11 +18,11 @@ From the repository root, run `pnpm refs:verify`, then `node scripts/editor-matr
 
 | Target / publisher | Applicable cells | Verified | Gaps (including partial) | Partial |
 |---|---:|---:|---:|---:|
-| Unity / `native` | 1960 | 193 | 1767 | 30 |
+| Unity / `native` | 1960 | 241 | 1719 | 49 |
 | Unity / `official` | 1960 | 0 | 1960 | 0 |
 | Layabox / `native` | 21 | 1 | 20 | 3 |
 | CocosCreator / `native` | 14 | 1 | 13 | 2 |
-| Total | 3955 | 195 | 3760 | 35 |
+| Total | 3955 | 243 | 3712 | 54 |
 
 In a temporary Unity-format project, a test uses `replaceResourceBytes` to replace one PNG of the same dimensions, retaining its ID and path. It checks the originals after a staged write failure, retries the save, compares every file byte for byte and reopens the project.
 
@@ -41,6 +41,10 @@ Other Unity/native checks cover:
 - **Text**: An MCP client queries an existing title, preflights and applies a single-line change, checks that a stale write fails, then saves. The `agent` cell records tool use, not a real model result. Rereading one line does not prove that newlines survive. Separate tests distinguish plain text from input fields and check stroke, shadow and text colors after reopening. Saving and rereading text attached to an existing component and auto-sizing overflowing text still lack full evidence.
 - **Loaders**: Reads distinguish Loader from Loader3D and check an ordinary Loader’s resource URL. They do not prove creation or rebinding. Publication tests check package dependencies or skeleton resource mappings without decoding node URLs.
 - **Relations**: After reopening, a test checks each new child’s center relation to its parent. Fixed and responsive layouts can have identical coordinates but different relations. Adding links to existing nodes and rejecting cycles remain unverified. Percent flags are checked only in XML output, not by toggling them or resizing the parent.
+- **Buttons and combo boxes**: Tests reopen the project and check Button radio mode, downward ComboBox expansion and ordered option titles and values. A published package also retains the Button extension type. These checks do not prove edits. They neither compare titles across instances of the same Button nor resolve the popup component.
+- **Nodes and groups**: Transactions check dimensions, visibility and color filters. Removing a group after clearing the reference preserves its member. Every nonzero pivot in the tests has anchoring enabled, so the checks cannot establish that the anchor flag is independent of pivot coordinates.
+- **Fonts and input**: Tests reread a bitmap font descriptor and separately check ten glyphs and their atlas references in a republished sample. A matching texture ID does not prove the target image survived. An empty input field preserves its prompt separately from its content. Only the restriction expression was reread; no test entered a forbidden character. The rich text check covers only the XML tag and attributes.
+- **Movie clips**: `addResource` creates a MovieClip with frames, but the save-and-reread and publication checks use other resources. Tests reread smoothing flags and frame intervals on clips with frames and check per-frame delays in the published package. Replacing an entire JTA cannot prove that editing one frame leaves others unchanged. Repeat delay checks cover data, not looping playback.
 
 Partial evidence still counts as a gap. For example, the XY Gear test rereads coordinates without checking the gear type, controller or page ID order. The export test selects every resource in the package, so it cannot rule out changes to unselected resources. No test follows a usable image from insertion by transaction through save and publication. The pixel hit test table check covers image IDs, not mask bits.
 
