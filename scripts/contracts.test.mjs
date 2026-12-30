@@ -210,13 +210,6 @@ test('installed documentation is bound to the package version, source text and g
 	assert.equal(index.nodeEngine, manifest.engines.node);
 	assert.equal(index.contractDigest, contract.digest);
 	assert.equal(
-		readInstalledDocumentation('skill').text,
-		readFileSync(path.join(ROOT, 'packages/backend/docs/skills/openfairygui/SKILL.md'), 'utf8').replaceAll(
-			'\r\n',
-			'\n',
-		),
-	);
-	assert.equal(
 		readInstalledDocumentation('workflow').text,
 		readFileSync(path.join(ROOT, 'packages/backend/docs/workflow.md'), 'utf8').replaceAll('\r\n', '\n'),
 	);
@@ -235,6 +228,17 @@ test('installed documentation is bound to the package version, source text and g
 		() => checkGeneratedFiles({ [docsFile]: files[docsFile].replace(manifest.version, '0.0.0-drift') }),
 		/Generated contract drift/,
 	);
+});
+
+test('distributed Skill matches installed Skill', async () => {
+	const { readInstalledDocumentation } = await tsImport('../packages/backend/src/docs.ts', import.meta.url);
+	const source = readFileSync(
+		path.join(ROOT, 'packages/backend/docs/skills/openfairygui/SKILL.md'),
+		'utf8',
+	).replaceAll('\r\n', '\n');
+	const files = generatedFiles(contract);
+	assert.equal(files['skills/openfairygui/SKILL.md'], source);
+	assert.equal(readInstalledDocumentation('skill').text, source);
 });
 
 const skillFiles = {

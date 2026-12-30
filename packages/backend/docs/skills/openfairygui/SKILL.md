@@ -1,16 +1,43 @@
 ---
 name: openfairygui
-description: Navigate an installed OpenFairyGUI SDK, CLI or MCP server for FairyGUI project inspection, precise queries, revision-checked authoring and diagnosis. Use the installed version's offline documentation and generated schemas before constructing operations.
+description: Use when inspecting, creating, editing, previewing or diagnosing FairyGUI projects with OpenFairyGUI MCP, CLI or SDK, including components, controllers, gears, relations and transitions.
 ---
 
-# OpenFairyGUI installed-version navigation
+# OpenFairyGUI
 
-Use this skill for OpenFairyGUI project workflows, not unrelated GUI frameworks.
+Use the project's installed contract. Installing this Skill grants no access, locks or writes.
 
-1. Locate the intended project's installed `ofgui` binary (local `node_modules/.bin/ofgui`, `ofgui.cmd` on Windows) or its configured MCP server. Do not use `npx`, install, upgrade, or fall back to a global executable automatically. If missing, report the missing installation and ask the host to choose it.
-2. Read `ofgui --version` and `ofgui docs ls --json`; compare the CLI and documentation package versions. In MCP, read `openfairygui://docs/index` and the server's version. Report mismatches before authoring; do not use online latest-version docs as the installed contract.
-3. Read `ofgui docs cat workflow` or the index's workflow URI. Use `docs find`, `docs schema <kind>`, `docs cat methods/<method>` and `docs diagnostic <code>` (or the listed MCP URIs) for exact current inputs and recovery boundaries. Never copy or guess operation grammar from this skill.
-4. Follow outline → exact query → plan → preflight → authorized apply → validate → authorized save → reread. Revision changes require refreshing and replanning, not blind retries. Read-only requests do not authorize opening locked file sessions, mutations or repairs.
-5. Use `ofgui doctor [project] --json` for read-only installation/project diagnosis. Missing bytes/decoders and path/session failures may require host action. Preserve unsaved work and report incomplete checks honestly.
+## Discover first
 
-The commands above navigate this installed corpus; they do not grant permission to change projects, install dependencies or widen filesystem access.
+Prefer the configured MCP server. Even with tools only, start with these calls in order:
+
+```js
+openfairygui_docs_read({id:'index'})
+openfairygui_docs_read({id:'workflow'})
+```
+
+Use exact `id` values, not resource URIs. Check the server and index versions, `contracts`, `methods/getCapabilities` and the live `tools/list`. Call the mapped `openfairygui_backend_get_capabilities` if available. Read the indexed `methods/<method>` and `operations/<kind>` schemas needed for the task. Never infer a method ID from a tool name. An advertised tool alone is not a Backend contract.
+
+If MCP is unavailable, use the project-local or explicitly host-selected CLI or SDK. Check `ofgui --version`, `ofgui docs ls --json`, `ofgui docs cat workflow`, then `ofgui docs cat methods/queryEntity` or `ofgui docs schema addController`. SDK: `getInstalledDocumentationIndex()` and `readInstalledDocumentation(id)` from `@openfairygui/backend/docs`. Stop on missing support or version mismatch. Never auto-install, silently switch executables, widen roots or fall back to editing XML.
+
+## Find the target and operations
+
+Use an authorized session; `openSession` locks the project and requires permission. Use `getProjectOutline`, then `queryEntity` for exact IDs, properties and revision. If two panels share a name, show candidates and ask for the package and component IDs. Stop before planning changes if the target or reference example is unclear.
+
+| Task | Look up in the installed index |
+|---|---|
+| Create or edit | `addComponent`, `attachDisplayNode`, `setComponentProps`, `setDisplayNodeProps` |
+| Button states | `addController` / `updateController` for pages; `addGear` / `updateGear` for page bindings |
+| Relations | Query the display node; inspect `attachDisplayNode` for new node relations. Do not assume a relation patch exists. |
+| Entrance animation | `addTransition` / `updateTransition`; check target and fps. At 30 fps, 0.4 s is 12 frames. |
+
+Controller and transition updates replace full snapshots. Preserve unrelated fields, IDs and order.
+
+## Choose one preview
+
+For a transaction preview, look up `methods/preflightTransaction` even with a partial MCP tool list. If the mapping or tool is missing, stop. In this release `runAuthoring` is a Node SDK function, not an indexed Backend method.
+
+- **Transaction dry run:** For a three-state button and entrance, build one batch from the queried IDs. Call `openfairygui_backend_preflight_transaction` once with the batch and queried `expectedRevision`. Report projected revision, entity/file impact and diagnostics. This checks changes, not playback or persistence.
+- **Host authoring:** Only if `openfairygui_host_author` is registered and authorized, read its own schema. Set `request.mode` explicitly: `plan` for a plan only; `preview` for a rendered copy requiring a preview host. Omitting mode can publish. If rendering is requested but unavailable, report the blocker, not a successful preview.
+
+For preview only, stop. Do not apply or save. Report what actually ran. For authorized edits, apply the same batch at the same revision, validate (`valid` and complete), save only with separate approval, then reread. On `stale_write`, refresh and replan. Preserve unsaved work; diagnose with `ofgui doctor [project] --json` or indexed `diagnostics/<code>`.
