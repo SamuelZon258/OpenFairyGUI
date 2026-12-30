@@ -4,6 +4,31 @@
 
 ## Unreleased
 
+## v0.8.x
+
+### v0.8.0-preview.1 ([Release](https://github.com/SamuelZon258/OpenFairyGUI/releases/tag/headless/v0.8.0-preview.1))
+
+GitHub-only prerelease of the SamuelZon258 fork, not an npm release. Extract `OpenFairyGUI-0.8.0-preview.1.zip` (five package tarballs, `package.json`, `SHA256SUMS` and `README.txt`). With Node.js 22.24 and pnpm 10.14, run `pnpm install --ignore-scripts` in the extracted directory, then `pnpm exec ofgui --help`.
+
+Features:
+
+- cli, functions: Use `ofgui author` to plan JSON/YAML edits and reopen drafts on isolated copies. Compile layouts, controller states, Gears and transitions. `ofgui design` prepares host-registered inputs for reuse; it includes no vision model or general PSD decoder.
+- backend, mcp: Trusted hosts can authorize preview, source-only saves or publication with output checks and a recovery journal. Choose `native` or `official` without fallback. MCP host tools require explicit registration.
+- backend: `saveComponent` writes one component XML while leaving other edits pending. It requires a locked, branch-free Node import, canonical target XML and independent plain-text edits only. MCP requires a separate tool policy.
+
+Bug Fixes:
+
+- core: Preserve Loader group bindings, opacity and Button value precision on XML round trips. Resolve cross-package images by package and resource ID and reject new dangling references.
+
+Breaking changes:
+
+- backend: Contract `3.0.0` → `4.0.0`, capability schema `15` → `16`. Backend now blocks `moveResource`, `moveComponent` and the new cross-package `relocateResource` by default. Hosts must check external usage via `verifyResourceMove` and return `clear` to authorize a move.
+- cli: `ofgui publish` requires a trusted host when the project has `openfairygui.json`. Host-managed publication rejects CLI overrides and returns `AuthorResult` instead of `PublishNodeResult`.
+
+Other:
+
+- The editor action matrix tracks evidence and gaps by target and publisher. Native checks do not verify in-engine Unity previews, publishing with the official editor or real-model success rates.
+
 ## v0.7.x
 
 ### v0.7.0 ([Release](https://github.com/OpenFairyGUI/OpenFairyGUI/releases/tag/v0.7.0))

@@ -619,7 +619,7 @@ async function rewardPanelSmoke() {
 				path: '',
 				customEasePath: '',
 			};
-			// The public XML reader retains transition values as tokens, including Alpha's two decimal places.
+			// The reader retains the XML tokens; the Alpha writer trims trailing decimal zeros.
 			layoutPanel.transitions.push({
 				name: 'intro',
 				autoPlay: true,
@@ -628,7 +628,7 @@ async function rewardPanelSmoke() {
 				options: 0,
 				fps: 30,
 				items: [
-					{ ...transitionItem, actionType: 4, startValue: ['0.00'], endValue: ['1.00'], label: 'fade-in' },
+					{ ...transitionItem, actionType: 4, startValue: ['0'], endValue: ['1'], label: 'fade-in' },
 					{
 						...transitionItem,
 						actionType: 0,

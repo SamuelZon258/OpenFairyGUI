@@ -4,6 +4,31 @@
 
 ## 未发布
 
+## v0.8.x
+
+### v0.8.0-preview.1（[发布页](https://github.com/SamuelZon258/OpenFairyGUI/releases/tag/headless/v0.8.0-preview.1)）
+
+SamuelZon258 分支仓库的预发布版，仅通过 GitHub 分发，不发布到 npm。解压 `OpenFairyGUI-0.8.0-preview.1.zip`（含五个包的 tarball、`package.json`、`SHA256SUMS` 和 `README.txt`）。使用 Node.js 22.24 和 pnpm 10.14，在解压目录中依次运行 `pnpm install --ignore-scripts` 和 `pnpm exec ofgui --help`。
+
+新功能：
+
+- cli、functions：用 `ofgui author` 预演 JSON/YAML 编辑请求，在隔离副本上保存并重开草稿。支持编译布局、控制器状态、Gear 和动效。`ofgui design` 为复用准备宿主登记的设计输入，不内置视觉模型或通用 PSD 解码器。
+- backend、mcp：可信宿主可授权预览、仅保存源工程或发布，发布流程包含产物核验和恢复日志。发布器在 `native` 与 `official` 中二选一，不自动回退。MCP 宿主工具需显式注册。
+- backend：`saveComponent` 仅写入选中组件的 XML，其他修改保持待保存状态。要求从 Node 加锁导入无分支工程，目标 XML 符合规范格式，且会话中只有相互独立的纯文本修改。MCP 需单独配置工具策略。
+
+缺陷修复：
+
+- core：XML 往返保留 Loader 组绑定、透明度和按钮数值精度。按包 ID 和资源 ID 解析跨包图片，拒绝新增悬空引用。
+
+破坏性变更：
+
+- backend：契约版本 `3.0.0` → `4.0.0`，能力 schema `15` → `16`。Backend 默认拒绝 `moveResource`、`moveComponent` 和新增的跨包 `relocateResource`。宿主须通过 `verifyResourceMove` 核查外部引用并返回 `clear` 才能授权迁移。
+- cli：工程含 `openfairygui.json` 时，`ofgui publish` 要求可信宿主。宿主管理的发布拒绝 CLI 参数覆盖，返回 `AuthorResult` 而非 `PublishNodeResult`。
+
+其他：
+
+- 编辑器动作矩阵按目标和发布器记录证据与缺口。原生检查不能证明 Unity 引擎内预览、官方编辑器发布或真实模型成功率已获验证。
+
 ## v0.7.x
 
 ### v0.7.0（[发布页](https://github.com/OpenFairyGUI/OpenFairyGUI/releases/tag/v0.7.0)）

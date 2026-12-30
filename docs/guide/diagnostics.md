@@ -885,7 +885,7 @@ Inspect the execution/cache failure and current session/revision. Preserve sourc
 <!-- diagnostics:end -->
 
 <!-- product-facts:start -->
-Package: `0.7.0` · Backend contract: `4.0.0` · Capability schema: `16`
+Package: `0.8.0-preview.1` · Backend contract: `4.0.0` · Capability schema: `16`
 
 Operations: 42 · Backend methods: 18 · CLI commands: 18 · Diagnostic codes: 107
 <!-- product-facts:end -->

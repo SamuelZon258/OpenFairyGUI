@@ -1,5 +1,5 @@
 {
-  "cliVersion": "0.7.0",
+  "cliVersion": "0.8.0-preview.1",
   "roundTrip": "unverified",
   "publish": {
     "native": "unverified",

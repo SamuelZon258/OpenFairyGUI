@@ -2,28 +2,77 @@
 
 <p align="center"><img src="./docs/public/logo.svg" alt="OpenFairyGUI logo" width="160"></p>
 
-[![Documentation](https://img.shields.io/badge/docs-online-0f766e.svg)](https://fairygui.dev/en/)
-[![npm](https://img.shields.io/badge/npm-%40openfairygui%2Fmcp-cb3837.svg)](https://www.npmjs.com/package/@openfairygui/mcp)
-[![License](https://img.shields.io/badge/license-MIT-007ec6.svg)](./LICENSE)
+[中文](./README.md) · [Agent setup guide](./docs/en/guide/getting-started.md) · [Upstream docs](https://fairygui.dev/en/) · [Changelog](./CHANGELOG.md) · [MIT](./LICENSE)
 
-[中文](./README.md) · [Agent Setup Guide](./docs/en/guide/getting-started.md) · [Documentation](https://fairygui.dev/en/) · [API Reference](https://fairygui.dev/api/) · [Changelog](./CHANGELOG.md)
-
-> **A FairyGUI project toolchain for AI agents and automation workflows.**
-> Read, edit, validate, and publish projects through MCP, the CLI, and TypeScript SDKs without starting the desktop editor.
+**Headless authoring preview · SamuelZon258/OpenFairyGUI**. Check a FairyGUI project and plan a text change on a copy with the CLI, or use MCP and the TypeScript SDK to edit in revision-checked sessions. No desktop editor is needed for these tasks.
 
 > **Relationship to FairyGUI:** OpenFairyGUI is an unofficial open-source project built around the FairyGUI project format and toolchain, not an official FairyGUI product. The FairyGUI name, logo, and related brand assets belong to their respective owners. For official products and information, visit the [FairyGUI website](https://fairygui.com/).
 
-Let an agent update a specific component's text, position, or controller settings. Use scripts to inspect projects and publish runtime assets, or add stateful project sessions to your own editor.
+## Install the fork preview
 
-| What do you want to do? | Start here |
-|---|---|
-| Let an agent query and edit projects | [Agent setup guide](./docs/en/guide/getting-started.md): installation, MCP configuration, and your first edit |
-| Run batch checks, CI publishing, or limited recovery | [CLI usage](./docs/en/guide/getting-started.md#terminal-workflows): independent installation, checks, and publishing |
-| Build an editor or custom host | [TypeScript SDKs](./docs/en/guide/getting-started.md#typescript-sdks): installation, UAM editing, and host examples |
+Download `OpenFairyGUI-*.zip` from the [GitHub prerelease](https://github.com/SamuelZon258/OpenFairyGUI/releases/tag/headless/v0.8.0-preview.1), not the source ZIP. **This preview is not published to npm.** The guides’ npm commands and `@next` refer to upstream packages. Don’t mix them with this bundle.
+
+Extract the entire ZIP into its own directory. Read `README.txt` and verify the `.tgz` files against `SHA256SUMS`. Preserve the layout: the private `package.json` uses relative `file:` dependencies and `pnpm.overrides` to select the bundled OpenFairyGUI packages. With Node.js 22.24 and pnpm 10.14, run from the directory containing that `package.json`:
+
+```bash
+pnpm install --ignore-scripts
+pnpm exec ofgui --version
+pnpm exec ofgui docs ls --json
+pnpm exec ofgui doctor --json
+```
+
+Compare the CLI version with `result.packageVersion` in the docs index. Resolve mismatches or incomplete checks before editing. Run the examples below from the same directory.
+
+### CLI: check a project and plan a text change
+
+Replace `./MyProject` with an authorized test copy. Run `pnpm exec ofgui validate ./MyProject --json` and continue only if `result.status` is `valid` and `result.complete` is `true`. If `Main/MainView` has exactly one text node named `title`, save this as `intent.json`:
+
+```json
+{"component":"Main/MainView","patch":[{"kind":"set","target":"title","props":{"text":"Reward"}}]}
+```
+
+```bash
+pnpm exec ofgui author ./MyProject --request intent.json --mode plan --json
+```
+
+`plan` leaves the source project unchanged. See [Author on a copy](./docs/en/guide/getting-started.md#author-on-a-copy) to apply the plan in isolation. Don’t omit `--mode`: the default requests publication. Without a trusted host, only explicit `plan` and `draft` are available. For projects with `openfairygui.json`, `ofgui publish` requires a trusted publishing host.
+
+### MCP and the bundled Skill
+
+Configure local stdio in your MCP client. Replace both absolute paths: point to the launcher in the extracted bundle and allow only the authorized project copy’s root.
+
+```json
+{
+  "mcpServers": {
+    "openfairygui": {
+      "command": "node",
+      "args": ["/absolute/path/to/preview/node_modules/@openfairygui/mcp/bin/ofgui-mcp.cjs"],
+      "env": {"OPENFAIRYGUI_ALLOWED_PROJECT_ROOTS": "/absolute/path/to/MyProject"}
+    }
+  }
+}
+```
+
+Read the bundled [navigation Skill](./packages/backend/docs/skills/openfairygui/SKILL.md) with `pnpm exec ofgui docs cat skill`. Your host decides whether to enable it. Try this read-only agent task first:
+
+> Read `openfairygui://docs/index` (for tools-only clients, call `openfairygui_docs_read` with `{"id":"index"}`). Follow the index to `workflow` and `skill`, then report the installed version and available tools. Do not open a project session, change files, or install dependencies.
+
+### SDK: read-only inspection
+
+Save `inspect.mjs` in the extracted directory, adjust the project path and run `node inspect.mjs`:
+
+```js
+import { NodeIO } from '@openfairygui/core/node';
+import { inspect } from '@openfairygui/functions';
+
+const document = await new NodeIO().readProject('./MyProject/MyProject.fairy');
+const report = inspect(document);
+console.log(report.projectType, report.totals.packages);
+```
 
 ## An example agent task
 
-> Configure the authorized project's reward panel with Locked, Claimable, and Claimed states. Use a controller and gears to coordinate button text, interaction, and the claimed indicator, preserving everything else. Query and preview the whole batch before applying, validating, saving, and rereading. Stop and report ambiguous targets, revision conflicts, or incomplete validation.
+> Configure the authorized project's reward panel with Locked, Claimable, and Claimed states. Use a controller and gears to coordinate button text, interaction, and the claimed indicator, preserving everything else. Query and preview the whole batch. Apply only with approval, validate, then obtain separate approval to save and reread. For ambiguous targets, revision conflicts, or failed or incomplete validation, stop, preserve unsaved edits and report the issue.
 
 The [setup guide](./docs/en/guide/getting-started.md#complete-your-first-edit) provides an unedited project and a three-state acceptance table. The [reward panel](./docs/en/guide/examples.md#three-state-reward-panel), [layout and entrance animation](./docs/en/guide/examples.md#reward-panel-layout-and-entrance-animation), and [card generation](./docs/en/guide/examples.md#generate-reward-cards-from-a-template) examples run in SDK and real MCP consumer checks.
 
@@ -34,7 +83,7 @@ The [setup guide](./docs/en/guide/getting-started.md#complete-your-first-edit) p
 - **Report failures faithfully**: missing source bytes, unsupported faithful writeback, rejected paths, and incomplete validation produce explicit results so the host can preserve the session and address the cause.
 - **Consume unsaved state**: `readSessionState` and `readResourceBytes` return bounded, detached model and primary resource-byte copies with edit-revision checks. Reading does not save or hydrate files from disk.
 
-Full state reads are available from `0.5.0-alpha.1`. See the [setup guide](./docs/en/guide/getting-started.md#install-and-check-versions) for stable and prerelease installation. Use the installed documentation to discover supported capabilities and the [contract guide](./docs/en/guide/contracts.md) for response and version boundaries.
+**[Saving one component](./docs/en/guide/contracts.md#save-one-component) requires separate approval.** `saveComponent` requires the original locked Node session, no branches, a complete read, `full` fidelity and byte-for-byte canonical target XML. All edits in the session must be independent `setDisplayNodeProps` changes to `props.text` on `text` nodes, with no `ui://` in the old or new text. Default stdio omits this tool; MCP hosts must opt in via `toolPolicies.openfairygui_backend_save_component`. Other edits may still be pending. Never auto-close a dirty session or fall back to a full save.
 
 [Task evaluations](./docs/en/guide/agent-evaluations.md) check real edits, conflict handling, and safe stopping. CI runs the reference host and oracles; real model evaluations run separately, and deterministic checks are not model success rates.
 
@@ -42,7 +91,7 @@ Full state reads are available from `0.5.0-alpha.1`. See the [setup guide](./doc
 
 ## Packages
 
-| Package | Purpose |
+| Package (links to upstream npm) | Purpose |
 |---|---|
 | [`@openfairygui/mcp`](https://www.npmjs.com/package/@openfairygui/mcp) | MCP tools, resources, and prompts |
 | [`@openfairygui/cli`](https://www.npmjs.com/package/@openfairygui/cli) | Inspection, validation, publish, recovery, and offline documentation commands |
@@ -50,7 +99,7 @@ Full state reads are available from `0.5.0-alpha.1`. See the [setup guide](./doc
 | [`@openfairygui/core`](https://www.npmjs.com/package/@openfairygui/core) | UAM, project I/O, and binary protocols |
 | [`@openfairygui/functions`](https://www.npmjs.com/package/@openfairygui/functions) | Inspection, validation, publish, and recovery workflows |
 
-MCP provides Backend session editing. Publishing saved projects and limited recovery of trusted local artifacts run through CLI / Node workflows. See [Packages and Tools](./docs/en/guide/packages.md) for SDK entrypoints and host boundaries, and the [runnable examples](./docs/en/guide/examples.md) for publishing and recovery scope.
+Default MCP supports Backend session editing, not publishing. Use separately authorized CLI / Node workflows to publish saved projects or perform limited recovery of trusted local artifacts. See [Packages and Tools](./docs/en/guide/packages.md) for SDK entrypoints and host boundaries, and the [runnable examples](./docs/en/guide/examples.md) for publishing and recovery scope.
 
 ## Recommended Project
 
@@ -69,11 +118,11 @@ MCP provides Backend session editing. Publishing saved projects and limited reco
 | Architecture and protocols | [Architecture Overview](./docs/en/architecture-overview.md) · [Complete Documentation Index](./docs/en/README.md) · [API Reference](https://fairygui.dev/api/) |
 | Contributing | [Development and Verification](./docs/en/guide/development.md) · [Development Task Recipes](./docs/en/guide/task-recipes.md) |
 
-**Design proposal (not shipped):** [Headless authoring and publishing for AI agents](./docs/en/superpowers/specs/2026-12-29-headless-authoring-design.md) · [P0–P6 implementation plans](./docs/en/superpowers/plans/2026-12-29-p0-editor-coverage.md)
+**Design and plans (not a list of shipped features):** [Headless authoring and publishing for AI agents](./docs/en/superpowers/specs/2026-12-29-headless-authoring-design.md) · [P0–P6 implementation plans](./docs/en/superpowers/plans/2026-12-29-p0-editor-coverage.md)
 
 ## Status and boundaries
 
-The 0.x APIs may evolve; see the [Changelog](./CHANGELOG.md) for stable releases and prereleases. Node.js hosts require 22+; browser hosts use runtime-neutral or explicit `/web` entrypoints and inject host capabilities. Saving is rejected when faithful writeback is unsupported. A successful preview or state read does not guarantee later writes, publishing, or rendering.
+Preview APIs may evolve. Browser hosts use runtime-neutral or explicit `/web` entrypoints and inject host capabilities. Saving is rejected when faithful writeback is unsupported. A successful preview or state read does not guarantee later writes, publishing, or rendering.
 
 ## Local development
 
@@ -90,7 +139,7 @@ Choose checks for daily changes in the [development guide](./docs/en/guide/devel
 [MIT](./LICENSE)
 
 <!-- product-facts:start -->
-Package: `0.7.0` · Backend contract: `4.0.0` · Capability schema: `16`
+Package: `0.8.0-preview.1` · Backend contract: `4.0.0` · Capability schema: `16`
 
 Operations: 42 · Backend methods: 18 · CLI commands: 18 · Diagnostic codes: 107
 <!-- product-facts:end -->
