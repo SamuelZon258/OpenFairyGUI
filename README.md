@@ -124,7 +124,7 @@ console.log(report.projectType, report.totals.packages);
 | 架构与协议 | [架构总览](./docs/architecture-overview.md) · [完整文档索引](./docs/README.md) · [API Reference](https://fairygui.dev/api/) |
 | 参与开发 | [开发与验证](./docs/guide/development.md) · [开发任务指引](./docs/guide/task-recipes.md) |
 
-**设计与计划（不代表预览版已实现全部能力）**：[面向 AI 的无头创作与发布](./docs/superpowers/specs/2026-12-29-headless-authoring-design.md) · [P0–P6 实施计划](./docs/superpowers/plans/2026-12-29-p0-editor-coverage.md)
+**设计与计划（不代表预览版已实现全部能力）**：[面向 AI 的无头创作与发布](./docs/superpowers/specs/2026-12-29-headless-authoring-design.md) · [P0–P6 实施计划](./docs/superpowers/plans/2026-12-29-p0-editor-coverage.md) · [历史引用兼容、Unity 预览与项目原生发布](./docs/superpowers/specs/2026-12-30-unity-preview-and-native-publishing-design.md)
 
 ## 当前状态与边界
 

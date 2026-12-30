@@ -28,7 +28,7 @@
 | [二进制封包协议](./fairygui-binary-package-format.md) | 说明 `.fui` / `_fui.bytes` 的协议布局、block 结构与 Component 解码规则 |
 | [网站首页](./index.md) | 面向使用者的入门、包导航、参考文档与 API 入口 |
 
-**设计提案（未发布）**：[面向 AI 的无头创作与发布](./superpowers/specs/2026-12-29-headless-authoring-design.md) · [P0–P6 实施计划](./superpowers/plans/2026-12-29-p0-editor-coverage.md)
+**设计提案（未发布）**：[面向 AI 的无头创作与发布](./superpowers/specs/2026-12-29-headless-authoring-design.md) · [P0–P6 实施计划](./superpowers/plans/2026-12-29-p0-editor-coverage.md) · [历史引用兼容、Unity 预览与项目原生发布](./superpowers/specs/2026-12-30-unity-preview-and-native-publishing-design.md)
 
 ## 使用约定
 
