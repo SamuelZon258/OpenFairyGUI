@@ -963,14 +963,14 @@
     "id": "group.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#group references validate against the projected component display list",
-    "reviewDigest": "a4941b9c7ef697d3e6db9ab3431910910b788af615047d71c0b0fa760d257a4a",
+    "reviewDigest": "d3508778e8aa351de4afac57f1fc4380044cfa287aa0426e53b4fe7cb65c421d",
     "reason": "先清空标题 n1 的 group，再从 cmp001 中移除 group-1；提交后组已消失，标题仍在且 group 为空。"
   },
   {
     "id": "group.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#group references validate against the projected component display list",
-    "reviewDigest": "19a072ac31bef96cbd50abbe20a6d965304da39cc4fdd550ab28d759741f6ec0",
+    "reviewDigest": "4dd5b4dafd443d6c440f4e63cc74a122868ba579569e0e0d9100ee8083a1a79a",
     "reason": "仍有标题引用时单独移除组报 invalid_group_reference；同批解除引用后再移除，分别断言组不存在、标题未被删除。"
   },
   {
@@ -1012,14 +1012,14 @@
     "id": "image.instance.fill", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
-    "reviewDigest": "7982add140b0ce51278e6bb38566ab0e6c8ccfbe3fce147dba182e27c9d278c5",
+    "reviewDigest": "832ba25c319f591084899d0543436fa191030fc82942627bdc03affb803117c9",
     "reason": "用 setDisplayNodeProps 更新 cmp001 图片实例的 imageProperties，核对保存重开后 fillMethod 从 0 变为 2。"
   },
   {
     "id": "image.instance.fill", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
-    "reviewDigest": "a2dfb15583eb0db593427d644cc9ebdc146c0b3d5f5e0adfe72b97f0277e8afb",
+    "reviewDigest": "c2a63f2d7c787954f85edfa19b42f7132362479df0437248528ede75fdf51dc6",
     "reason": "将图片 n0 改为垂直填充，写出再读核对 fillMethod=2；逆向恢复原快照，再写读核对为 0。"
   },
   {
@@ -1040,14 +1040,14 @@
     "id": "image.instance.fillAmount", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
-    "reviewDigest": "df122ebbd72bc3fcbd8665ac62b933b0c2676b1adc012f057af00d915f067311",
+    "reviewDigest": "7581ad31b7f334a26601af49d1cc1a473174c85f6e081f3073e52c4397ea3259",
     "reason": "setDisplayNodeProps 同时启用垂直填充并写入 fillAmount=0.37，重开核对快照；未在已启用填充的实例上单改填充量。"
   },
   {
     "id": "image.instance.fillAmount", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
-    "reviewDigest": "8ce567bfe9a1762bd73506c614b37f3e0577389bdaf4ca94616d866c0eae8133",
+    "reviewDigest": "5d0f6ef10da03fcaf6563d34861c1a65848e98f107a6b8c1a9f73b8d2d7dcfa0",
     "reason": "写读后核对垂直填充图片的 fillAmount=0.37；逆向写回原快照后再读，核对恢复为关闭填充时的原值。"
   },
   {
@@ -1089,14 +1089,14 @@
     "id": "image.instance.fillOrigin", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
-    "reviewDigest": "76cf2209a017080f9774f5e96e9f7dd86ac5e7505e528917756d48676a265ae5",
+    "reviewDigest": "60c016b0f30e8c0dc9d0af499944da22c25860a5deb00ed5ae75592872c963e6",
     "reason": "setDisplayNodeProps 同时启用垂直填充并设置起点 1，重开核对快照；未在已选填充方式的实例上单改起点。"
   },
   {
     "id": "image.instance.fillOrigin", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
-    "reviewDigest": "ca978e2085c76b4b52a04123c08fb57a23c5a5e4cd2939e42adea04bfabe609f",
+    "reviewDigest": "fd1284e3f0a58fb65b0499d47fe2fe50b8f685a48c5dbabd7275357401001b8f",
     "reason": "写读核对垂直填充图片起点为 1，再恢复原快照并写读，核对起点恢复到 0。"
   },
   {
@@ -1337,7 +1337,7 @@
     "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#loader group assignment and clearing work in native and mixed transactions",
-    "reviewDigest": "0a0ab3f6ae7a31abc6f95efdd97e4198c534802898f6c360f5ec83ed3ff76d36",
+    "reviewDigest": "0f5465e37df797e4d45d34372384016e99d33c6a8bb19900bc1ba98d99751768",
     "reason": "通过 setDisplayNodeProps 为 Loader 和 Loader3D 指定同组件组 g1，再用空串解绑，核对两条事务路径的提交结果。"
   },
   {
@@ -1351,7 +1351,7 @@
     "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#removed group blocks save",
-    "reviewDigest": "e3e57f18cd81ba5e4fb119c1213bec89bed97e0c7ba2e770307307350946a06a",
+    "reviewDigest": "8b10bc33aeab7bfc059fc733ed9bf251802e04dce64f5116ffd5c21f45cbbb29",
     "reason": "断言组仍被任一 Loader 引用时事务失败且输入不变；同批解绑两者并删除组后校验通过。"
   },
   {
@@ -1534,28 +1534,28 @@
     "id": "node.filter.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#common display and group properties survive transaction, save/reload, inverse, and invalid target checks",
-    "reviewDigest": "7f97d78643c2ae7bb5af49c479a0f7a77f4785c3383a59d1a25ecc4aff0fccf8",
+    "reviewDigest": "45b83cfc3468529f9e776e3bccc8e878db6fb4c7d6afbf92ebcedb6567e010ed",
     "reason": "从临时工程回读已有文本 n1，核对 filter 为 color、filterData 为 1,0.5,0.25,1，另行核对 blendMode 为 add。"
   },
   {
     "id": "node.filter.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#common display and group properties survive transaction, save/reload, inverse, and invalid target checks",
-    "reviewDigest": "49ebe005db50a5682745e86ad46ee5ced4be7fcae0fc5b7b7ae9f6cdde83c0e4",
+    "reviewDigest": "a3f79cda69115dab3d234b3f2120909fb66eacca6d57c9919e06c82df8144c92",
     "reason": "对可见文本 n1 用 setDisplayNodeProps 同时指定颜色滤镜、参数与混合模式，提交并重读后核对三个字段。"
   },
   {
     "id": "node.filter.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#common display and group properties survive transaction, save/reload, inverse, and invalid target checks",
-    "reviewDigest": "670cf18bef359c7cd054a33bec523b8dfa64c7f30dd6d742acfba474ec2cb31a",
+    "reviewDigest": "1a7c8ecf9c25d024676030f0b0ae591b2a2f7b1e3e0d2e19621afa3cf1292550",
     "reason": "写出并重读后核对 n1 的颜色滤镜和参数，再用原快照反向提交并二次重读，核对恢复到原值。"
   },
   {
     "id": "node.filter.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#common display and group properties survive transaction, save/reload, inverse, and invalid target checks",
-    "reviewDigest": "11bebc5c681ed2dff386947300a9138211a224992d1eec424c87f7bce0ccd103",
+    "reviewDigest": "031f85892c035c6cc345cd5fdc47caf2b2fbb5cfd11f181a2c2e8aa0ccb4e9d6",
     "reason": "正向及逆向快照分别包含 blendMode、filter 与 filterData；只改变混合模式无法通过比较。未验证渲染效果。"
   },
   {
@@ -1604,7 +1604,7 @@
     "id": "node.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#Phase A transactions support common FairyGUI display node kinds for common props",
-    "reviewDigest": "ae387285cf6a7b2ead8485a5b78979690ef5f281e5542e4a8a1bc4dc47d0e05a",
+    "reviewDigest": "f5ee27b59f09509765dd62becebb3422da367be9b7998457ac93dd37b35d1e85",
     "reason": "对显示列表中已有的八个节点按 ID 提交 setDisplayNodeProps.size，按序逐项核对宽 200+i、高 40+i，不以缩放代替尺寸。"
   },
   {
@@ -1618,7 +1618,7 @@
     "id": "node.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#Phase A transactions support common FairyGUI display node kinds for common props",
-    "reviewDigest": "73408b9f09e87695b88c23f80491f6799354f32aefb2969ef0f9d11b3d58f9d5",
+    "reviewDigest": "f32c9368d8510451803c0ef5e7c9371e0a1c070e1bd546f320635e21a58400ea",
     "reason": "逐个按原 ID 和类型找到事务结果，直接比较 size 的宽高；仅更新 scale 会保留旧尺寸，无法通过。"
   },
   {

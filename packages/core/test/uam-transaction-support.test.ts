@@ -1,3 +1,6 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'ava';
 import {
 	UamTransactionError,
@@ -41,7 +44,7 @@ import {
 	roundTripCommittedProject,
 } from './uam-transaction-fixtures.js';
 import { NodeIO } from '../src/node.js';
-import { readProjectAsUam } from '../src/uam/index.js';
+import { readProjectAsUam, writeProjectFromUam } from '../src/uam/index.js';
 
 const DISPLAY_NODE_BASE_KEYS = [
 	'kind',
@@ -899,6 +902,44 @@ test('setDisplayNodeProps preserves pivot and anchor through save/reload and inv
 	t.false(restoredNode?.pivotAsAnchor ?? true);
 });
 
+test('Loader3D XML omits default white and preserves mixed-case nonwhite colors', async (t) => {
+	const doc = materializeUamProject(createSupportedProject());
+	const component = doc.getRoot().getPackage('Main')!.getComponent('MainView')!;
+	component.addChild(doc.createGLoader3D('white').setId('white'));
+	component.addChild(doc.createGLoader3D('tinted').setId('tinted'));
+	const project = liftDocumentToUamProject(doc);
+	const loader = (source: UamProject, id: string) => {
+		const resource = source.packages[0].resources.find((item) => item.id === 'cmp001');
+		if (resource?.kind !== 'component') throw new Error('Missing component cmp001');
+		const node = resource.component.displayList.find((item) => item.id === id);
+		if (node?.kind !== 'loader3D') throw new Error(`Missing Loader3D ${id}`);
+		return node;
+	};
+	const setColor = (id: string, color: string): UamTransactionOperation => ({
+		kind: 'setDisplayNodeProps',
+		selector: { packageId: 'pkg001', componentResourceId: 'cmp001', displayNodeId: id },
+		props: { loader3DProperties: { ...readSpecificProperties<UamLoader3DProperties>(loader(project, id)), color } },
+	});
+	const committed = applyUamTransaction(project, [setColor('white', '#ffffff'), setColor('tinted', '#a1B2c3')]);
+	t.is(loader(committed, 'white').color, '#ffffff');
+	t.is(loader(committed, 'tinted').color, '#a1B2c3');
+
+	const io = new NodeIO();
+	const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'openfairygui-loader3d-color-'));
+	t.teardown(() => fs.rm(tmpDir, { recursive: true, force: true }));
+	const outFairy = path.join(tmpDir, 'out.fairy');
+	await writeProjectFromUam(io, committed, outFairy);
+	const xml = await fs.readFile(path.join(tmpDir, 'assets', 'Main', 'MainView.xml'), 'utf8');
+	const whiteTag = xml.match(/<loader3D\b[^>]*\bid="white"[^>]*>/)?.[0] ?? '';
+	t.truthy(whiteTag);
+	t.notRegex(whiteTag, /\bcolor\s*=/);
+	t.regex(xml.match(/<loader3D\b[^>]*\bid="tinted"[^>]*>/)?.[0] ?? '', /\bcolor="#a1B2c3"/);
+
+	const reloaded = await readProjectAsUam(io, outFairy, { hydrateResourceBytes: true });
+	t.is(loader(reloaded, 'white').color, '#FFFFFF');
+	t.is(loader(reloaded, 'tinted').color, '#a1B2c3');
+});
+
 test('Loader3D properties survive transaction, save/reload, inverse, and invalid payload checks', async (t) => {
 	const project = normalizeUamProject(createSupportedProject());
 	const component = project.packages[0]?.resources.find((resource) => resource.id === 'cmp001');
@@ -933,7 +974,7 @@ test('Loader3D properties survive transaction, save/reload, inverse, and invalid
 		playing: true,
 		frame: 0,
 		loop: true,
-		color: '#ffffff',
+		color: '#FFFFFF',
 		clearOnPublish: false,
 	};
 	component.component.displayList.push(loader);
