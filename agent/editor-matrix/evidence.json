@@ -112,11 +112,25 @@
     "reason": "从 Unity 工程重读 ExtendedButton 定义，核对扩展为 Button、getButtonMode() 为 2（Radio），不是 1（Check）。"
   },
   {
+    "id": "button.mode.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-button-mode.integration.test.ts#Unity changes one existing Button definition from Check to Radio through XML and native publish",
+    "reviewDigest": "15124ddbc58a514e749add2ec8c33554fb9f92660082b3e151cd7d0a4fd7f823",
+    "reason": "在合成 Unity 工程中用 setComponentProps 提交 Choice 的完整属性，仅将已有 Button 定义从 Check（1）改为 Radio（2）。核对输入不变、规范化后的完整工程符合预期，Keep 仍为 Check，缩放效果值仍为 0.875。"
+  },
+  {
     "id": "button.mode.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
     "reviewDigest": "d9de60552cd39ea759eac902f4deb1297e1995edb7c39a2cf6028217b262f8d2",
     "reason": "把模式 2 写入 ExtendedButton.xml，检查 mode=\"Radio\" 后重新打开工程，按定义名核对模式仍为 2。"
+  },
+  {
+    "id": "button.mode.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-button-mode.integration.test.ts#Unity changes one existing Button definition from Check to Radio through XML and native publish",
+    "reviewDigest": "6cd357ad5868d60d669b731b5ead6b6748a2943a47ee642d231cc29b922079d7",
+    "reason": "检查保存的 XML 并重读两个 Button 定义，再从磁盘独立重开工程，无插件原生发布 Main。以严格引用模式读取 Main_fui.bytes，按名称和 ID 核对 Choice 为 Radio、Keep 为 Check，以及各自的尺寸、标题、音量和按下效果（dark 0.75、scale 0.875）。"
   },
   {
     "id": "button.mode.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
@@ -980,11 +994,32 @@
     "reason": "重读 graph1 时核对 kind=graph、graphType=3 及完整顶点序列 [0,0,40,0,20,30]，不是读取节点坐标代替顶点。"
   },
   {
-    "id": "graph.vertices.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "id": "graph.vertices.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project session saves through injected async storage",
-    "reviewDigest": "4d904852070cfe4e98ecf57adec3bbc5088b9e9daf6183e211a527e698a05a45",
-    "reason": "对已有矩形 graph1 通过 setDisplayNodeProps 写入三角形，保存后重读并逐项核对图形属性和六个顶点坐标值；未移动已有多边形的单个顶点或检查整体位置。"
+    "testRef": "packages/functions/test/unity-graph-vertex.integration.test.ts#Unity moves one existing polygon vertex without translating either graph in XML or native output",
+    "reviewDigest": "8a82fa5ea80000f8478f7c7f02a5a88c2e2b084fb7abaf4148fe5cbaff8a889e",
+    "reason": "对合成 Unity 工程中已有的多边形 edit 用 setDisplayNodeProps 提交完整 graphProperties，仅把第三个顶点从 (51,24) 移至 (38,33)。核对输入不变，整个组件与仅改这一点的预期快照一致。"
+  },
+  {
+    "id": "graph.vertices.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-graph-vertex.integration.test.ts#Unity moves one existing polygon vertex without translating either graph in XML or native output",
+    "reviewDigest": "125886b9d42588a1bf80f91a8817271debe32c601fcacaef8b834741f1fd2529",
+    "reason": "逐项比较保存的 Panel.xml 中两个多边形的有序标签，核对 edit 的新顶点序列、原点、尺寸与样式，以及未改的 keep；重新读盘核对整个组件。"
+  },
+  {
+    "id": "graph.vertices.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-graph-vertex.integration.test.ts#Unity moves one existing polygon vertex without translating either graph in XML or native output",
+    "reviewDigest": "5ab3181de8f4d973c4a93017dc8c7e965604b5ad8109e4a193bb43ece8f89dc2",
+    "reason": "从磁盘另行重开 Unity 工程，无插件原生发布 Main，以严格引用模式读取 Main_fui.bytes。按序核对两个 GGraph 的 ID、名称、多边形类型、位置、尺寸、全部顶点、线宽、描边和填充色。"
+  },
+  {
+    "id": "graph.vertices.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-graph-vertex.integration.test.ts#Unity moves one existing polygon vertex without translating either graph in XML or native output",
+    "reviewDigest": "7160f07b7d4e63e72457f0381f596f9119f888250ea37abfbbd47ba7988e027c",
+    "reason": "在 XML 和原生发布包中同时断言第三个顶点变为 (38,33)、图形原点仍为 (63,47)、其余四个顶点及同级多边形不变，排除整体平移、未修改或误改同级图形。"
   },
   {
     "id": "group.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
@@ -1928,6 +1963,41 @@
     "testRef": "packages/core/test/write-project-behavior.test.ts#behavior XML keeps tag filtering, sparse Gear pages and relation target order",
     "reviewDigest": "609b684a5245e1e0f41c9fca6beee2a82a42ec491c390f6bfc82c4135e6569f3",
     "reason": "断言同一目标的宽度不带 %、高度带 %，另一目标的左对左带 %；只测序列化，未切换已有关系或缩放父级。"
+  },
+  {
+    "id": "relation.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-relation-remove.integration.test.ts#Unity removes one relation target by replacing the owner snapshot and keeps other percent flags through native publish",
+    "reviewDigest": "58c5357fa5cd77d01ae9ee9b9eb61831439f01fe54541d211b05a99af2855466",
+    "reason": "合成 Unity 工程读入四个文本节点，核对 label 指向 frame 和 anchor 的四个关系对，以及 peer 的同目标关系和指回 label 的关系，逐项检查类型与比例标记。"
+  },
+  {
+    "id": "relation.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-relation-remove.integration.test.ts#Unity removes one relation target by replacing the owner snapshot and keeps other percent flags through native publish",
+    "reviewDigest": "a4beea403cd8924877f9c0b7650f6de3e53615e48588518947fa81f49111ffd4",
+    "reason": "通过支持性检查和一次 detachDisplayNode、attachDisplayNode 事务按原 ID 和序号替换 label 快照，整个组件仅少了 label 到 frame 的宽高关联，输入不变。由调用方筛选快照，不是专用的按目标清除操作。"
+  },
+  {
+    "id": "relation.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-relation-remove.integration.test.ts#Unity removes one relation target by replacing the owner snapshot and keeps other percent flags through native publish",
+    "reviewDigest": "005b7a6e2534ab9aee6391de2829410d44afaa30612f7b205dadfecf011f36e4",
+    "reason": "保存后逐字核对显示列表（忽略标签间空白），仅删除 label 到 frame 的关系标签；重新读盘核对完整组件和引用，保留 anchor 的 left-left%,top-top 及 peer 的全部关系。"
+  },
+  {
+    "id": "relation.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-relation-remove.integration.test.ts#Unity removes one relation target by replacing the owner snapshot and keeps other percent flags through native publish",
+    "reviewDigest": "b40cceb8c6d06e37340aadb44831792ab1cd40a6f6fce1a8c4cea014d8acc5d8",
+    "reason": "从磁盘重新打开 Unity 工程并原生发布 Main，以严格引用模式读取 Main_fui.bytes，核对组件及四个节点的顺序和全部关联，label 只指向 anchor，peer 仍指向 frame 和 label，各比例标记不变。"
+  },
+  {
+    "id": "relation.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-relation-remove.integration.test.ts#Unity removes one relation target by replacing the owner snapshot and keeps other percent flags through native publish",
+    "reviewDigest": "3f703ac5f9c837982bc456b493d0108be35301d547a18524b7c890ea13941e6d",
+    "reason": "同时断言 label 的另一目标保留一条比例和一条非比例关联，peer 对 frame 的同一组宽高关联和对 label 的引用均保留，可区分清空全部目标、跨节点误删及比例丢失。"
   },
   {
     "id": "resource.export.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",

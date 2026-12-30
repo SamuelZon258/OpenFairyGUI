@@ -796,7 +796,10 @@ test('Unity synthetic regressions back only the reviewed native cells', () => {
 		['functions/test/unity-loader-source', ['loader.create', 'loader.source.set'], 7],
 		['functions/test/unity-loader-rejection', ['loader.source.set'], 1],
 		['functions/test/unity-button-instance', ['button.title.override'], 5],
+		['functions/test/unity-button-mode', ['button.mode.set'], 2],
 		['functions/test/unity-graph-create', ['graph.create'], 3],
+		['functions/test/unity-graph-vertex', ['graph.vertices.set'], 4],
+		['functions/test/unity-relation-remove', ['relation.remove'], 5],
 		['functions/test/unity-text-lines', ['text.content.set'], 3],
 	]) {
 		const claims = registeredEvidence.filter((r) => r.testRef?.startsWith(`packages/${file}.integration.test.ts#`));
@@ -867,8 +870,13 @@ test('Unity parent relations on new children do not prove editing existing links
 		percent.test.testRef,
 		'packages/core/test/write-project-behavior.test.ts#behavior XML keeps tag filtering, sparse Gear pages and relation target order',
 	);
-	unityClaims('relation.remove', []);
 	unityClaims('relation.suspend', []);
+});
+
+test('Unity relation removal by owner replacement leaves the edit cell partial', () => {
+	const ref =
+		'packages/functions/test/unity-relation-remove.integration.test.ts#Unity removes one relation target by replacing the owner snapshot and keeps other percent flags through native publish';
+	assertUnityProofs('relation.remove', { read: ref, roundTrip: ref, publish: ref, test: ref }, { edit: ref });
 });
 
 function assertUnityProofs(id, verified, partial = {}) {
@@ -885,7 +893,9 @@ test('Unity Button title overrides isolate same-source siblings through native p
 	assertUnityProofs('button.title.override', { read: ref, edit: ref, roundTrip: ref, publish: ref, test: ref });
 });
 
-test('Unity Button mode and ComboBox data do not prove popup resolution or edits', () => {
+test('Unity Button mode edits and publication do not prove ComboBox edits or popup resolution', () => {
+	const mode =
+		'packages/functions/test/unity-button-mode.integration.test.ts#Unity changes one existing Button definition from Check to Radio through XML and native publish';
 	const extensions =
 		'packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read';
 	const binary =
@@ -894,7 +904,7 @@ test('Unity Button mode and ComboBox data do not prove popup resolution or edits
 		'packages/core/test/read-project-component.test.ts#Builder package preserves ComboBox static item collection from source XML';
 	const roundTrip = { read: extensions, roundTrip: extensions, test: extensions };
 	assertUnityProofs('button.create', { read: extensions, roundTrip: extensions, publish: binary, test: binary });
-	assertUnityProofs('button.mode.set', roundTrip);
+	assertUnityProofs('button.mode.set', { ...roundTrip, edit: mode, publish: mode });
 	assertUnityProofs('comboBox.direction.set', roundTrip);
 	assertUnityProofs('comboBox.dropdown.set', {}, roundTrip);
 	const options = assertUnityProofs('comboBox.item.add', { read: items, roundTrip: extensions, test: items });
@@ -1012,7 +1022,9 @@ test('Unity folder creation rejects duplicate siblings but allows namesakes unde
 	unityClaims('package.remove', []);
 });
 
-test('Unity graph insertion does not prove vertex movement; tree hierarchy is not rendered indentation', () => {
+test('Unity graph insertion and vertex movement need distinct proofs; tree hierarchy is not rendered indentation', () => {
+	const move =
+		'packages/functions/test/unity-graph-vertex.integration.test.ts#Unity moves one existing polygon vertex without translating either graph in XML or native output';
 	const insert =
 		'packages/functions/test/unity-graph-create.integration.test.ts#Unity inserts a polygon between existing text siblings and publishes a native graph, not a bitmap';
 	const polygon =
@@ -1022,7 +1034,7 @@ test('Unity graph insertion does not prove vertex movement; tree hierarchy is no
 	const tree =
 		'packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read';
 	assertUnityProofs('graph.create', { read: polygon, edit: insert, roundTrip: insert, publish: insert, test: tags });
-	assertUnityProofs('graph.vertices.set', { read: polygon }, { roundTrip: polygon });
+	assertUnityProofs('graph.vertices.set', { read: polygon, edit: move, roundTrip: move, publish: move, test: move });
 	const hierarchy = { read: tree, roundTrip: tree, test: tree };
 	for (const claims of [
 		assertUnityProofs('tree.enable', hierarchy),
