@@ -95,7 +95,7 @@ Check output naming and settings against public documentation, source projects a
 
 Run `pnpm refs:verify` to check the pinned public fixtures, then `node scripts/editor-matrix/report.mjs --json`. `unmapped` lists unaccounted editor panel files; the command exits 1 if this list is nonempty. Each matrix's `gaps` lists applicable action/axis pairs that are not fully verified. These gaps alone do not fail the command.
 
-In `agent/editor-matrix/`, `surfaces.json` maps source anchors to action IDs or explains exclusions, `actions.json` defines actions and their applicable targets and publishers, and `evidence.json` records proof by action, target, publisher and axis. When sources, fixtures or tests change, recheck the action's `sourceVersion` and the test's `fixturePins`, rerun the referenced test and confirm its assertions support the claim before updating evidence. The report looks up test titles but does not run tests.
+In `agent/editor-matrix/`, `surfaces.json` maps source anchors to action IDs or explains exclusions, `actions.json` defines actions and their applicable targets and publishers, and `evidence.json` records proof by action, target, publisher and axis. When sources, fixtures or tests change, recheck the action's `sourceVersion` and the test's `fixturePins`, rerun the referenced test and confirm its assertions support the claim before updating evidence. The generic matrix looks up test titles and the release gap report also [checks reviewed evidence for digest drift](./agent-evaluations.md#editor-action-coverage-and-gaps); neither runs tests.
 
 ### Public project diagnostics baseline
 

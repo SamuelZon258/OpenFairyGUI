@@ -3,55 +3,99 @@
     "id": "atlas.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#project settings transactions validate, detach, preserve unknown JSON, and support an explicit inverse",
+    "reviewDigest": "1522f058a5a60a1be250fd065ca8c314a7575256176524680fe97c6d85354593",
     "reason": "Unity 类型的 UAM 工程将全局图集上限从 2048 改为 1024，提交后修改输入对象不影响结果。"
+  },
+  {
+    "id": "controller.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/intent-panel.test.ts#reward state and intro",
+    "reviewDigest": "ed6fa15ab736d043d4c3e2d877567483042124b04913008bb2b520d40800699c",
+    "reason": "奖励面板新增控制器，核对选中索引、默认首页和三页的顺序及唯一 ID；重放不再添加。"
   },
   {
     "id": "controller.home.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
+    "reviewDigest": "568a03d8a42be4360d4771f9ea021fcf562e0cb4307f7db032e2e30bdb480364",
     "reason": "UAM 事务将 state 控制器首页设为 specific，断言提交后的首页值为 1。"
   },
   {
     "id": "controller.home.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
+    "reviewDigest": "653f96b37c01b3bd173ef848fec7c6b7802cb8f7ae3ddf42b4742e7cb20bd84b",
     "reason": "提交后写出临时工程并重新读取，核对 state 的首页类型与值。"
+  },
+  {
+    "id": "controller.page.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/intent-panel.test.ts#extend an existing controller without changing IDs, actions, remarks, home or selection",
+    "reviewDigest": "91100082091f4c034ea1e3a500be170bf7517369e995f02c96b38d1e8e4adffc",
+    "reason": "在已有控制器上追加 Claimable、Claimed，核对新 ID 为 1、3，保留原有 0、2 及动作和备注。"
   },
   {
     "id": "font.ttf.padding", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "unverified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#unrepresented resource attributes allow inspection but block clean, dirty and copied sessions",
+    "reviewDigest": "5ee29b8b6d987ab42a9a6c993b666bb6c2885405b8b3aa4d06d5b485274ee9f2",
     "reason": "未找到 atlasPadding 的配对工程 XML；合成样例只验证与 italicStyle、boldWeight 一同出现时能定位并阻止有损保存，不证明缺省值或往返。"
   },
   {
     "id": "font.ttf.render", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#clean TTF and image attributes survive a revision-checked edit and fresh Backend session",
+    "reviewDigest": "78d5ec091a56a2d2b5dca925ab55222b0ff05958f4f8843c78a80cfb6c55d277",
     "reason": "合成 Unity 工程修改图片收藏后按 revision 保存，新会话仍读取 renderMode=sdfaa；不验证字形渲染。"
   },
   {
     "id": "font.ttf.size", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#clean TTF and image attributes survive a revision-checked edit and fresh Backend session",
+    "reviewDigest": "59e1de1a9b8e8380f35d81023c293bc30008c009527d472d0284ad9b6aabfbcf",
     "reason": "同一干净 TTF 描述在保存和新会话中保留 samplePointSize=60；不验证真实字体可用性。"
+  },
+  {
+    "id": "gear.color.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/authoring-recipes.test.ts#preserve manual edits: three native slots, one shared button and only Claimed title color after reopen",
+    "reviewDigest": "cae014571c07fb63a6a85d08fb670ee29277ea9923927a633c73f1fa378e33b6",
+    "reason": "仅修改 Claimed 按钮标题色，重开后与手动调整位置和大小后的工程逐项对照，只有第三页颜色变为 #888888。"
+  },
+  {
+    "id": "gear.display.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/intent-panel.test.ts#reward state and intro",
+    "reviewDigest": "c75bf42fc2fc8a4df68235f625e000967350d6d4a2863f6b63e13c5035168efa",
+    "reason": "核对已领取标记的 Display Gear 仅包含第三页 ID；不是运行时画面或点击证明。"
   },
   {
     "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
+    "reviewDigest": "8c373adffd4d89b89451e93a5136a06f3b07df6f274df962bced7e338920635b",
     "reason": "提交 Look Gear 后核对绑定控制器、默认透明度和旋转，未核对灰态与交互。"
   },
   {
     "id": "gear.look.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
+    "reviewDigest": "aee918948a12418f52078966c6417f8070119c22751bd434ca3e2c21c7d919e7",
     "reason": "保存回读只断言 Gear 类型为 look，未比较外观参数。"
+  },
+  {
+    "id": "gear.text.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/intent-panel.test.ts#reward state and intro",
+    "reviewDigest": "a67275dffff072b0051d085d5f4534659c64eb3510fd54997a0eabb9fcc25f6d",
+    "reason": "核对按钮 Text Gear 的页面 ID 顺序和未达成、领取奖励、已领取三段文案。"
   },
   {
     "id": "gear.tween.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f", "FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/read-project-package.test.ts#Basics samples preserve gear tween attrs and text demoText",
+    "reviewDigest": "50ee626036ef005cbc4567d745f5a948c32a93d42180fe40e1d67b9f69528306",
     "reason": "读取 Unity Basics/Button9 的 Look Gear，断言缓动开启、类型为 5、时长为 0.5。"
   },
   {
@@ -59,72 +103,91 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f", "FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/read-project-package.test.ts#package.xml resources preserve image qualityOption and TMP font import attrs",
+    "reviewDigest": "079b7581ec2366c5f8babd5a908019770a398989a9f7f70854b4f1dcc254c7b1",
     "reason": "读取编辑器 UI 工程中 Builder 包的 au3n10 图片，核对质量模式为 source。"
   },
   {
     "id": "image.quality.mode", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#clean TTF and image attributes survive a revision-checked edit and fresh Backend session",
+    "reviewDigest": "3b8a9a382802d853c6c5274aab5717e52a6d11f5964b0b89c158137e7cbd4bea",
     "reason": "干净 Unity 工程修改图片收藏后保存重开，核对 qualityOption=source 和 duplicatePadding=true。"
+  },
+  {
+    "id": "image.scale9.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/authoring-recipes.test.ts#preserve manual edits: three native slots, one shared button and only Claimed title color after reopen",
+    "reviewDigest": "123577af69f630873edd4aff4db5e8eebd4a009d6a6a1eddd69e7b3104a46f26",
+    "reason": "弹窗工程写出再打开后，核对 frame 图片的 scale9Grid 为 [8,6,60,50]；未验证渲染。"
   },
   {
     "id": "image.trim.disable", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "unverified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#unrepresented resource attributes allow inspection but block clean, dirty and copied sessions",
+    "reviewDigest": "9c0727eef92633d07e87f0ce2b2b93e00d98b8f60cfc5c34d4b188ff27c1c830",
     "reason": "未找到 disableTrim 的配对工程 XML；合成分支样例只验证能定位并阻止有损保存，不证明缺省值、往返或发布裁剪行为。"
   },
   {
     "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit",
+    "reviewDigest": "a85516c372824ac1b366ca49976a00235b7bc7f5a282b0d2409bad8ee2034396",
     "reason": "从独立构造的 Unity 工程 XML 打开会话，核对 Loader、Loader3D 的组 ID 为 g1，未分组节点无 group 字段。"
   },
   {
     "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#loader group assignment and clearing work in native and mixed transactions",
+    "reviewDigest": "e633f8046507643bcc0dea543fa7300907a9bcca061745729dcc58a5ce1804f9",
     "reason": "通过 setDisplayNodeProps 为 Loader 和 Loader3D 指定同组件组 g1，再用空串解绑，核对两条事务路径的提交结果。"
   },
   {
     "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit",
+    "reviewDigest": "b3f679a069dc311c1cb00bd7fad2bd24badbf5a6cd2f5a43a5e5e6813feed9d5",
     "reason": "只修改同级文本，校验完整且有效后保存，重新打开会话核对组和四个 Loader 节点，未分组节点仍无组引用。"
   },
   {
     "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-support.test.ts#removed group blocks save",
+    "reviewDigest": "2cb6c45410e076804f69f51353cd47e4dcd47401ed0da4e8438c54b7e6bc7068",
     "reason": "断言组仍被任一 Loader 引用时事务失败且输入不变；同批解绑两者并删除组后校验通过。"
   },
   {
     "id": "project.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP reads complete project and package settings before editing only the requested fields",
+    "reviewDigest": "030c46c1547654b63eecaaf0262417addc37acae3335da00ccc3198474da64dc",
     "reason": "MCP 查询临时 Unity 工程的完整设置，与写入默认字号 18 后回读的设置比较。"
   },
   {
     "id": "project.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP reads complete project and package settings before editing only the requested fields",
+    "reviewDigest": "2e23fbc76282a289feba88f94b0260f755764773f9ddd2535207b4fcd7ccb427",
     "reason": "通过更新工程设置把默认字号设为 24，核对新 revision 下的完整设置。"
   },
   {
     "id": "project.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP reads complete project and package settings before editing only the requested fields",
+    "reviewDigest": "47d73336ab6c728b0de7946766bb6cd15ef08c5586be4086ee009f346f277183",
     "reason": "保存会话后从磁盘回读整个 UAM 工程，核对默认字号 24 及其余设置。"
   },
   {
     "id": "project.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "agent", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP reads complete project and package settings before editing only the requested fields",
+    "reviewDigest": "d00fae5695967890e3d1181020904e96978b10920798552156fdfc96750a7d7e",
     "reason": "MCP 客户端查询工程设置、提交字号修改并保存；旧 revision 再提交被拒绝。仅验证工具调用，不代表模型评测。"
   },
   {
     "id": "project.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP reads complete project and package settings before editing only the requested fields",
+    "reviewDigest": "e801e8618520f23de64457391c84735b3417155097e036b31d71ded0bfd378ba",
     "reason": "自动比较 MCP 修改字号前后的设置、过期写入错误与落盘回读结果。"
   },
   {
@@ -132,6 +195,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/read-project-package.test.ts#reads project metadata",
+    "reviewDigest": "a1501c2267f87cca3f6682421e2436f4b9c4a9834c82eb496e2db319add1ec02",
     "reason": "打开固定的 Unity 示例源工程，断言目标类型、版本和工程 ID。"
   },
   {
@@ -139,37 +203,57 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/read-project-package.test.ts#reads project metadata",
+    "reviewDigest": "280ddd1d1325f5f812115141a5d4d4fb7c60a5fd106a6c6a57783d2b0e406a17",
     "reason": "自动断言 Unity 示例工程类型为 0、工程版本为 3.0 且 ID 非空。"
   },
   {
     "id": "publish.code.generate", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/functions/test/publish.test.ts#publish: Unity blank codeType generates binder and component classes with non-ignored members",
+    "reviewDigest": "d665caed21c3d16e247da4915717ac1477f664841272421806f0735a61d8fe41",
     "reason": "启用 Unity 原生代码生成并发布 DemoPkg，核对 C# 组件类及 Binder 的两个类型注册。"
   },
   {
     "id": "publish.code.generate", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/functions/test/publish.test.ts#publish: Unity blank codeType generates binder and component classes with non-ignored members",
+    "reviewDigest": "36343bba3c835ca15e7bef0c6fa0f08c0c71cf396429b2df68063343344c4ea4",
     "reason": "自动检查生成类的成员、绑定调用及不应生成的内部组件。"
   },
   {
     "id": "publish.extension.set", "context": {"target": "CocosCreator", "publisher": "native"}, "axis": "publish", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "testRef": "packages/functions/test/publish.test.ts#resolvePublishOptions: Cocos Creator respects explicit fileExtension overrides",
+    "reviewDigest": "b25535c07d1aec8c14d821ea9a4ad288f151e10d391ebb3995931473eaf61f6f",
     "reason": "仅核对 CocosCreator 显式覆盖为 fui 后的选项，未核对覆盖后的实际文件。"
   },
   {
     "id": "publish.extension.set", "context": {"target": "Layabox", "publisher": "native"}, "axis": "publish", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "testRef": "packages/functions/test/publish.test.ts#resolvePublishOptions: Layabox respects explicit fileExtension overrides",
+    "reviewDigest": "ebe0a919d7bd023a70e394ffb0c085b685c1e585f4cdcc19ee6531d7e2595149",
     "reason": "仅核对 Layabox 显式覆盖为 bin 后的选项，未核对覆盖后的实际文件。"
+  },
+  {
+    "id": "publish.package.run", "context": {"target": "CocosCreator", "publisher": "native"}, "axis": "publish", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/publish-dependencies.test.ts#publish: dependency block includes cross-package component instance refs",
+    "reviewDigest": "f9dcfa5e21cf50a9e40caa6aa97b64f278a42f5fe607cfa6a49628f0462ba3cc",
+    "reason": "CocosCreator 工程只请求 Main，读取 Main.bin 的 Common 依赖；未断言未选包没有被写入。"
+  },
+  {
+    "id": "publish.package.run", "context": {"target": "CocosCreator", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/publish-dependencies.test.ts#publish: dependency block includes cross-package component instance refs",
+    "reviewDigest": "5bd2a6205ae0369ee2b8b198b79cd165ca550decaaf1fd4b8552041ee7812484",
+    "reason": "自动解析 CocosCreator 目标下指定包 Main.bin，核对唯一依赖 common01/Common；不是引擎加载证明。"
   },
   {
     "id": "publish.package.run", "context": {"target": "Layabox", "publisher": "native"}, "axis": "publish", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f"},
     "testRef": "packages/cli/test/publish.test.ts#publish --project-type layabox applies the Layabox output profile",
+    "reviewDigest": "01688a0560ae7be766ff8a5638b2a4c77a1ed20d83f260618bb09564317f2a3b",
     "reason": "CLI 指定 Basic 包和 Layabox 目标，生成并回读 Basic.fui；未断言无关包未被覆盖。"
   },
   {
@@ -177,6 +261,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f"},
     "testRef": "packages/cli/test/publish.test.ts#publish --project-type layabox applies the Layabox output profile",
+    "reviewDigest": "7532fea2049fc113b97d13ebdcaae5c22fbbfe10a4a9d4b4e114f9a7f5999f25",
     "reason": "自动断言 Basic.fui 而非 Unity 文件名，并检查图集旋转和多倍率引用。"
   },
   {
@@ -184,6 +269,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/functions/test/publish.test.ts#publish: sample packages retain exported items and indirect resource references",
+    "reviewDigest": "815ce084a385fec0e702ce10ff08995c2cc296d258e1fd26a0382906d79d62e6",
     "reason": "按指定包列表发布 Unity 示例，解析九个包并检查资源与图块 ID；未断言无关包未被覆盖。"
   },
   {
@@ -191,102 +277,141 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/functions/test/publish.test.ts#publish: sample packages retain exported items and indirect resource references",
+    "reviewDigest": "43a62aca438cce2c672ad6806403579f94d353be173dc0afcf719e23f64883ea",
     "reason": "自动核对选定包的 Unity 文件名、导出项和间接引用。"
+  },
+  {
+    "id": "publish.resolution.set", "context": {"target": "Layabox", "publisher": "native"}, "axis": "publish", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f"},
+    "testRef": "packages/cli/test/publish.test.ts#publish --project-type layabox applies the Layabox output profile",
+    "reviewDigest": "0d70d1b3aa7f17fb155bb262e1e713da32888cb15de3913e9048cec2171e5ebc",
+    "reason": "以固定编辑器工程发布 Layabox Basic，回读发现多倍率引用；未逐项核对配置倍率与产物。"
   },
   {
     "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/save-semantics.integration.test.ts#directory batch moves the component and image together and reopens qualified consumers",
+    "reviewDigest": "1cbf90ea086ce4840128f8c9446a1e4e637dafe08af6b25198f1def61fcf96e9",
     "reason": "Unity 临时工程同批投影并迁移组件和图片，核对 revision、宿主所见的两项操作、保存后包限定身份及源文件清理。"
   },
   {
     "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/save-semantics.integration.test.ts#move saves and reopens image, Gear, list and instance references",
+    "reviewDigest": "2a43b39bd72007dfacfce51938d7d4214b2769ed22e0af29948896d482667e35",
     "reason": "Unity 临时工程保存重开，验证完整有效，核对图片、文件提示、Loader、Gear 状态与默认值、列表、实例、Icon 动效和目标字节。"
   },
   {
     "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/functions/test/publish-dependencies.test.ts#URL-only migration resolves the rewritten Loader package name in the native dependency block",
-    "reason": "跨包迁移后 Loader 仅按名称引用 Shared/icon，单独发布 Main 并独立解析依赖块，核对 shared01/Shared。"
+    "reviewDigest": "f59e34c146ef0060f7ce1cb43f2ff22ecfd5b7c3a79fc82f14d8c5bf944bcca3",
+    "reason": "跨包迁移后 Loader 仅按名称引用 Shared/icon，单独发布 Main 并独立解析依赖块，核对 shared01/Shared。本测试显式覆盖扩展名为 fui，不验证默认文件名。"
   },
   {
     "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/save-semantics.integration.test.ts#failed move leaves source intact",
+    "reviewDigest": "d906c4765c98c2cc299399081f27dff72cac5dd7d07757e8475de7975f901912",
     "reason": "分别注入写入目标和移除旧文件失败，核对整个临时目录和文件字节不变、会话仍 dirty、保存 revision 未推进。"
   },
   {
     "id": "resource.move.withinPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#binary resource transactions require hydrated source bytes and survive write/reload",
+    "reviewDigest": "8115683060fd5a300480daa8956cb39b6f59dc545a450ab0c03eb903f1f95f61",
     "reason": "UAM 同包移动 img001 到 /moved，保留源路径和图片字节。"
   },
   {
     "id": "resource.move.withinPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/save-semantics.integration.test.ts#scratch saves do not clear move obligations for another adapter",
+    "reviewDigest": "76229b258f88ce2dc674f1ddb489aaff1e2ac4132cb4f4d41dc39126754dfb90",
     "reason": "在隔离临时 Unity 工程原地移动，回读核对文件提示、ID、字节、旧文件消失，并拒绝未核查的转存。"
   },
   {
     "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#foreign image edit and rename save and reopen without rebinding an equal local id",
+    "reviewDigest": "14261017e8d1c7d8a5d4d8a7cdfdd7cfd3bef8b2ab65dc9c57c4bd3f59d99458",
     "reason": "重新打开临时 Unity 工程，读取组件图片的 B/icon 和文件提示，并核对两包各自的源字节。"
   },
   {
     "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-parity.test.ts#foreign image with local id collision",
+    "reviewDigest": "f92869193d9cbf7e3c28ccdb7bcd24c51bd8b249950be2690d2a0c5435fececf",
     "reason": "原生与 Document 路径插入 B/icon，再把另一个图片实例从 A/icon 改到 B/icon 并逆向改回。"
   },
   {
     "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#foreign image edit and rename save and reopen without rebinding an equal local id",
+    "reviewDigest": "b71b7eaacefaffcf725aec3aaef55b28260f075fdc8de457625924c7afe37fe5",
     "reason": "同批改引用和重命名，验证有效且完整后按 revision 保存，再打开核对引用、提示和不同颜色的图片字节。"
   },
   {
     "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/functions/test/publish-dependencies.test.ts#foreign image variants use the target package id and pixels in merged and retained publishes",
-    "reason": "保留及合并分支发布后独立解析依赖 B/Shared，核对同 ID 变体的目标包和发布 ID，解码本包红色、目标包蓝色和未合并主干绿色图块。"
+    "reviewDigest": "274fab2b71aae7722e18b323f2ffbd5f37e41349edd1034ee8f9e664e785e1e2",
+    "reason": "保留及合并分支发布后独立解析依赖 B/Shared，核对同 ID 变体的目标包和发布 ID，解码本包红色、目标包蓝色和未合并主干绿色图块。本测试显式覆盖扩展名为 fui，不验证默认文件名。"
   },
   {
     "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-parity.test.ts#foreign image final projection rejects missing, private, wrong-kind and pixel-hit targets atomically",
+    "reviewDigest": "e1558a58c3dceb8b0f4f468e5d74723633a2e9bf2392feab08841b62915a5369",
     "reason": "缺包、缺图、未导出、类型错误、跨包像素命中和错误提示均拒绝，输入不变。"
   },
   {
     "id": "resource.rename", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#binary resource transactions require hydrated source bytes and survive write/reload",
+    "reviewDigest": "0865a479d91ee81777aa785205e392dfca41586d607871d88b281f5c25711929",
     "reason": "UAM 重命名图片后核对逻辑名称、文件名及保留的源字节。"
   },
   {
     "id": "resource.rename", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/cli/test/tx.integration.test.ts#CLI preflight preserves files, apply saves, stale revisions fail and locks are released",
+    "reviewDigest": "7ca9a56cb192e7469efeeabd056bde03d6ba5ce094cd09955bc1ef92420ab7e8",
     "reason": "CLI 提交重命名并保存后，从磁盘回读图片名称为 Renamed。"
   },
   {
     "id": "resource.rename", "context": {"target": "Unity", "publisher": "native"}, "axis": "agent", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/cli/test/tx.integration.test.ts#CLI preflight preserves files, apply saves, stale revisions fail and locks are released",
+    "reviewDigest": "cc04c3f693c4949865d5ef4c2e0fb66521a7fd8b3c21b012f8c182cafea44f96",
     "reason": "CLI 通过 JSON 事务预检、拒绝过期 revision 并提交重命名，验证机器调用而非模型表现。"
   },
   {
     "id": "resource.rename", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/cli/test/tx.integration.test.ts#CLI preflight preserves files, apply saves, stale revisions fail and locks are released",
+    "reviewDigest": "02bbc04ea560be5e040fae0d2166eac735dcc3cb4dbc910387978650700a6653",
     "reason": "自动核对预检后回读的资源名称未变、过期写入被拒绝及成功提交后的资源名称。"
   },
   {
     "id": "resource.update.single", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#binary resource transactions require hydrated source bytes and survive write/reload",
+    "reviewDigest": "4cb364c2f75d7ab76fb4e8cd6ae7f7fa62d94943e491f37a30ce2e949d98236f",
     "reason": "替换已有 misc001 的二进制内容，保存并按同一 ID 回读核对新字节。"
+  },
+  {
+    "id": "transition.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/authoring-recipes.test.ts#preserve manual edits: three native slots, one shared button and only Claimed title color after reopen",
+    "reviewDigest": "fa99c3b8a35d666d0cd8a93d7962221c8ce9a465044102f39e6cc4787a7af884",
+    "reason": "新建弹窗后写出重开，核对 intro、outro 两条时间轴的目标、时长和透明度、位移端点。"
+  },
+  {
+    "id": "transition.ease.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/intent-panel.test.ts#reward state and intro",
+    "reviewDigest": "47c6ecf2dd23335fba174b070b04e5c8717c259de48b24464cfdae3a23f220ee",
+    "reason": "核对入场动效的透明度和位移两条插值均为 QuadOut；不验证实际播放。"
   }
 ]

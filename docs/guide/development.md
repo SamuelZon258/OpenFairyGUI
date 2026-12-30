@@ -95,7 +95,7 @@ Agent 评测共用 tarball 安装流程。`pnpm eval:agent --runner reference` �
 
 先用 `pnpm refs:verify` 确认固定版本的公开样例就绪，再运行 `node scripts/editor-matrix/report.mjs --json`。`unmapped` 列出尚未登记的编辑器面板文件，非空时命令退出 1。各矩阵的 `gaps` 列出适用但尚未完全验证的动作与维度，本身不会导致命令失败。
 
-在 `agent/editor-matrix/` 下，`surfaces.json` 将来源锚点映射到动作编号或注明排除理由，`actions.json` 定义动作及适用的目标和发布器，`evidence.json` 按动作、目标、发布器和维度记录证据。来源、样例或测试变化后，先核对动作的 `sourceVersion` 和测试依赖的 `fixturePins`，重跑引用的测试并检查断言确实覆盖该项，再更新证据。报告只查找测试标题，不执行测试。
+在 `agent/editor-matrix/` 下，`surfaces.json` 将来源锚点映射到动作编号或注明排除理由，`actions.json` 定义动作及适用的目标和发布器，`evidence.json` 按动作、目标、发布器和维度记录证据。来源、样例或测试变化后，先核对动作的 `sourceVersion` 和测试依赖的 `fixturePins`，重跑引用的测试并检查断言确实覆盖该项，再更新证据。通用矩阵查找测试标题，发布缺口报告还按[证据复核流程](./agent-evaluations.md#编辑器动作覆盖与缺口)检查摘要漂移，均不执行测试。
 
 ### 公开工程诊断基线
 

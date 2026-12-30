@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { readJson, ROOT } from '../repo-utils.mjs';
 import { buildMatrix } from './matrix.mjs';
-import { buildReport } from './report.mjs';
+import { buildReport, checkCatalogScope, releaseGaps, reviewDigest } from './report.mjs';
 
 const unity = { target: 'Unity', publisher: 'native' };
 const official = { target: 'Unity', publisher: 'official' };
@@ -189,7 +190,7 @@ test('report sorts contexts and pins and does not multiply actions by the number
 	};
 	const evidence = [proof, { ...proof, axis: 'test' }];
 	const report = buildReport(input, evidence);
-	assert.deepEqual(Object.keys(report), ['pins', 'unmapped', 'matrices']);
+	assert.deepEqual(Object.keys(report), ['pins', 'unmapped', 'matrices', 'worklist']);
 	assert.deepEqual(Object.keys(report.pins), ['a', 'z']);
 	assert.deepEqual(report.unmapped, ['new.xml']);
 	assert.deepEqual(
@@ -214,17 +215,275 @@ test('checked-in evidence points to named tests for applicable actions without l
 	const claims = evidence.filter(({ status }) => status === 'verified' || status === 'partial');
 	const refs = new Set(claims.map(({ testRef }) => testRef));
 	const pins = Object.assign({}, ...claims.map((record) => record.fixturePins));
-	const { matrices } = buildReport(
-		{ actions, pins, unmapped: [] },
-		claims.map((record) => ({ ...record, status: 'verified' })),
-	);
-	const verified = matrices.flatMap(({ cells }) => cells.filter(({ status }) => status === 'verified'));
-	assert.equal(verified.length, claims.length);
-	for (const claim of claims) assert.ok(claim.reason.trim());
+	const { matrices } = buildReport({ actions, pins, unmapped: [] }, evidence);
+	const cells = matrices.flatMap((matrix) => matrix.cells);
+	for (const claim of evidence) {
+		assert.ok(claim.reason.trim());
+		assert.match(claim.reviewDigest, /^[0-9a-f]{64}$/);
+		assert.equal(claim.reviewDigest, reviewDigest(claim), claim.testRef);
+		const cell = cells.find(
+			({ id, axis, context }) =>
+				id === claim.id &&
+				axis === claim.axis &&
+				context.target === claim.context.target &&
+				context.publisher === claim.context.publisher,
+		);
+		assert.equal(cell.status, claim.status, `${claim.id}/${claim.axis}: ${cell.reason}`);
+	}
 	for (const area of ['core', 'cli', 'mcp', 'functions']) {
 		assert.ok(
 			[...refs].some((ref) => ref.startsWith(`packages/${area}/test/`)),
 			area,
 		);
 	}
+});
+
+const cocos = { target: 'CocosCreator', publisher: 'native' };
+const contexts = [unity, official, laya, cocos];
+function catalog() {
+	return {
+		actions: [
+			{ ...action, contexts: structuredClone(contexts) },
+			{ ...action, id: 'resource.copy', contexts: [{ ...unity }] },
+		],
+		pins: { example: 'v1' },
+		unmapped: [],
+	};
+}
+function reviewed(record) {
+	return { ...record, reviewDigest: reviewDigest(record) };
+}
+
+test('no borrowed evidence: exact target, publisher, action and axis; partial remains a gap', () => {
+	const input = catalog();
+	const evidence = [
+		reviewed(proof),
+		reviewed({ ...proof, context: official, status: 'partial' }),
+		reviewed({ ...proof, axis: 'read', status: 'unsupported' }),
+		reviewed({
+			...proof,
+			axis: 'roundTrip',
+			status: 'na',
+			testRef: '',
+			reason: 'Justified exclusion for this test',
+		}),
+	];
+	const matrices = contexts.map((context) => ({ context, ...buildMatrix(input, evidence, context) }));
+	const before = structuredClone(matrices);
+	const gaps = releaseGaps(matrices, contexts);
+	assert.deepEqual(matrices, before);
+	assert.equal(gaps.length, 5 * 7 - 2);
+	assert.ok(gaps.some((c) => c.context.publisher === 'official' && c.status === 'unverified'));
+	assert.ok(gaps.some((c) => c.context.publisher === 'official' && c.status === 'partial'));
+	assert.ok(gaps.some((c) => c.status === 'unsupported'));
+	for (const context of [laya, cocos])
+		assert.equal(gaps.filter((c) => c.context.target === context.target && c.status === 'unverified').length, 7);
+	assert.ok(gaps.some((c) => c.id === 'resource.copy' && c.axis === 'edit'));
+	assert.ok(gaps.some((c) => c.id === action.id && c.axis === 'preview' && c.context.publisher === 'native'));
+	assert.deepEqual(releaseGaps([...matrices].reverse(), [...contexts].reverse()), gaps);
+	gaps[0].status = 'verified';
+	assert.deepEqual(matrices, before);
+});
+
+test('release gate refuses missing, duplicate, foreign or incomplete matrices even if totals look complete', () => {
+	const make = () => buildReport(catalog(), []).matrices;
+	const matrices = make();
+	for (const [items, required] of [
+		[[], []],
+		[[], contexts],
+		[matrices, []],
+		[matrices.slice(1), contexts],
+		[matrices.slice(1), contexts.filter((c) => c !== cocos)],
+		[matrices, [...contexts, unity]],
+		[[...matrices, matrices[0]], contexts],
+		[[...matrices.slice(1), matrices[1]], contexts],
+		[matrices, [...contexts.slice(1), official]],
+		[structuredClone(matrices), contexts],
+		[[make()[0], ...matrices.slice(1)], contexts],
+	])
+		assert.throws(() => releaseGaps(items, required));
+	for (const change of [
+		(m) => m.cells.splice(0, 7),
+		(m) => m.cells.splice(2, 1),
+		(m) => m.cells.push(m.cells[0]),
+		(m) => (m.cells[0].axis = 'edit'),
+		(m) => (m.cells[0].context.publisher = 'official'),
+		(m) => (m.cells[0].status = 'na'),
+		(m) => (m.cells[0].status = 'verified'),
+		(m) => (m.cells[0].sourceVersion = 'stale'),
+		(m) => (m.cells[0].testRef = proof.testRef),
+		(m) => (m.cells[0].id = 'other'),
+		(m) => (m.gaps.length = 0),
+		(m) => (m.totals.read.applicable = 0),
+	]) {
+		const items = make();
+		change(items.find((m) => m.context.target === 'Unity' && m.context.publisher === 'native'));
+		assert.throws(() => releaseGaps(items, contexts));
+	}
+	const input = catalog();
+	const current = buildReport(input, []).matrices;
+	input.pins.example = 'v2';
+	assert.throws(() => releaseGaps(current, contexts));
+	assert.throws(() => buildReport({ ...catalog(), actions: [] }, []));
+	assert.throws(() => buildReport({ ...catalog(), actions: [action, action] }, []));
+	assert.throws(() => releaseGaps([buildMatrix(index, [], laya)], [laya]));
+	const empty = { ...catalog(), actions: [{ ...action, contexts: [unity] }] };
+	const noCells = buildMatrix(empty, [], unity);
+	noCells.cells.length = 0;
+	assert.throws(() => releaseGaps([noCells], [unity]));
+});
+
+test('review digest rejects re-labelled and stale claims without shrinking denominators', () => {
+	const input = catalog();
+	const current = reviewed({ ...proof, fixturePins: { example: 'v1' } });
+	const otherTest = 'packages/core/test/read-project-package.test.ts#reads project metadata';
+	for (const patch of [
+		{ context: official },
+		{ context: laya },
+		{ id: 'resource.copy' },
+		{ axis: 'preview' },
+		{ status: 'na' },
+		{ status: 'partial' },
+		{ reason: 'different' },
+		{ fixturePins: undefined },
+		{ testRef: otherTest },
+		{ reviewDigest: undefined },
+		{ reviewDigest: '0'.repeat(64) },
+	]) {
+		const changed = { ...current, ...patch };
+		const { matrices } = buildReport(input, [changed]);
+		const gaps = releaseGaps(matrices, contexts);
+		assert.equal(gaps.length, 35);
+		const cell = gaps.find(
+			(c) =>
+				c.context.target === changed.context.target &&
+				c.context.publisher === changed.context.publisher &&
+				c.axis === changed.axis &&
+				c.id === changed.id,
+		);
+		assert.equal(cell.status, 'unverified');
+		assert.match(cell.reason, /review/i);
+	}
+	for (const patch of [{ sourceVersion: 'old' }, { fixturePins: { example: 'missing' } }]) {
+		const { matrices } = buildReport(input, [reviewed({ ...current, ...patch })]);
+		assert.equal(releaseGaps(matrices, contexts).length, 35);
+	}
+	assert.equal(
+		releaseGaps(
+			contexts.map((c) => buildMatrix(input, [proof], c)),
+			contexts,
+		).length,
+		35,
+	);
+});
+
+test('worklist v1 pins the current action scope, names existing owner paths and separates pending authorizations', () => {
+	const actions = readJson(path.join(ROOT, 'agent/editor-matrix/actions.json'));
+	checkCatalogScope(actions);
+	assert.throws(() => checkCatalogScope(actions.slice(1)));
+	assert.throws(() => checkCatalogScope(actions.map((a, i) => (i ? a : { ...a, id: 'replacement' }))));
+	assert.throws(() => checkCatalogScope(actions.map((a, i) => (i ? a : { ...a, contexts: a.contexts.slice(1) }))));
+	const { matrices, worklist } = buildReport({ actions, pins: {}, unmapped: [] }, []);
+	assert.deepEqual(
+		matrices.map((m) => [m.context.target, m.context.publisher, m.cells.length]),
+		[
+			['CocosCreator', 'native', 14],
+			['Layabox', 'native', 21],
+			['Unity', 'native', 1960],
+			['Unity', 'official', 1960],
+		],
+	);
+	assert.equal(worklist.version, 1);
+	assert.equal(worklist.release, 'blocked');
+	assert.equal(worklist.authorizationRequired.t3b, 'unverified');
+	assert.deepEqual(worklist.authorizationRequired.project.packages, ['single', 'multiple', 'all']);
+	assert.deepEqual(worklist.authorizationRequired.project.faults, [
+		'unknown-package',
+		'output-file-collision',
+		'missing-plugin-dependency',
+		'missing-generator-module',
+	]);
+	for (const [scope, publisher, count] of [
+		[worklist.public, 'native', 1995],
+		[worklist.authorizationRequired, 'official', 1960],
+	]) {
+		assert.equal(scope.publisher, publisher);
+		assert.deepEqual(scope.unverifiedUnityScenarios, ['reward-panel', 'reward-popup']);
+		assert.equal(scope.gaps.length, count);
+		for (const gap of scope.gaps) {
+			assert.equal(gap.context.publisher, publisher);
+			assert.ok(Object.hasOwn(worklist.owners, gap.owner), gap.id);
+		}
+	}
+	const gaps = [...worklist.public.gaps, ...worklist.authorizationRequired.gaps];
+	assert.deepEqual(
+		gaps.map(({ owner, ...cell }) => cell),
+		releaseGaps(matrices, contexts),
+	);
+	assert.deepEqual([...new Set(gaps.map((gap) => worklist.owners[gap.owner].plan))].sort(), [
+		'P1',
+		'P2',
+		'P3',
+		'P4',
+		'P5',
+	]);
+	for (const { files } of Object.values(worklist.owners)) {
+		assert.ok(files.some((file) => file.includes('/src/')) && files.some((file) => file.includes('/test/')));
+		for (const file of files) assert.ok(existsSync(path.join(ROOT, file)), file);
+	}
+});
+
+test('public regressions distinguish native edit, reread and package tests from end-to-end acceptance', () => {
+	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
+	const claim = (target, id, axis) =>
+		evidence.find(
+			(record) =>
+				record.context.target === target &&
+				record.context.publisher === 'native' &&
+				record.id === id &&
+				record.axis === axis,
+		);
+	for (const [id, axis, file] of [
+		['controller.create', 'edit', 'intent-panel'],
+		['controller.page.add', 'edit', 'intent-panel'],
+		['gear.text.set', 'edit', 'intent-panel'],
+		['gear.display.set', 'edit', 'intent-panel'],
+		['transition.ease.set', 'edit', 'intent-panel'],
+		['image.scale9.set', 'roundTrip', 'authoring-recipes'],
+		['gear.color.set', 'roundTrip', 'authoring-recipes'],
+		['transition.create', 'roundTrip', 'authoring-recipes'],
+	]) {
+		const record = claim('Unity', id, axis);
+		assert.equal(record?.status, 'verified', `${id}/${axis}`);
+		assert.ok(record.testRef.startsWith(`packages/functions/test/${file}.test.ts#`));
+	}
+	for (const target of ['CocosCreator', 'Layabox']) {
+		assert.equal(claim(target, 'publish.package.run', 'test').status, 'verified');
+		assert.equal(claim(target, 'publish.package.run', 'publish').status, 'partial');
+		assert.equal(claim(target, 'publish.extension.set', 'publish').status, 'partial');
+	}
+	assert.equal(claim('Layabox', 'publish.resolution.set', 'publish').status, 'partial');
+	assert.ok(
+		!evidence.some((r) => r.status === 'verified' && (r.axis === 'preview' || r.context.publisher === 'official')),
+	);
+});
+
+test('P0 records remain usable for analysis but unreviewed claims cannot clear the release gate', () => {
+	const input = { actions: [{ ...action, contexts: [unity] }], pins: {}, unmapped: [] };
+	for (const status of ['verified', 'partial', 'na']) {
+		const matrix = buildMatrix(input, [{ ...proof, status }], unity);
+		assert.equal(matrix.cells.find((c) => c.axis === 'edit').status, status);
+		const cell = releaseGaps([matrix], [unity]).find((c) => c.axis === 'edit');
+		assert.equal(cell.status, 'unverified');
+		assert.match(cell.reason, /review/i);
+	}
+});
+
+test('even a complete synthetic matrix cannot produce a model result or release authorization', () => {
+	const input = { actions: [{ ...action, contexts: [unity] }], pins: {}, unmapped: [] };
+	const evidence = buildMatrix(input, [], unity).cells.map(({ axis }) => reviewed({ ...proof, axis }));
+	const report = buildReport(input, evidence);
+	assert.deepEqual(releaseGaps(report.matrices, [unity]), []);
+	assert.equal(report.worklist.authorizationRequired.t3b, 'unverified');
+	assert.equal(report.worklist.release, 'blocked');
 });

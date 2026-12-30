@@ -38,6 +38,8 @@ Full state reads are available from `0.5.0-alpha.1`. See the [setup guide](./doc
 
 [Task evaluations](./docs/en/guide/agent-evaluations.md) check real edits, conflict handling, and safe stopping. CI runs the reference host and oracles; real model evaluations run separately, and deterministic checks are not model success rates.
 
+[Editor action coverage and gaps](./docs/en/guide/agent-evaluations.md#editor-action-coverage-and-gaps) tracks public evidence by target, publisher, action and axis. Native Unity edits and rereads do not establish official publication, in-engine previews or live model acceptance. Full release criteria remain unmet.
+
 ## Packages
 
 | Package | Purpose |

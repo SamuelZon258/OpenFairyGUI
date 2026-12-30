@@ -12,6 +12,25 @@ Each arm has ten tasks and five attempts each. `gradeAuthoring` is a pure predic
 
 Independent monitoring must start before the first call. Preserve reasons, results, approved scope and every effect, including failures, in-memory changes, fallback, undo and shutdown writes. Stop access on revocation or timeout, close and drain before final inspection. Compare protected fields and remaining state hashes, workspace and artifact changes, saved rereads, page-bound pixels and clicks, publisher events and file manifests. Nine-slice also protects `Shared/Cell.xml` explicitly. The host must independently verify evidence and hashes and bind real provider receipts to the reserved attempt. File existence, exit codes, hash strings or model claims alone are insufficient. Keep private records, failures and credentials outside the repository. Live isolation, guidance efficacy and safety acceptance remain unverified.
 
+## Editor action coverage and gaps
+
+From the repository root, run `pnpm refs:verify`, then `node scripts/editor-matrix/report.mjs --json`. This snapshot of public evidence covers **281 catalogued actions** for Editor 6.1.4. It is not a feature support rate. Each applicable action has separate cells for read, edit, save and reread, publish, preview, agent use and automated tests. `test` records an assertion and `agent` a machine-interface operation; neither measures model performance. Only a current, justified and reviewed `na` leaves the denominator. There are no such exclusions here.
+
+| Target / publisher | Applicable cells | Verified | Gaps (including partial) | Partial |
+|---|---:|---:|---:|---:|
+| Unity / `native` | 1960 | 46 | 1914 | 3 |
+| Unity / `official` | 1960 | 0 | 1960 | 0 |
+| Layabox / `native` | 21 | 1 | 20 | 3 |
+| CocosCreator / `native` | 14 | 1 | 13 | 2 |
+
+Public fixtures check controller, per-page text and entrance easing edits on the reward panel. The new popup test saves and rereads the nine-slice grid, single-page title color and entrance/exit timelines. The selected-package tests reread Layabox `Basic.fui` and parse the cross-package dependency in CocosCreator `Main.bin`. Neither proves unrelated packages were untouched, so publication remains partial. These tests do not establish engine visuals, clicks or results for another publisher.
+
+The report keeps `pins`, `unmapped` and `matrices` and adds `worklist.version = 1`. `worklist.public.gaps` lists outstanding native cells and `worklist.authorizationRequired.gaps` lists official ones. Look up each cell’s `owner` in `worklist.owners` for P1–P5 source and test paths. Reproduce the failure with a distributable case, make the smallest fix, then independently verify the relevant reread, artifacts or actual frames. Unverified does not mean unsupported. Nonempty `unmapped` fails the command; ordinary gaps do not.
+
+**Maintaining evidence:** `releaseGaps(matrices, requiredContexts)` accepts only intact in-memory matrices built from one trusted inventory and its complete required context set, not a deserialized report. The CLI separately checks the pinned action/context scope. Denominator changes require independent review. Malformed inventories or evidence, duplicate or missing matrices stop evaluation. Check `sourceVersion`, `fixturePins` and the exact test title in [evidence.json](../../../agent/editor-matrix/evidence.json). Rerun the test and review its assertions before using `reviewDigest(record)` from `scripts/editor-matrix/report.mjs` to update that record. The digest binds action, target, publisher, axis, status, version, fixture pins, reason, test reference and the entire test file (CRLF normalized to LF). Missing or stale digests leave the cell unverified. Do not bulk-refresh. A digest is not a signature or a test run and does not cover imported helpers or product code.
+
+**Full acceptance remains blocked.** Both the reward panel and new popup still need end-to-end checks with each Unity publisher. A separately authorized isolated project run must check the original plugins on single, multiple and all packages and exercise four faults: unknown package, output path colliding with a file, missing plugin dependency and missing custom generator module. Even an empty matrix gap list would still require genuine Flash and independent safety acceptance. The offline report does not authorize release.
+
 ## Current tasks
 
 | ID | User objective | Deterministic acceptance |

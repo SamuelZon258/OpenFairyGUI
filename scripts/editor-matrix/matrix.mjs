@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import ts from 'typescript';
 import { ROOT } from '../repo-utils.mjs';
 
@@ -10,15 +12,16 @@ const sameContext = (a, b) => a.target === b?.target && a.publisher === b?.publi
 const key = (id, { target, publisher }, axis) => JSON.stringify([id, target, publisher, axis]);
 
 // A proof names a top-level test('literal title', ...) in repository source, never a tool or a test module to execute.
-function testTitles(file) {
-	const titles = new Set();
+function testSource(file) {
+	const titles = new Map();
 	const packageTest = /^packages\/[\w-]+\/test\/(?:[\w-]+\/)*[\w.-]+\.test\.ts$/;
 	const scriptTest = /^scripts\/(?:[\w-]+\/)*[\w.-]+\.test\.mjs$/;
-	if ((!packageTest.test(file) && !scriptTest.test(file)) || file.includes('/fixtures/')) return titles;
+	if ((!packageTest.test(file) && !scriptTest.test(file)) || file.includes('/fixtures/')) return null;
 	const absolute = path.join(realpathSync(ROOT), file);
 	try {
-		if (realpathSync(absolute) !== absolute) return titles;
-		const source = ts.createSourceFile(file, readFileSync(absolute, 'utf8'), ts.ScriptTarget.Latest);
+		if (realpathSync(absolute) !== absolute) return null;
+		const contents = readFileSync(absolute, 'utf8').replaceAll('\r\n', '\n');
+		const source = ts.createSourceFile(file, contents, ts.ScriptTarget.Latest);
 		for (const statement of source.statements) {
 			if (!ts.isExpressionStatement(statement) || !ts.isCallExpression(statement.expression)) continue;
 			const { expression, arguments: args } = statement.expression;
@@ -28,25 +31,53 @@ function testTitles(file) {
 				args.length >= 2 &&
 				ts.isStringLiteralLike(args[0])
 			)
-				titles.add(args[0].text);
+				titles.set(args[0].text, !titles.has(args[0].text));
 		}
+		return { titles, digest: sha256(contents) };
 	} catch (error) {
 		if (error.code !== 'ENOENT') throw error;
 	}
-	return titles;
+	return null;
 }
 
-function hasTest(testRef, files) {
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+function testDigest(testRef, files) {
 	const separator = testRef.indexOf('#');
-	if (separator < 1) return false;
+	if (separator < 1) return null;
 	const file = testRef.slice(0, separator);
-	if (!files.has(file)) files.set(file, testTitles(file));
-	return files.get(file).has(testRef.slice(separator + 1));
+	if (!files.has(file)) files.set(file, testSource(file));
+	const source = files.get(file);
+	return source?.titles.get(testRef.slice(separator + 1)) ? source.digest : null;
+}
+
+// Drift check for a reviewed assertion, not a test result or an authenticity guarantee.
+export function reviewDigest(record, files = new Map()) {
+	const { id, context, axis, status, sourceVersion, testRef, reason, fixturePins = {} } = record;
+	const source = text(testRef) ? testDigest(testRef, files) : null;
+	if ((!source && (text(testRef) || status === 'verified' || status === 'partial')) || !text(reason)) return null;
+	const pins = Object.keys(fixturePins)
+		.sort()
+		.map((name) => [name, fixturePins[name]]);
+	return sha256(
+		JSON.stringify([
+			id,
+			context.target,
+			context.publisher,
+			axis,
+			status,
+			sourceVersion,
+			pins,
+			testRef,
+			reason,
+			source,
+		]),
+	);
 }
 
 function indexEvidence(actions, evidence) {
 	if (!Array.isArray(evidence)) throw new Error('Expected an evidence array');
 	const byId = new Map(actions.map((action) => [action.id, action]));
+	if (byId.size !== actions.length) throw new Error('Duplicate action ID');
 	const records = new Map();
 	for (const record of evidence) {
 		const { id, context, axis, status, reason, fixturePins } = record;
@@ -89,8 +120,13 @@ function effectiveCell({ id, sourceVersion }, context, axis, record, files, pins
 	else if (record.sourceVersion !== sourceVersion)
 		cell.reason = `Missing or stale evidence version: ${record.sourceVersion ?? ''}`;
 	else if (staleFixture) cell.reason = `Missing or stale evidence fixture pin: ${staleFixture}`;
-	else if (record.status === 'verified' && !hasTest(testRef, files))
+	else if (record.status === 'verified' && !testDigest(testRef, files))
 		cell.reason = 'Missing or unresolved repository test reference';
+	else if (
+		record.reviewDigest !== undefined &&
+		(!text(record.reviewDigest) || record.reviewDigest !== reviewDigest(record, files))
+	)
+		cell.reason = reviewProblem;
 	else {
 		cell.status = record.status;
 		cell.reason = text(record.reason) ? record.reason : `Recorded as ${record.status}`;
@@ -98,7 +134,12 @@ function effectiveCell({ id, sourceVersion }, context, axis, record, files, pins
 	return cell;
 }
 
-export function buildMatrix({ actions, pins }, evidence, context) {
+const reviewProblem = 'Missing or stale review digest: rerun the exact test and review its scope and assertions';
+// The report wraps buildMatrix with {context, ...matrix}. Bind the array, not the wrapper.
+const provenance = new WeakMap();
+
+export function buildMatrix(index, evidence, context) {
+	const { actions, pins } = index;
 	if (!text(context?.target) || !['native', 'official'].includes(context.publisher))
 		throw new Error('Invalid matrix context');
 	const records = indexEvidence(actions, evidence);
@@ -118,5 +159,55 @@ export function buildMatrix({ actions, pins }, evidence, context) {
 			else gaps.push(cell);
 		}
 	}
-	return { cells, totals, gaps };
+	const matrix = { cells, totals, gaps };
+	provenance.set(cells, {
+		index,
+		context: { ...context },
+		snapshot: structuredClone({ actions, pins, matrix }),
+		unreviewed: new Set([...records].filter(([, record]) => record.reviewDigest === undefined).map(([k]) => k)),
+	});
+	return matrix;
+}
+
+const contextKey = ({ target, publisher }) => JSON.stringify([target, publisher]);
+
+/** Only current, intact buildMatrix results from the same trusted inventory may supply a denominator. */
+export function releaseGaps(matrices, requiredContexts) {
+	if (!Array.isArray(matrices) || !Array.isArray(requiredContexts) || !requiredContexts.length)
+		throw new Error('Missing required contexts or matrices');
+	const required = new Set(requiredContexts.map(contextKey));
+	if (required.size !== requiredContexts.length || matrices.length !== required.size)
+		throw new Error('Missing or duplicate required contexts or matrices');
+	const index = provenance.get(matrices[0]?.cells)?.index;
+	if (!index) throw new Error('Expected original buildMatrix results');
+	const scope = new Set(index.actions.flatMap((action) => action.contexts.map(contextKey)));
+	if (!isDeepStrictEqual(required, scope)) throw new Error('Required contexts do not match the action inventory');
+	const byContext = new Map();
+	for (const { context, cells, totals, gaps } of matrices) {
+		const origin = provenance.get(cells);
+		if (origin?.index !== index || !cells.length) throw new Error('Missing or foreign matrix cells');
+		const { snapshot, unreviewed } = origin;
+		const name = contextKey(origin.context);
+		if (
+			!required.delete(name) ||
+			(context !== undefined && !sameContext(origin.context, context)) ||
+			!isDeepStrictEqual(snapshot, {
+				actions: index.actions,
+				pins: index.pins,
+				matrix: { cells, totals, gaps },
+			})
+		)
+			throw new Error(`Duplicate, incomplete or changed matrix: ${name}`);
+		const missing = [];
+		for (const cell of cells) {
+			if (cell.status !== 'unverified' && unreviewed.has(key(cell.id, cell.context, cell.axis)))
+				missing.push({ ...cell, status: 'unverified', reason: reviewProblem });
+			else if (cell.status !== 'verified' && cell.status !== 'na') missing.push(cell);
+		}
+		byContext.set(
+			name,
+			missing.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+		);
+	}
+	return structuredClone([...byContext.keys()].sort().flatMap((name) => byContext.get(name)));
 }
