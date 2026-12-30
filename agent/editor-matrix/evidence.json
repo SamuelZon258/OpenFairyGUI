@@ -126,26 +126,39 @@
     "reason": "同时断言规范 XML 字面量 Radio 和重读枚举 2，避免写读两端都误用 Check 而相互抵消。"
   },
   {
-    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f"},
-    "testRef": "packages/core/test/read-project-component.test.ts#FairyGUI-Editor samples preserve component instance attrs and extension overlays",
-    "reviewDigest": "7b6096a8bde08699c729d0e283d7a1ebf49f6b93c0e4215a936825a14415612c",
-    "reason": "按 ID 读取 n23_ss7s 的 Button 覆盖标题“确定”；同源 n24_ss7s 的“取消”未断言，不能排除覆盖串到其他实例。"
+    "testRef": "packages/functions/test/unity-button-instance.integration.test.ts#Unity overrides one Button title without changing its sibling or shared definition through native publish",
+    "reviewDigest": "f4f7e845c085ac4ae7aec957a9894c96fb41107711a1d4400cfc26a18a96e80f",
+    "reason": "从合成 Unity 工程读取同指本包 choice 的 left、right 两个 Button，分别核对普通标题“取消”“确定”、选中标题、字号与勾选状态，并核对定义的 Check 模式和默认标题。"
   },
   {
-    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
-    "reviewDigest": "641253471c65e8cf4e795156488b4d32c5c309790ac34d6fd2ebe4a00465b63c",
-    "reason": "写出 Host 的 Button 实例覆盖并重读 n0，标题“点我”和选中标题“已选”分别保留；只有一个按钮实例，不能排除同源实例被一并改写。"
+    "testRef": "packages/functions/test/unity-button-instance.integration.test.ts#Unity overrides one Button title without changing its sibling or shared definition through native publish",
+    "reviewDigest": "967ddd732229851cecccbd079d74d2f0bd63cf5ee90e7c9e24393cde956598ea",
+    "reason": "仅向 panel/right 提交一次 setDisplayNodeProps，保留原覆盖中的其他字段，标题改为“领取”；核对输入未变且整个事务结果等于仅改该标题的规范化快照。"
   },
   {
-    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read",
-    "reviewDigest": "13296c8913139f61ebdfc9f46718c21cf372b77a586d32bcbf6266e2dcc3e7ff",
-    "reason": "断言单个 n0 的普通标题和选中标题分别保留；没有第二个同源实例作对照，不能检出实例间标题污染。"
+    "testRef": "packages/functions/test/unity-button-instance.integration.test.ts#Unity overrides one Button title without changing its sibling or shared definition through native publish",
+    "reviewDigest": "2bfeae0272ce51254a477155012b3db57d2d7933e57b36fdf2fb14ac610994fc",
+    "reason": "保存后对照完整 displayList 字面量，仅 right 的 title 由“确定”变为“领取”；核对定义 XML，再用新 NodeIO 重读并比较整个面板和未变的共享按钮定义。"
+  },
+  {
+    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-button-instance.integration.test.ts#Unity overrides one Button title without changing its sibling or shared definition through native publish",
+    "reviewDigest": "42d11bce1cd2a02fd876a36403642681e99bdf17f597f643cbe361e6cf46f28f",
+    "reason": "从磁盘另读工程后原生发布 Main，以 strictReferences: true 回读 Main_fui.bytes，按顺序核对两个实例的 ID、本包来源及各自覆盖字段，并核对 choice 的模式、控制器名与默认标题。"
+  },
+  {
+    "id": "button.title.override", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-button-instance.integration.test.ts#Unity overrides one Button title without changing its sibling or shared definition through native publish",
+    "reviewDigest": "fef0c9813742b3cfdcac546f7879bc8b229425bd4068bf0222a17652c1b9a226",
+    "reason": "以合成 Unity 工程中同指 choice 的两个 Button 实例作对照，仅改第二个普通标题；事务、保存 XML、独立回读和原生二进制断言可检出改错实例、串改普通或选中标题及共享定义默认标题被改写。"
   },
   {
     "id": "comboBox.direction.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
@@ -932,11 +945,25 @@
     "reason": "从保存后的 Project.fairy 重读 cmp001/graph1，断言 kind 为 graph、graphType 为 3，并逐项比对多边形属性，区分图形与位图。"
   },
   {
-    "id": "graph.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "id": "graph.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project session saves through injected async storage",
-    "reviewDigest": "dedc292e83283284f7822d23eed2e33a6a8c597eea292b0b97ffe1f76b195baf",
-    "reason": "合成工程已有 graph1，事务将矩形改为多边形；保存至内存文件系统后由 ProjectReader 重新读取，按 ID 核对图形类型和顶点。未执行新增节点事务。"
+    "testRef": "packages/functions/test/unity-graph-create.integration.test.ts#Unity inserts a polygon between existing text siblings and publishes a native graph, not a bitmap",
+    "reviewDigest": "c9f4735ca3021c3724a597adcac82c854c9c877677f24d88731caf2d0969202e",
+    "reason": "从合成 Unity 工程读出仅有两个文本节点的 panel，用一次 attachDisplayNode 在二者之间插入多边形 marker；核对输入不变，事务后的整个组件符合预期。"
+  },
+  {
+    "id": "graph.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-graph-create.integration.test.ts#Unity inserts a polygon between existing text siblings and publishes a native graph, not a bitmap",
+    "reviewDigest": "04da5d2986b6a1e1cee2900428d29cca7eebbc8a90eff45dc6cbb93f246ee68b",
+    "reason": "逐项比对保存后 Panel.xml 的有序标签，确认两个文本之间是 graph，类型为 polygon，位置、尺寸、顶点、描边与填充均相符；新 NodeIO 重读后核对完整组件。"
+  },
+  {
+    "id": "graph.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-graph-create.integration.test.ts#Unity inserts a polygon between existing text siblings and publishes a native graph, not a bitmap",
+    "reviewDigest": "e300d469bf94401289e0830eb4959430a00937074b93ccf16de92b4efbb7a8fa",
+    "reason": "另从磁盘读取工程并原生发布 Main，以 strictReferences: true 回读 Main_fui.bytes；核对两个文本之间的 GGraph 为多边形，四个顶点、线宽、线色和填色相符，包中没有图片资源或图集。"
   },
   {
     "id": "graph.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
@@ -2138,11 +2165,11 @@
     "reason": "同一标题分别校验 autoSize、align 和 vAlign，可识别只改对齐；未证明单行文本发生溢出。"
   },
   {
-    "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP queries, previews, applies and saves with generated schemas and revision checks",
-    "reviewDigest": "7a2bc92f96d8b89205ecee185cbb8446516d2bbc290859c113ab4bf4277b57e4",
-    "reason": "从磁盘重读 cmp001/n1，核对普通文本为 MCP safe edit；未验证换行实体解码。"
+    "testRef": "packages/functions/test/unity-text-lines.integration.test.ts#Unity native publish preserves an empty line and XML characters in edited plain text",
+    "reviewDigest": "d597127674eef817701b71fff1c4bf6a77d5e5791da130e5460775d3cc4abc7a",
+    "reason": "按 main0001/panel001 定位现有普通文本，独立 NodeIO 从已核对字面实体的 XML 重读，确认 body 解码为含连续两个 LF 和 XML 特殊字符的原文，keep 不变。"
   },
   {
     "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
@@ -2152,11 +2179,18 @@
     "reason": "对已存在的普通文本 n1 单独提交 text 修改；预检限定变动字段，应用后核对新标题 MCP safe edit。"
   },
   {
-    "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP queries, previews, applies and saves with generated schemas and revision checks",
-    "reviewDigest": "e85c8fa61405336f053b4503c938992d102d760aefaeb2dad7f716e470d1aa0b",
-    "reason": "通过 MCP 保存后用 NodeIO 独立重读，单行标题相符；无多行输入，不能排除回读丢失换行。"
+    "testRef": "packages/functions/test/unity-text-lines.integration.test.ts#Unity native publish preserves an empty line and XML characters in edited plain text",
+    "reviewDigest": "eeff7f0b1dba7ca0bd69a911a466112baac27b888ba606e0d6553728963e4fcd",
+    "reason": "仅对已有 body 提交 setDisplayNodeProps.text，保存后按有序 ID 核对原始 text 属性中的 &#xA;&#xA; 与五种 XML 实体；新 NodeIO 重开后完整显示列表仅正文变化，空行、样式及同级文本保留。"
+  },
+  {
+    "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-text-lines.integration.test.ts#Unity native publish preserves an empty line and XML characters in edited plain text",
+    "reviewDigest": "402cb27e53494d7cff0500f65c78e37d42d7de2d11fdf1e1df6bea8db3109436",
+    "reason": "另从磁盘读取 Unity 工程，无插件原生发布 Main；严格回读 Main_fui.bytes，在 main0001/panel001 核对两个普通文本的顺序、ID、字号与粗体，body 与含空行和 XML 特殊字符的编辑原文完全一致，keep 未变。"
   },
   {
     "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "agent", "status": "verified",

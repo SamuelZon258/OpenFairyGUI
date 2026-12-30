@@ -741,14 +741,22 @@ test('Unity native transition proofs name the specific edit and decoded data, no
 	}
 });
 
-test('Unity text proofs distinguish single-line MCP editing, plain text attachment and visible strokes', () => {
-	const content = unityClaims('text.content.set', ['edit', 'agent', 'test'], ['read', 'roundTrip']);
-	for (const claim of Object.values(content)) {
-		assert.equal(
-			claim.testRef,
-			'packages/mcp/test/safe-editing.integration.test.ts#MCP queries, previews, applies and saves with generated schemas and revision checks',
-		);
-	}
+test('Unity text content separates single-line MCP editing from multiline reread and native publication', () => {
+	const mcp =
+		'packages/mcp/test/safe-editing.integration.test.ts#MCP queries, previews, applies and saves with generated schemas and revision checks';
+	const lines =
+		'packages/functions/test/unity-text-lines.integration.test.ts#Unity native publish preserves an empty line and XML characters in edited plain text';
+	assertUnityProofs('text.content.set', {
+		read: lines,
+		edit: mcp,
+		roundTrip: lines,
+		publish: lines,
+		agent: mcp,
+		test: mcp,
+	});
+});
+
+test('Unity text proofs distinguish plain text attachment, sizing and visible strokes', () => {
 	const stroke = unityClaims('text.stroke.set', ['read', 'edit', 'roundTrip', 'test']);
 	for (const claim of Object.values(stroke)) {
 		assert.equal(
@@ -781,12 +789,15 @@ test('Unity text proofs distinguish single-line MCP editing, plain text attachme
 	}
 });
 
-test('Unity synthetic collision, pivot and Loader regressions back only the reviewed native cells', () => {
+test('Unity synthetic regressions back only the reviewed native cells', () => {
 	for (const [file, ids, count] of [
 		['core/test/unity-collision', ['branch.create', 'folder.create'], 3],
 		['functions/test/unity-pivot', ['node.pivot.set'], 5],
 		['functions/test/unity-loader-source', ['loader.create', 'loader.source.set'], 7],
 		['functions/test/unity-loader-rejection', ['loader.source.set'], 1],
+		['functions/test/unity-button-instance', ['button.title.override'], 5],
+		['functions/test/unity-graph-create', ['graph.create'], 3],
+		['functions/test/unity-text-lines', ['text.content.set'], 3],
 	]) {
 		const claims = registeredEvidence.filter((r) => r.testRef?.startsWith(`packages/${file}.integration.test.ts#`));
 		assert.equal(claims.length, count, file);
@@ -868,23 +879,26 @@ function assertUnityProofs(id, verified, partial = {}) {
 	return claims;
 }
 
-test('Unity Button and ComboBox data do not prove sibling isolation, popup resolution or edits', () => {
+test('Unity Button title overrides isolate same-source siblings through native publication', () => {
+	const ref =
+		'packages/functions/test/unity-button-instance.integration.test.ts#Unity overrides one Button title without changing its sibling or shared definition through native publish';
+	assertUnityProofs('button.title.override', { read: ref, edit: ref, roundTrip: ref, publish: ref, test: ref });
+});
+
+test('Unity Button mode and ComboBox data do not prove popup resolution or edits', () => {
 	const extensions =
 		'packages/core/test/write-project-behavior.test.ts#round-trip: component extension definition and instance extension attrs survive write→read';
 	const binary =
 		'packages/functions/test/publish.test.ts#publish: binary output excludes unpublished image resources and preserves component extension type';
-	const overrides =
-		'packages/core/test/read-project-component.test.ts#FairyGUI-Editor samples preserve component instance attrs and extension overlays';
 	const items =
 		'packages/core/test/read-project-component.test.ts#Builder package preserves ComboBox static item collection from source XML';
 	const roundTrip = { read: extensions, roundTrip: extensions, test: extensions };
 	assertUnityProofs('button.create', { read: extensions, roundTrip: extensions, publish: binary, test: binary });
 	assertUnityProofs('button.mode.set', roundTrip);
-	const title = assertUnityProofs('button.title.override', {}, { ...roundTrip, read: overrides });
 	assertUnityProofs('comboBox.direction.set', roundTrip);
 	assertUnityProofs('comboBox.dropdown.set', {}, roundTrip);
 	const options = assertUnityProofs('comboBox.item.add', { read: items, roundTrip: extensions, test: items });
-	for (const claim of [title.read, options.read, options.test]) {
+	for (const claim of [options.read, options.test]) {
 		assert.deepEqual(Object.keys(claim.fixturePins), ['FairyGUI-Editor']);
 	}
 	for (const id of [
@@ -998,14 +1012,16 @@ test('Unity folder creation rejects duplicate siblings but allows namesakes unde
 	unityClaims('package.remove', []);
 });
 
-test('Unity graph persistence is not insertion or vertex movement; tree hierarchy is not rendered indentation', () => {
+test('Unity graph insertion does not prove vertex movement; tree hierarchy is not rendered indentation', () => {
+	const insert =
+		'packages/functions/test/unity-graph-create.integration.test.ts#Unity inserts a polygon between existing text siblings and publishes a native graph, not a bitmap';
 	const polygon =
 		'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe project session saves through injected async storage';
 	const tags =
 		'packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped xy survive write→read';
 	const tree =
 		'packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read';
-	assertUnityProofs('graph.create', { read: polygon, test: tags }, { roundTrip: polygon });
+	assertUnityProofs('graph.create', { read: polygon, edit: insert, roundTrip: insert, publish: insert, test: tags });
 	assertUnityProofs('graph.vertices.set', { read: polygon }, { roundTrip: polygon });
 	const hierarchy = { read: tree, roundTrip: tree, test: tree };
 	for (const claims of [
