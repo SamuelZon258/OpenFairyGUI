@@ -49,12 +49,13 @@ export interface AssetGrants extends AssetInventory {
 	stage?(offer: AssetOffer, access: DesignPermission[]): Promise<PreparedAsset>;
 }
 function projectImage(offer: AssetOffer, index?: ProjectIndex) {
-	if (!index || !offer.reuse) return false;
-	const {
-		query,
-		selection: { identity, key },
-	} = offer.reuse;
+	if (!index || !record(offer.reuse)) return false;
+	const { query, selection } = offer.reuse;
+	if (!record(query) || !record(selection)) return false;
+	const { identity, key } = selection;
 	return (
+		record(key) &&
+		record(identity) &&
 		query.purpose === 'image' &&
 		key.branch === index.key.branch &&
 		key.projectId === index.key.projectId &&

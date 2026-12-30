@@ -458,6 +458,36 @@ test('one stale project selection blocks the batch without invalidating independ
 	}
 });
 
+test('malformed project reuse keeps independent font and alias questions without staging', async (t) => {
+	const { root, projectHost, query, key, identity } = await projectImage(t);
+	const selection = { key, identity };
+	for (const malformed of [
+		{ query, selection: { identity } },
+		{ query, selection: { key } },
+		{ query },
+		{ selection },
+	]) {
+		const f = fixture();
+		f.source.project = { projectPath: root, host: projectHost };
+		f.source.manifest.assets = ['first', 'second'];
+		f.source.manifest.fonts = ['Missing'];
+		f.source.manifest.offers = [
+			{ ...icon, asset: 'first', source: 'project', reuse: { query, selection } },
+			{ ...icon, asset: 'second', source: 'project', reuse: malformed as unknown as AssetOffer['reuse'] },
+		];
+		f.grant();
+		const result = await f.run();
+		t.is(result.status, 'blocked');
+		t.deepEqual(result.blockers.map((b) => `${b.code}:${b.target}`).sort(), [
+			'font_missing:Missing',
+			'reuse_unavailable:second',
+		]);
+		t.deepEqual(result.assets, []);
+		t.deepEqual(result.layers, []);
+		t.deepEqual(f.calls, []);
+	}
+});
+
 test('T1 project image wins over slice, never permits mutation and is revalidated on staged use', async (t) => {
 	const { root, projectHost, query, key, identity, shared } = await projectImage(t);
 	t.false(shared);
