@@ -42,7 +42,11 @@ ofgui doctor ./MyProject --output-dir ./Release --json
 
 原始工作流与 Skill 位于 Backend 包的 `docs/workflow.md`、`docs/skills/openfairygui/SKILL.md`。Skill 只导航到当前安装的文档，不维护另一份 operation grammar，也不自动安装到个人目录。可用 `docs cat skill` 阅读，然后由宿主决定如何启用。
 
-`pnpm contracts:generate` 从 Core/Backend/CLI 类型、MCP 传输元数据、Backend 包版本及上述 Markdown 生成 `packages/backend/src/generated/`。CLI 输出 schema 通过 `cli/<命令路径>` ID 和 `openfairygui://docs/cli/{command}` URI 获取，URI 空格用 `%20` 编码。修改版本或原文后必须重新生成；`contracts:check` 拒绝漂移。发布流程仍检查即将发布的同一组 tarball，不能以网站或另一次 build 替代安装产物证据。
+当前 Skill 只有入口文件。生成器和 Backend `files` 使用精确白名单；参考页和 JSON 示例只能整组加入，缺件、额外文件、符号链接、无效 JSON 或指向清单外的 Markdown 链接会阻止生成。链接目标必须是相对 Skill 根目录的精确文件名。只有实际生成的文档才进入索引和 `documentationDigest`。Backend、CLI 和 MCP 包版本必须一致，契约版本和能力 schema 版本另计。
+
+CLI 和 MCP 文档工具逐字匹配 ID。MCP SDK 在分发资源请求前会规范化 URL（包括 `..` 路径段）；Skill 只注册索引中的静态 URI，不按 URL 查找磁盘文件。消费者检查先用打包前记录的相对文件清单与 SHA-256 比对原始字节，再按文档生成时的换行规则比较 Backend、CLI、MCP 的正文。
+
+`pnpm contracts:generate` 从 Core/Backend/CLI 类型、MCP 传输元数据、Backend 包版本及上述文档源文件生成 `packages/backend/src/generated/`。CLI 输出 schema 通过 `cli/<命令路径>` ID 和 `openfairygui://docs/cli/{command}` URI 获取，URI 空格用 `%20` 编码。修改版本或原文后必须重新生成；`contracts:check` 拒绝漂移。发布流程仍检查即将发布的同一组 tarball，不能以网站或另一次 build 替代安装产物证据。
 
 `pack:check` 在仓库外安装五包，验证文档/Skill 存在、包版本与摘要一致、CLI/MCP 正文一致、doctor 只读及缺少解码器时的 incomplete 退出码，并运行 inspect/edit/save/reread 及 publish/restore 示例；`restore-limits` 正文直接由正式恢复边界文档生成并随包分发。源码测试和安装消费者验证分开保留。
 

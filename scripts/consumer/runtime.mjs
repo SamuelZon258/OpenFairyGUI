@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { rewardPopupSmoke } from './reward-popup.mjs';
+import { createHash } from 'node:crypto';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -124,7 +124,57 @@ async function mcpSmoke(expectedVersion, expectedTools, expectedCatalog, expecte
 	}
 }
 
-async function hostCompositionSmoke() {
+export function skillSourceHashes(directory) {
+	return Object.fromEntries(
+		Object.entries(snapshot(directory)).map(([file, bytes]) => [
+			file,
+			createHash('sha256').update(bytes, 'base64').digest('hex'),
+		]),
+	);
+}
+
+export async function verifySkillDocuments(directory, hashes, docs, runCli, client) {
+	assert.deepEqual(skillSourceHashes(directory), hashes, 'Skill source inventory or byte digest mismatch');
+	const index = docs.getInstalledDocumentationIndex();
+	assert.equal(index.packageVersion, client.getServerVersion().version, 'MCP and Skill package versions differ');
+	assert.deepEqual(JSON.parse(runCli(['docs', 'ls', '--json'])).result, index);
+	const read = async (id) => {
+		const result = await client.callTool({ name: 'openfairygui_docs_read', arguments: { id } });
+		assert(!result.isError, id);
+		return result.content[0].text;
+	};
+	assert.deepEqual(JSON.parse(await read('index')), index);
+	const { resources } = await client.listResources();
+	const files = Object.keys(hashes).map((file) => ({
+		file,
+		id: file === 'SKILL.md' ? 'skill' : `skill/${file.replace(/\.(md|json)$/, '')}`,
+	}));
+	assert(Object.hasOwn(hashes, 'SKILL.md'));
+	assert.deepEqual(
+		index.documents
+			.map(({ id }) => id)
+			.filter((id) => id === 'skill' || id.startsWith('skill/'))
+			.sort(),
+		files.map(({ id }) => id).sort(),
+	);
+	for (const { file, id } of files) {
+		const source = readFileSync(path.join(directory, file), 'utf8').replaceAll('\r\n', '\n');
+		const document = docs.readInstalledDocumentation(id);
+		assert.equal(document.documentationDigest, index.documentationDigest);
+		assert.equal(document.packageVersion, index.packageVersion);
+		assert.equal(document.uri, `openfairygui://docs/${id}`);
+		assert.equal(document.mimeType, file.endsWith('.json') ? 'application/json' : 'text/markdown');
+		assert.equal(resources.find(({ uri }) => uri === document.uri)?.mimeType, document.mimeType);
+		assert.equal(document.text, source);
+		assert.deepEqual(JSON.parse(runCli(['docs', 'cat', id, '--json'])).result, document);
+		assert.equal(await read(id), source);
+		const { contents } = await client.readResource({ uri: document.uri });
+		assert.equal(contents[0].mimeType, document.mimeType);
+		assert.equal(contents[0].text, source);
+	}
+}
+
+async function hostCompositionSmoke(skillHashes) {
 	const { createDemoProject } = await import('./examples/create-demo-project.mjs');
 	const { createNodeBackendRuntime } = await import('@openfairygui/backend/node');
 	const { createOpenFairyGuiMcpServer } = await import('@openfairygui/mcp');
@@ -181,6 +231,10 @@ async function hostCompositionSmoke() {
 	try {
 		await Promise.all([client.connect(ct), server.connect(st)]);
 		assert.equal(client.getInstructions(), 'Host writes require owner approval.');
+		const backend = path.join(root, 'node_modules/@openfairygui/backend');
+		const skill = path.join(backend, 'docs/skills/openfairygui');
+		contained(backend, skill);
+		await verifySkillDocuments(skill, skillHashes, await import('@openfairygui/backend/docs'), cli, client);
 		const { tools } = await client.listTools();
 		assert.equal(tools.length, 19);
 		assert(tools.some(({ name }) => name === 'host_probe'));
@@ -820,7 +874,7 @@ async function rewardCardSmoke(projectPath, runtime, mode) {
 	);
 }
 
-export async function runtimeSmoke() {
+export async function runtimeSmoke(skillHashes) {
 	assert(!process.env.NODE_PATH && !process.env.NODE_OPTIONS, 'Ambient Node resolution must be disabled');
 	for (const name of ['@openfairygui/test-utils', 'tsx', 'typescript'])
 		assert.throws(() => require.resolve(name), `Unexpected development dependency: ${name}`);
@@ -958,14 +1012,9 @@ export async function runtimeSmoke() {
 	);
 	assert.match(expectedDocs.index.documentationDigest, /^[a-f0-9]{64}$/);
 	const backendDirectory = path.join(root, 'node_modules/@openfairygui/backend');
-	for (const [id, file] of [
-		['workflow', 'docs/workflow.md'],
-		['skill', 'docs/skills/openfairygui/SKILL.md'],
-	]) {
-		const source = readFileSync(path.join(backendDirectory, file), 'utf8').replaceAll('\r\n', '\n');
-		assert.equal(docs.readInstalledDocumentation(id).text, source);
-		assert.equal(JSON.parse(cli(['docs', 'cat', id, '--json'])).result.text, source);
-	}
+	const workflow = readFileSync(path.join(backendDirectory, 'docs/workflow.md'), 'utf8').replaceAll('\r\n', '\n');
+	assert.equal(docs.readInstalledDocumentation('workflow').text, workflow);
+	assert.equal(expectedDocs.workflow.text, workflow);
 	const restoreLimits = docs.readInstalledDocumentation('restore-limits');
 	assert.equal(restoreLimits.mimeType, 'text/markdown');
 	assert.equal(JSON.parse(cli(['docs', 'cat', 'restore-limits', '--json'])).result.text, restoreLimits.text);
@@ -1271,9 +1320,10 @@ export async function runtimeSmoke() {
 		mcp.getOpenFairyGuiOperationSchema('addComponent'),
 		expectedDocs,
 	);
-	await hostCompositionSmoke();
+	await hostCompositionSmoke(skillHashes);
 	// Execute the documented no-argument commands too; keep their generated projects inside this consumer.
 	await rewardPanelSmoke();
+	const { rewardPopupSmoke } = await import('./reward-popup.mjs');
 	await rewardPopupSmoke(await import('./examples/reward-popup/index.mjs'), root);
 	for (const name of [
 		'node-inspect-validate',
@@ -1300,7 +1350,7 @@ export async function runtimeSmoke() {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
-	runtimeSmoke().catch((error) => {
+	runtimeSmoke(JSON.parse(process.argv[2])).catch((error) => {
 		console.error(error);
 		process.exitCode = 1;
 	});

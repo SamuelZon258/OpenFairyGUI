@@ -101,6 +101,11 @@ export function getOpenFairyGuiOperationSchema(kind: string): ContractSchema {
 	return standaloneSchema(CONTRACT_SNAPSHOT.operations[kind]);
 }
 
+const skillCompanions = new Map<string, string>();
+for (const [id, text] of Object.entries(INSTALLED_DOCS)) {
+	if (id.startsWith('skill/') && typeof text === 'string') skillCompanions.set(id, text);
+}
+
 export function getInstalledDocumentationIndex() {
 	return {
 		...getInstalledDocumentationVersion(),
@@ -116,6 +121,11 @@ export function getInstalledDocumentationIndex() {
 				uri: 'openfairygui://docs/restore-limits',
 			},
 			{ id: 'skill', title: 'Thin installed-version navigation skill', uri: 'openfairygui://docs/skill' },
+			...Array.from(skillCompanions.keys(), (id) => ({
+				id,
+				title: `Skill: ${id.slice('skill/'.length)}`,
+				uri: `openfairygui://docs/${id}`,
+			})),
 			{
 				id: 'contracts',
 				title: 'Operation catalog and Backend/MCP method mapping',
@@ -153,6 +163,7 @@ export function readInstalledDocumentation(id: string) {
 	if (id === 'workflow') content = INSTALLED_DOCS.workflow;
 	else if (id === 'restore-limits') content = INSTALLED_DOCS.restoreLimits;
 	else if (id === 'skill') content = INSTALLED_DOCS.skill;
+	else if (skillCompanions.has(id)) content = skillCompanions.get(id);
 	else if (id === 'contracts')
 		content = {
 			...getOpenFairyGuiOperationCatalog(),
@@ -178,7 +189,8 @@ export function readInstalledDocumentation(id: string) {
 	return {
 		...getInstalledDocumentationVersion(),
 		...entry,
-		mimeType: typeof content === 'string' ? 'text/markdown' : 'application/json',
+		mimeType:
+			typeof content === 'string' && !id.startsWith('skill/examples/') ? 'text/markdown' : 'application/json',
 		text: typeof content === 'string' ? content : JSON.stringify(content, null, 2),
 	};
 }

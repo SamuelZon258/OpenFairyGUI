@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { lstatSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { ROOT } from '../repo-utils.mjs';
+import { readJson, ROOT } from '../repo-utils.mjs';
+import { markdownLinks, withoutFences } from '../check-guidance.mjs';
 import { CORE_GENERATED, dereference, GENERATED } from './schema.mjs';
 import { corePayloadSchemaSource } from './payload-schema.mjs';
 
@@ -42,9 +43,68 @@ export function contractTables(contract, english = false) {
 	].join('\n');
 }
 
+const SKILL_DIRECTORY = 'docs/skills/openfairygui';
+const SKILL_FILES = [
+	'SKILL.md',
+	'references/authoring.md',
+	'references/publish.md',
+	'references/preview.md',
+	'examples/reward-panel.json',
+];
+
+function skillDocuments(root, backend) {
+	assert.deepEqual(
+		backend.files,
+		['docs/workflow.md', ...SKILL_FILES.map((file) => `${SKILL_DIRECTORY}/${file}`), 'dist/'],
+		'Backend Skill packaging whitelist drift',
+	);
+	let directory = root;
+	for (const segment of ['packages', 'backend', ...SKILL_DIRECTORY.split('/')]) {
+		directory = path.join(directory, segment);
+		assert(lstatSync(directory).isDirectory(), `Invalid Skill directory or symlink: ${segment}`);
+	}
+	const found = [];
+	function visit(prefix) {
+		const entries = readdirSync(path.join(directory, prefix), { withFileTypes: true });
+		assert(entries.length, `Empty Skill directory: ${prefix}`);
+		for (const entry of entries) {
+			const file = `${prefix}${entry.name}`;
+			if (entry.isDirectory() && (file === 'references' || file === 'examples')) visit(`${file}/`);
+			else {
+				assert(entry.isFile() && SKILL_FILES.includes(file), `Unexpected Skill path or symlink: ${file}`);
+				found.push(file);
+			}
+		}
+	}
+	visit('');
+	// The standalone Skill is valid until the entire companion bundle ships together.
+	const files = found.length === 1 ? ['SKILL.md'] : SKILL_FILES;
+	assert.deepEqual(found.sort(), [...files].sort(), 'Incomplete Skill bundle');
+	const documents = {};
+	for (const file of files) {
+		const text = readFileSync(path.join(directory, file), 'utf8').replaceAll('\r\n', '\n');
+		assert(text.trim(), `Empty Skill file: ${file}`);
+		if (file.endsWith('.json')) JSON.parse(text);
+		else {
+			assert(!/\]\(\s*\)|<[a-z][\w+.-]*:\S+>/i.test(withoutFences(text)), `Invalid Skill link in ${file}`);
+			for (const target of markdownLinks(text))
+				assert(files.includes(target), `Invalid Skill reference in ${file}: ${target}`);
+		}
+		const id = file === 'SKILL.md' ? 'skill' : `skill/${file.slice(0, -path.extname(file).length)}`;
+		documents[id] = text;
+	}
+	return documents;
+}
+
 export function generatedFiles(contract, root = ROOT) {
 	const files = { [GENERATED]: generatedSource(contract), [CORE_GENERATED]: corePayloadSchemaSource(contract) };
-	const backend = JSON.parse(readFileSync(path.join(root, 'packages/backend/package.json'), 'utf8'));
+	const backend = readJson(path.join(root, 'packages/backend/package.json'));
+	for (const pkg of ['cli', 'mcp'])
+		assert.equal(
+			readJson(path.join(root, `packages/${pkg}/package.json`)).version,
+			backend.version,
+			`${pkg} and Backend documentation package versions differ`,
+		);
 	for (const file of [
 		'README.md',
 		'README_EN.md',
@@ -73,10 +133,7 @@ export function generatedFiles(contract, root = ROOT) {
 			path.join(root, 'docs/published-project-restore-limitations.md'),
 			'utf8',
 		).replaceAll('\r\n', '\n'),
-		skill: readFileSync(path.join(root, 'packages/backend/docs/skills/openfairygui/SKILL.md'), 'utf8').replaceAll(
-			'\r\n',
-			'\n',
-		),
+		...skillDocuments(root, backend),
 	};
 	docs.version.documentationDigest = createHash('sha256')
 		.update(JSON.stringify(docs))

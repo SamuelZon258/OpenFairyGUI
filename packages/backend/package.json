@@ -58,7 +58,12 @@
 		"build:watch": "tsdown --watch"
 	},
 	"files": [
-		"docs/",
+		"docs/workflow.md",
+		"docs/skills/openfairygui/SKILL.md",
+		"docs/skills/openfairygui/references/authoring.md",
+		"docs/skills/openfairygui/references/publish.md",
+		"docs/skills/openfairygui/references/preview.md",
+		"docs/skills/openfairygui/examples/reward-panel.json",
 		"dist/"
 	],
 	"keywords": [

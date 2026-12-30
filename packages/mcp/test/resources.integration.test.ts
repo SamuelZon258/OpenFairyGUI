@@ -58,6 +58,9 @@ test('MCP P1 resources expose only identity-addressable backend snapshots', asyn
 				'openfairygui://docs/workflow',
 				'openfairygui://docs/restore-limits',
 				'openfairygui://docs/skill',
+				...getInstalledDocumentationIndex()
+					.documents.filter(({ id }) => id.startsWith('skill/'))
+					.map(({ uri }) => uri),
 				'openfairygui://docs/contracts',
 				BACKEND_DIAGNOSTICS_URI,
 				OPENFAIRYGUI_OPERATION_CATALOG_URI,
@@ -108,6 +111,31 @@ test('every installed document is readable through MCP with the same offline con
 			t.is('text' in content ? content.text : '', expected.text, entry.id);
 		}
 		await t.throwsAsync(client.readResource({ uri: 'openfairygui://docs/methods/constructor' }));
+	});
+});
+
+test('MCP Skill IDs are literal; SDK URL normalization dispatches only registered resources', async (t) => {
+	await withClient(async (client) => {
+		for (const id of [
+			'skill/../skill',
+			'skill/%2E%2E/skill',
+			'skill/SKILL.md',
+			'skill/constructor',
+			'skill/references/unknown',
+		]) {
+			const result = await client.callTool({ name: 'openfairygui_docs_read', arguments: { id } });
+			t.true(result.isError);
+		}
+		for (const uri of [
+			'file:///package.json',
+			'openfairygui://docs/skill/../package.json',
+			'openfairygui://docs/skill/unknown',
+		])
+			await t.throwsAsync(client.readResource({ uri }));
+		t.deepEqual(
+			await client.readResource({ uri: 'openfairygui://docs/skill/../skill' }),
+			await client.readResource({ uri: 'openfairygui://docs/skill' }),
+		);
 	});
 });
 

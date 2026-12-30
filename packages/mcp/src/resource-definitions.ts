@@ -65,14 +65,15 @@ export function registerOpenFairyGuiBackendResources(server: McpServer, runtime:
 		const document = readInstalledDocumentation(id);
 		return { contents: [{ uri: uri.toString(), mimeType: document.mimeType, text: document.text }] };
 	}
-	for (const id of ['workflow', 'restore-limits', 'skill', 'contracts']) {
+	for (const { id, uri } of getInstalledDocumentationIndex().documents) {
+		if (id.includes('/') && !id.startsWith('skill/')) continue;
 		server.registerResource(
-			`openfairygui_docs_${id}`,
-			`openfairygui://docs/${id}`,
+			`openfairygui_docs_${id.replaceAll('/', '_')}`,
+			uri,
 			{
 				title: `Installed ${id}`,
 				description: 'Read the installed-version corpus without repository or network access.',
-				mimeType: id === 'contracts' ? JSON_MIME_TYPE : 'text/markdown',
+				mimeType: readInstalledDocumentation(id).mimeType,
 			},
 			(uri) => installedDocument(uri, id),
 		);

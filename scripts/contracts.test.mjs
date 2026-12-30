@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import test from 'node:test';
 import { tsImport } from 'tsx/esm/api';
@@ -15,7 +19,7 @@ import {
 	nativeBytePaths,
 	payloadFields,
 } from './generate-contracts.mjs';
-import { ROOT } from './repo-utils.mjs';
+import { readJson, ROOT } from './repo-utils.mjs';
 import { CORE_GENERATED, OPERATION_SHAPE } from './contracts/schema.mjs';
 
 const { z } = createRequire(new URL('../packages/mcp/package.json', import.meta.url))('zod');
@@ -206,6 +210,13 @@ test('installed documentation is bound to the package version, source text and g
 	assert.equal(index.nodeEngine, manifest.engines.node);
 	assert.equal(index.contractDigest, contract.digest);
 	assert.equal(
+		readInstalledDocumentation('skill').text,
+		readFileSync(path.join(ROOT, 'packages/backend/docs/skills/openfairygui/SKILL.md'), 'utf8').replaceAll(
+			'\r\n',
+			'\n',
+		),
+	);
+	assert.equal(
 		readInstalledDocumentation('workflow').text,
 		readFileSync(path.join(ROOT, 'packages/backend/docs/workflow.md'), 'utf8').replaceAll('\r\n', '\n'),
 	);
@@ -224,6 +235,212 @@ test('installed documentation is bound to the package version, source text and g
 		() => checkGeneratedFiles({ [docsFile]: files[docsFile].replace(manifest.version, '0.0.0-drift') }),
 		/Generated contract drift/,
 	);
+});
+
+const skillFiles = {
+	'SKILL.md': 'skill',
+	'references/authoring.md': 'skill/references/authoring',
+	'references/publish.md': 'skill/references/publish',
+	'references/preview.md': 'skill/references/preview',
+	'examples/reward-panel.json': 'skill/examples/reward-panel',
+};
+
+function skillFixture(t) {
+	const root = mkdtempSync(path.join(tmpdir(), 'ofgui-skill-'));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	function write(file, text) {
+		const target = path.join(root, file);
+		mkdirSync(path.dirname(target), { recursive: true });
+		writeFileSync(target, text);
+	}
+	for (const file of [
+		...Object.keys(generatedFiles(contract)).filter((name) => name.endsWith('.md')),
+		'docs/published-project-restore-limitations.md',
+		'packages/backend/docs/workflow.md',
+		'packages/backend/package.json',
+		'packages/cli/package.json',
+		'packages/mcp/package.json',
+		'packages/backend/src/docs.ts',
+		'packages/backend/src/diagnostics.ts',
+	])
+		write(file, readFileSync(path.join(ROOT, file)));
+	const base = 'packages/backend/docs/skills/openfairygui';
+	const put = (file, text) => write(`${base}/${file}`, text);
+	const entry = '---\nname: openfairygui\ndescription: Use when testing.\n---\n# Fixture\n';
+	put('SKILL.md', entry);
+	function complete() {
+		for (const file of Object.keys(skillFiles).slice(1))
+			put(file, file.endsWith('.json') ? '{ "probe": 1 }\n' : `# ${file}\n`);
+		put(
+			'SKILL.md',
+			entry +
+				Object.keys(skillFiles)
+					.slice(1)
+					.map((file) => `[fixture](${file})`)
+					.join('\n'),
+		);
+	}
+	function generate() {
+		const files = generatedFiles(contract, root);
+		for (const name of ['docs', 'contracts']) {
+			const file = `packages/backend/src/generated/${name}.ts`;
+			write(file, files[file]);
+		}
+		return files['packages/backend/src/generated/docs.ts'];
+	}
+	return { root, directory: path.join(root, base), put, write, generate, complete };
+}
+
+test('one skill source: only the complete exact companion set can extend a standalone entry', (t) => {
+	const { directory, put, complete, generate, write, root } = skillFixture(t);
+	assert.doesNotMatch(generate(), /skill\/(references|examples)\//);
+	put('SKILL.md', '[probe](references/preview.md)');
+	assert.throws(generate, /Invalid Skill reference/);
+	put('references/authoring.md', '# probe');
+	assert.throws(generate, /Incomplete Skill bundle/);
+	complete();
+	const digest = () => /"documentationDigest": "([a-f0-9]{64})"/.exec(generate())[1];
+	const before = digest();
+	put('examples/reward-panel.json', '{ "probe": 2 }\n');
+	assert.notEqual(digest(), before);
+	put('examples/reward-panel.json', '{');
+	assert.throws(generate, SyntaxError);
+	put('examples/reward-panel.json', '{}');
+	for (const link of [
+		'../workflow.md',
+		'/SKILL.md',
+		'file:///etc/passwd',
+		'https://example.org',
+		'references/missing.md',
+		'references/../SKILL.md',
+		'references%2Fpreview.md',
+		'references\\preview.md',
+	]) {
+		put('references/preview.md', `[probe](${link})`);
+		assert.throws(generate, /skill/i, link);
+	}
+	put('references/preview.md', '[probe]: ../workflow.md');
+	assert.throws(generate, /skill/i);
+	put('references/preview.md', '[probe](examples/reward-panel.json)');
+	put('references/extra.md', 'extra');
+	assert.throws(generate, /skill/i);
+	rmSync(path.join(directory, 'references/extra.md'));
+	for (const pkg of ['cli', 'mcp']) {
+		const file = `packages/${pkg}/package.json`;
+		const manifest = readJson(path.join(root, file));
+		write(file, JSON.stringify({ ...manifest, version: '0.0.0-drift' }));
+		assert.throws(generate, /version/i);
+		write(file, JSON.stringify(manifest));
+	}
+	const backendFile = 'packages/backend/package.json';
+	const backend = readJson(path.join(root, backendFile));
+	write(backendFile, JSON.stringify({ ...backend, files: ['docs/', 'dist/'] }));
+	assert.throws(generate, /whitelist/i);
+	write(backendFile, JSON.stringify(backend));
+	const example = path.join(directory, 'examples');
+	rmSync(example, { recursive: true });
+	write('outside/reward-panel.json', '{}');
+	symlinkSync(path.join(root, 'outside'), example, 'junction');
+	assert.throws(generate, /skill/i);
+});
+
+test('one skill source: synthetic generated bundle reaches CLI and MCP; consumer detects omission and drift', async (t) => {
+	const { root, directory, complete, generate, put, write } = skillFixture(t);
+	complete();
+	const source = generate();
+	for (const id of Object.values(skillFiles)) assert(source.includes(`"${id}"`), `Missing ${id}`);
+	const manifest = readJson(path.join(root, 'packages/backend/package.json'));
+	assert.deepEqual(
+		manifest.files.filter((file) => file.startsWith('docs')),
+		['docs/workflow.md', ...Object.keys(skillFiles).map((file) => `docs/skills/openfairygui/${file}`)],
+	);
+	// Point only the public docs entry at the disposable generated source. No build or installation required.
+	const config = readJson(path.join(ROOT, 'tsconfig.json'));
+	for (const paths of Object.values(config.compilerOptions.paths)) paths[0] = path.resolve(ROOT, paths[0]);
+	const docsFile = path.join(root, 'packages/backend/src/docs.ts');
+	config.compilerOptions.paths['@openfairygui/backend/docs'] = [docsFile];
+	write('tsconfig.json', JSON.stringify(config));
+	const tsconfig = path.join(root, 'tsconfig.json');
+	const docs = await tsImport(pathToFileURL(docsFile).href, import.meta.url);
+	const { packageName, packageVersion, nodeEngine, documentationDigest } = docs.getInstalledDocumentationVersion();
+	const expected = {
+		version: { packageName, packageVersion, nodeEngine },
+		workflow: docs.readInstalledDocumentation('workflow').text,
+		restoreLimits: docs.readInstalledDocumentation('restore-limits').text,
+	};
+	for (const [file, id] of Object.entries(skillFiles))
+		expected[id] = readFileSync(path.join(directory, file), 'utf8');
+	assert.equal(
+		documentationDigest,
+		createHash('sha256').update(JSON.stringify(expected)).update(contract.digest).digest('hex'),
+	);
+	assert.deepEqual(
+		docs.findInstalledDocumentation('"probe": 1').documents.map(({ id }) => id),
+		['skill/examples/reward-panel'],
+	);
+	const { createOpenFairyGuiMcpServer } = await tsImport('../packages/mcp/src/server.ts', {
+		parentURL: import.meta.url,
+		tsconfig,
+	});
+	const require = createRequire(new URL('../packages/mcp/package.json', import.meta.url));
+	const { Client } = require('@modelcontextprotocol/sdk/client/index.js');
+	const { InMemoryTransport } = require('@modelcontextprotocol/sdk/inMemory.js');
+	const server = createOpenFairyGuiMcpServer();
+	const client = new Client({ name: 'synthetic-skill', version: 'test' });
+	const [ct, st] = InMemoryTransport.createLinkedPair();
+	t.after(async () => {
+		await client.close();
+		await server.close();
+	});
+	await Promise.all([client.connect(ct), server.connect(st)]);
+	const cli = (args) => {
+		const output = execFileSync(process.execPath, ['--import', 'tsx/esm', 'packages/cli/src/cli.ts', ...args], {
+			cwd: ROOT,
+			env: { ...process.env, TSX_TSCONFIG_PATH: tsconfig },
+			encoding: 'utf8',
+			timeout: 30000,
+		});
+		const envelope = JSON.parse(output);
+		assert(
+			z.fromJSONSchema({ ...contract.cli[envelope.command], $defs: contract.$defs }).safeParse(envelope).success,
+		);
+		return output;
+	};
+	const { skillSourceHashes, verifySkillDocuments } = await import('./consumer/runtime.mjs');
+	const hashes = skillSourceHashes(directory);
+	for (const file of Object.keys(skillFiles))
+		assert.equal(
+			hashes[file],
+			createHash('sha256')
+				.update(readFileSync(path.join(directory, file)))
+				.digest('hex'),
+		);
+	const verify = () => verifySkillDocuments(directory, hashes, docs, cli, client);
+	await verify();
+	for (const id of [
+		'skill/references/../skill',
+		'skill/references/preview.md',
+		'skill/examples/reward-panel.json',
+		'skill/constructor',
+	])
+		assert.throws(() => docs.readInstalledDocumentation(id), RangeError);
+	assert.throws(
+		() => cli(['docs', 'cat', 'skill/../workflow', '--json']),
+		(error) => error.status === 1 && JSON.parse(error.stdout).error.code === 'documentation_unavailable',
+	);
+	for (const pkg of ['backend', 'cli', 'mcp']) {
+		const file = `packages/${pkg}/package.json`;
+		write(file, JSON.stringify({ ...readJson(path.join(root, file)), version: '0.0.0-drift' }));
+	}
+	generate();
+	assert.throws(
+		() => cli(['docs', 'cat', 'skill', '--json']),
+		(error) => error.status === 1 && /versions differ/.test(JSON.parse(error.stdout).error.message),
+	);
+	put('examples/reward-panel.json', '{ "probe": 99 }\n');
+	await assert.rejects(verify, /Skill source inventory or byte digest mismatch/);
+	rmSync(path.join(directory, 'examples/reward-panel.json'));
+	await assert.rejects(verify, /Skill source inventory or byte digest mismatch/);
 });
 
 test('generated byte paths cover declared resource snapshots and reject unsupported recursive native bytes', async () => {

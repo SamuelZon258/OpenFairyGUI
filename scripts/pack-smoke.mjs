@@ -6,6 +6,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { isMain, pnpmInvocation, readJson, ROOT, runCommand } from './repo-utils.mjs';
 import { PREVIEW_PLAYWRIGHT_VERSION } from './consumer/preview-smoke.mjs';
+import { skillSourceHashes } from './consumer/runtime.mjs';
 
 export const PACKAGES = ['core', 'functions', 'backend', 'cli', 'mcp'];
 
@@ -44,6 +45,7 @@ export function preparePackedConsumer({ artifacts } = {}) {
 	try {
 		console.log('[consumer] Verify canonical contract snapshot and documentation');
 		pnpm(ROOT, ['contracts:check']);
+		const skillHashes = skillSourceHashes(path.join(ROOT, 'packages/backend/docs/skills/openfairygui'));
 		const expected = PACKAGES.map((name) => readJson(path.join(ROOT, 'packages', name, 'package.json')));
 		const directory = artifacts ? path.resolve(ROOT, artifacts) : path.join(temporary, 'artifacts');
 		if (!artifacts) {
@@ -109,7 +111,7 @@ export function preparePackedConsumer({ artifacts } = {}) {
 		});
 		console.log('[consumer] Install tarballs and production dependencies (no workspace or test tools)');
 		pnpm(consumer, ['install', '--prod', '--ignore-scripts', '--no-frozen-lockfile']);
-		return { temporary, consumer, expected, directory, command, pnpm };
+		return { temporary, consumer, expected, directory, command, pnpm, skillHashes };
 	} catch (error) {
 		console.error(`[consumer] Preserved diagnostic project: ${temporary}`);
 		throw error;
@@ -117,11 +119,11 @@ export function preparePackedConsumer({ artifacts } = {}) {
 }
 
 export function packSmoke({ artifacts, keep = false, 'browser-deps': browserDeps = false } = {}) {
-	const { temporary, consumer, command, pnpm } = preparePackedConsumer({ artifacts });
+	const { temporary, consumer, command, pnpm, skillHashes } = preparePackedConsumer({ artifacts });
 	const json = (file, value) => writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
 	let passed = false;
 	try {
-		console.log(command(consumer, process.execPath, ['runtime.mjs']).trim());
+		console.log(command(consumer, process.execPath, ['runtime.mjs', JSON.stringify(skillHashes)]).trim());
 		console.log(command(consumer, process.execPath, ['agent-eval.mjs', '--reference']).trim());
 		console.log(command(consumer, process.execPath, ['agent-eval.mjs', '--authoring-reference']).trim());
 		const require = createRequire(import.meta.url);
