@@ -409,6 +409,14 @@ export function validateLifecycleOperationPayloads(
 	// A later detach must not orphan a retained track. A replacement or removal supersedes that check.
 	const retained = new Map<string, (() => void) | null>();
 	const savedTargets: (() => void)[] = [];
+	// Moves retain the projected component object, but change the package used by subsequent selectors.
+	const savedNodes = new Map<UamComponentResource, Set<string>>();
+	if (operations.some((op) => op.kind === 'detachDisplayNode')) {
+		for (const pkg of projected.packages)
+			for (const owner of pkg.resources)
+				if (owner.kind === 'component' && owner.component.transitions.length)
+					savedNodes.set(owner, new Set(owner.component.displayList.map((node) => node.id)));
+	}
 	for (const [operationIndex, operation] of operations.entries()) {
 		if (
 			rewrites &&
@@ -1111,7 +1119,7 @@ export function validateLifecycleOperationPayloads(
 				const { packageId, componentResourceId, displayNodeId } = operation.selector;
 				const owner = findComponentSpec(projected, operation.selector)!;
 				// Check only targets that existed before the batch, never unrelated baseline defects.
-				if (!findDisplayNodeSpec(project, operation.selector)) break;
+				if (!savedNodes.get(owner)?.has(displayNodeId)) break;
 				for (const transition of owner.component.transitions) {
 					if (!transition.items.some((item) => item.targetNodeId === displayNodeId)) continue;
 					const key = JSON.stringify([packageId, componentResourceId, transition.name]);

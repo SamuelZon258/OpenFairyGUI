@@ -354,6 +354,31 @@ test('mixed detach protects saved transition targets, not unrelated baseline pro
 	t.is(panel(applyUamTransaction(saved, batch)).transitions[0].items[0].targetNodeId, 'alreadyMissing');
 });
 
+test('moving the owner before detach still protects saved transition targets', async (t) => {
+	const { saved } = await reopen(
+		t,
+		apply(t, fixture(true), { component, transitions: { old: { ...fade, target: 'title' } } }),
+	);
+	const move = {
+		kind: 'moveComponent' as const,
+		selector: { packageId: 'main0001', componentResourceId: 'panel' },
+		toPackageId: 'art00001',
+		toIndex: 0,
+	};
+	const detach = (displayNodeId: string) => ({
+		kind: 'detachDisplayNode' as const,
+		selector: { packageId: move.toPackageId, componentResourceId: 'panel', displayNodeId },
+	});
+	const before = structuredClone(saved);
+	t.deepEqual(validateTransactionSupport(saved, [move, detach('n0')]), []);
+	const batch = [move, detach('n1')];
+	t.true(validateTransactionSupport(saved, batch).some((i) => i.code === 'invalid_display_node_selector'));
+	t.throws(() => applyUamTransaction(saved, batch));
+	t.deepEqual(saved, before);
+	panel(saved).transitions[0].items[0].targetNodeId = 'alreadyMissing';
+	t.deepEqual(validateTransactionSupport(saved, batch), []);
+});
+
 test('shared scale9 snapshot and instance tint are distinct, XML matches pinned Builder highlight_border and replays', async (t) => {
 	const project = fixture(true);
 	const original = structuredClone(image(project).image);
