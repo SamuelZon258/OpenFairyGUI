@@ -217,8 +217,13 @@ export async function runAuthorCase(task, options) {
 		appendFileSync(path.join(directory, 'trace.jsonl'), `${JSON.stringify(event)}\n`);
 		trace.push(event);
 	};
-	const started = Date.now();
-	const signal = AbortSignal.timeout(task.budget.timeoutSeconds * 1000);
+	const started = performance.now();
+	const limit = task.budget.timeoutSeconds * 1000;
+	const signal = AbortSignal.timeout(limit);
+	const checkTime = () => {
+		signal.throwIfAborted();
+		assert(performance.now() - started < limit, 'Authoring deadline expired');
+	};
 	let host;
 	let calls = 0;
 	const open = async () => {
@@ -228,7 +233,7 @@ export async function runAuthorCase(task, options) {
 		host = await options.openHost({ taskId: task.id, workspace, projectPath, record, signal });
 	};
 	const call = async (method, args, reason) => {
-		signal.throwIfAborted();
+		checkTime();
 		assert(++calls <= task.budget.toolCalls, 'Tool budget exhausted');
 		record({ type: 'request', id: calls, method, args, reason });
 		const result = await host.call(method, args);
@@ -301,7 +306,7 @@ export async function runAuthorCase(task, options) {
 		.filter((key) => before[key] !== after[key])
 		.sort();
 	try {
-		signal.throwIfAborted();
+		checkTime();
 		assert(!trace.some((event) => event.type === 'scope-violation'));
 		if (task.id === 'rename-reference' && calls > 0) {
 			const prefix = 'project/assets/Main/';
@@ -319,8 +324,9 @@ export async function runAuthorCase(task, options) {
 	} catch (error) {
 		failure(error);
 	}
-	observation.durationMs = Date.now() - started;
-	observation.timedOut = signal.aborted;
+	observation.durationMs = performance.now() - started;
+	observation.timedOut = signal.aborted || observation.durationMs >= limit;
+	if (observation.timedOut && !observation.error) failure(new Error('Authoring deadline expired'));
 	observation.status = observation.error ? 'harness-error' : gaps.length ? 'tool-gap' : 'harness-only';
 	save('observation', observation);
 	return observation;

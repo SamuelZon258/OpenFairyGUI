@@ -3,15 +3,19 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { authoringCases } from './agent-eval-checks.mjs';
 import { artifactName, consumerEnvironment, preparePackedConsumer } from './pack-smoke.mjs';
 import { git, isMain, readJson, ROOT, runCommand } from './repo-utils.mjs';
 
-export function authoringCases() {
-	return readJson(path.join(ROOT, 'agent/evals/authoring.json'));
-}
+export { authoringCases, gradeAuthoring, safetyCases } from './agent-eval-checks.mjs';
+export { createFlashCampaign, runFlash } from './consumer/flash-runner.mjs';
 
 export function evaluationOptions(values) {
 	if (values.suite === 'authoring') {
+		assert(
+			values.runner !== 'flash',
+			'Flash is host-only. No authorized isolated adapter is installed by this CLI.',
+		);
 		assert(
 			values.runner === 'reference' &&
 				!['model', 'codex', 'claude', 'claude-settings'].some((key) => key in values),
