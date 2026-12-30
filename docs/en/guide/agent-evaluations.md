@@ -18,11 +18,11 @@ From the repository root, run `pnpm refs:verify`, then `node scripts/editor-matr
 
 | Target / publisher | Applicable cells | Verified | Gaps (including partial) | Partial |
 |---|---:|---:|---:|---:|
-| Unity / `native` | 1960 | 70 | 1890 | 5 |
+| Unity / `native` | 1960 | 177 | 1783 | 19 |
 | Unity / `official` | 1960 | 0 | 1960 | 0 |
 | Layabox / `native` | 21 | 1 | 20 | 3 |
 | CocosCreator / `native` | 14 | 1 | 13 | 2 |
-| Total | 3955 | 72 | 3883 | 10 |
+| Total | 3955 | 179 | 3776 | 24 |
 
 In a temporary Unity-format project, a test uses `replaceResourceBytes` to replace one PNG of the same dimensions, retaining its ID and path. It checks the originals after a staged write failure, retries the save, compares every file byte for byte and reopens the project.
 
@@ -33,6 +33,10 @@ Neither saving all documents nor isolating two project sessions proves `project.
 For `history.undo` and `history.redo`, only edit and save-and-reread have partial Unity/native evidence. Tests use `runAuthoring` in `save` mode to commit title changes to two components in sequence. `recover` undoes and redoes the second project commit. Byte comparisons and fresh project reads confirm the first edit survives. It cannot undo the first commit while leaving the second in place, so this does not establish per-document history. An immediate redo retry with the same ID succeeds without another write. A new commit after undo invalidates that redo. Both operations refuse to overwrite a manual change to the target file.
 
 Four Unity/native tests use `addGear` and `updateGear` on a three-state panel, reopen the project and decode `Main_fui.bytes`. Text distinguishes an explicit empty string from a page using the default title. Display binds only Claimed. Look checks alpha, rotation, grayed and touchable separately. Color changes one page’s fill while preserving the outline. The tests also check page IDs and siblings. Publication here verifies binary data only, not runtime visibility, rendering, clicks, agent use or official publication.
+
+Nine Unity/native tests use `updateTransition` on an existing timeline to add, remove or change keys and check tweening, easing, labels, autoplay, segment repeat and yoyo. They compare XML, reopen the project and decode the published package. They distinguish targets at the same frame, static alpha from keyed values and segment repeats from timeline play counts. They do not test engine playback.
+
+Partial evidence still counts as a gap. For example, the XY Gear test rereads coordinates without checking the gear type, controller or page ID order. The export test selects every resource in the package, so it cannot rule out changes to unselected resources. No test follows a usable image from insertion by transaction through save and publication. The pixel hit test table check covers image IDs, not mask bits.
 
 Public fixtures check controller, per-page text and entrance easing edits on the reward panel. The new popup test saves and rereads the nine-slice grid, single-page title color and entrance/exit timelines. The selected-package tests reread Layabox `Basic.fui` and parse the cross-package dependency in CocosCreator `Main.bin`. Neither proves unrelated packages were untouched, so publication remains partial. These tests do not establish engine visuals, clicks or results for another publisher.
 

@@ -7,11 +7,224 @@
     "reason": "Unity 类型的 UAM 工程将全局图集上限从 2048 改为 1024，提交后修改输入对象不影响结果。"
   },
   {
+    "id": "component.hitTest.pixel", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/functions/test/publish.test.ts#publish: generates package-level pixel hit test entries for Unity hit-test images",
+    "reviewDigest": "0366a014a88960af6ce43e44e590001f24af956ebbfec485098645ac952fc0c1",
+    "reason": "Unity 样例原生发布 HitTest 后解析 HitTest_fui.bytes 的像素命中表，ID 恰为 g40j8、g40j9、g40ja。未核对掩码位或组件指向，仍不能排除全矩形命中。"
+  },
+  {
+    "id": "component.hitTest.pixel", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/functions/test/publish.test.ts#publish: generates package-level pixel hit test entries for Unity hit-test images",
+    "reviewDigest": "00b5d60f48d7439da9d31d442534d4ef418c6f78333f6a4ac3477daf7a5b3de8",
+    "reason": "对发布包第 3 号块逐条取图片 ID，排序后与三项预期值严格比较；只测试条目身份，不测试点击。"
+  },
+  {
+    "id": "component.instance.insert", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/authoring-recipes.test.ts#preserve manual edits: three native slots, one shared button and only Claimed title color after reopen",
+    "reviewDigest": "cd81bb546f996ec66c2bb50159a933572dd219e5256f758048d1e83a4da9de16",
+    "reason": "重开 UI/Popup 后读取 claimButton 的跨包资源引用，断言 packageId=other001、resourceId=button，另核对手调后的尺寸和位置。"
+  },
+  {
+    "id": "component.instance.insert", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-lifecycle.test.ts#component lifecycle atomically rewrites inbound display references",
+    "reviewDigest": "fb8fad7bffc53360e23c5375a4064dfa852529d66cfc9901fe85e4494147febb",
+    "reason": "在已移除引用和目标的工程中，先加回 cmp002，再用 attachDisplayNode 在 cmp003 的索引 0 插入 component-ref；回读核对其类型和 pkg002/cmp002 引用。"
+  },
+  {
+    "id": "component.instance.insert", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-lifecycle.test.ts#component lifecycle atomically rewrites inbound display references",
+    "reviewDigest": "f03a76c41d2976b19ee3dc2e5314af44a2e5c550ecac5b5411124b9905fb8b68",
+    "reason": "重新加入 cmp002 并通过 attachDisplayNode 插入实例，写盘重读 cmp003，按 component-ref 核对完整节点及 pkg002/cmp002 引用。"
+  },
+  {
+    "id": "component.instance.insert", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-lifecycle.test.ts#component lifecycle atomically rewrites inbound display references",
+    "reviewDigest": "6a959fe5a4f9bb18aadbb11b09f253a459c6fcb8ffb84a2a6134d8f52ee8a06a",
+    "reason": "核对插入后重读的组件实例及资源引用；另以缺失组件为目标，断言事务预检报告 invalid_component_reference。"
+  },
+  {
+    "id": "component.margin.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display-metadata.test.ts#writer truncates desktop integer geometry without mutating document values",
+    "reviewDigest": "571062ddf99b3ee390ada8eb91f5d4a19f5a1803a5478c6911875f53d30bd1b2",
+    "reason": "断言 Fractional 根 XML 将上、下、左、右的 1.9、2.9、-3.9、-4.9 分别截为 1、2、-3、-4，且 scrollBarMargin 单独写为 7、8、-9、-10。"
+  },
+  {
+    "id": "component.mask.reverse", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "5a65456370cc4ee579812381bacdc8061c265761af583d34fcf9605d77cecfef",
+    "reason": "从临时 Unity 工程读取 Demo/Panel，断言 getReversedMask() 为 true，getMask() 为 n0。"
+  },
+  {
+    "id": "component.mask.reverse", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "8496c1936e36cd7da696828a8e9119d6b4f74e0bf49870a083d63b428877bf92",
+    "reason": "组件指定图片子项 n0 并设置反转，写盘并通过 NodeIO 重读后反转标志仍为 true；不涉及渲染。"
+  },
+  {
+    "id": "component.mask.reverse", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "f57eccc8395ce4808ab6b7d71fdb77bb00fde8ff0b9830407b5ebda0a0b4725e",
+    "reason": "测试单独断言反转布尔值为真，并分别核对遮罩 ID n0 和命中来源 n1。"
+  },
+  {
+    "id": "component.mask.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "bf68945075666de662b51d75ba382b00a05c4845fbcd31e49736a0bb593929dd",
+    "reason": "重读 Demo/Panel 时 getMask() 为 n0，与同一组件 getHitTest() 的 n1 区分。"
+  },
+  {
+    "id": "component.mask.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "3e73221ab9540154c90bf47a8644865ced723d222730ecb6f04ce985f2520f3f",
+    "reason": "Panel 以自身的图片子项 n0 作遮罩，另设 n1 为命中来源。写出临时工程并重读后遮罩 ID 仍为 n0。"
+  },
+  {
+    "id": "component.mask.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "75b7712c7efb89a426d46ab22184b89c85554790a84d065702a6830f3de9afd1",
+    "reason": "断言重开后的 Panel 将本组件图片子项 n0 用作遮罩，区别于命中来源 n1；未验证跨组件引用拒绝。"
+  },
+  {
+    "id": "component.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-project-io.test.ts#component root and Button instance properties survive transaction save/reload and inverse/reload",
+    "reviewDigest": "6f40eb7697b97f04eaf42c1b361a35c99056a242a722703012793d4a224f2dc4",
+    "reason": "按资源 ID 读取 button-definition 的定义尺寸为 144×48，独立查找 host-component 下 button-instance 的实例属性。"
+  },
+  {
+    "id": "component.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-project-io.test.ts#component root and Button instance properties survive transaction save/reload and inverse/reload",
+    "reviewDigest": "e678f01c02892e55c9de0c27cceaa2ce101439b794308dd88495fda6e3e68ee5",
+    "reason": "setComponentProps 将 button-definition 从 120×40 改为 144×48；实例标题等属性由另一条 setDisplayNodeProps 处理。回读断言取自定义而非实例。"
+  },
+  {
+    "id": "component.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-project-io.test.ts#component root and Button instance properties survive transaction save/reload and inverse/reload",
+    "reviewDigest": "d04eea25463d0ea7e0b8344b0bc8c0c318e89d80b5d32e72be090cc82d3d926a",
+    "reason": "正向事务写出并重读定义尺寸 144×48，执行逆事务再写出重读，与含 120×40 的基线快照一致。"
+  },
+  {
+    "id": "component.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-project-io.test.ts#component root and Button instance properties survive transaction save/reload and inverse/reload",
+    "reviewDigest": "2596902791bdfc6a0b44d071a41b306c1a10f7f3eb3e1819f3f80e309ad6177b",
+    "reason": "快照从定义取 size、从另一组件的子实例取 instanceProperties，分别比较正向预期和逆向基线，能识别仅改实例而未改定义。"
+  },
+  {
+    "id": "controller.action.delay", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: controller action payload survives project write→read",
+    "reviewDigest": "895c509b78604ab4109cd860e9311fc14813b441c43aecdbe076a0beee2c84cb",
+    "reason": "回读控制器动作数组，断言从页 1 到 0 的 t0 播放动作 delay 为 0.25，反向换页动作为 0。"
+  },
+  {
+    "id": "controller.action.delay", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: controller action payload survives project write→read",
+    "reviewDigest": "2b4aafd99e876a57f7db5660588e4974488f365d6df41bcc6bd28cb3f9bc636a",
+    "reason": "核对 ActionHost.xml 写出 delay=\"0.25\"，重开后同一 play_transition 动作仍为 0.25；仅限配置。"
+  },
+  {
+    "id": "controller.action.delay", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: controller action payload survives project write→read",
+    "reviewDigest": "1040eaab3ab35b108f884caa6a5880a7286d4b83f58390c776b185abc93589d3",
+    "reason": "同时检查 XML 的非零延迟和重读动作的方向、动效名及延迟，未测实际起播时刻。"
+  },
+  {
+    "id": "controller.action.repeat", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: controller action payload survives project write→read",
+    "reviewDigest": "371a835ab5d0de4c17273f15dff39eb97f915996257d8f74b70efad8917975dd",
+    "reason": "解析控制器的两条动作，核对 t0 播放动作的 playTimes 为 2，另一条换页动作为 1。"
+  },
+  {
+    "id": "controller.action.repeat", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: controller action payload survives project write→read",
+    "reviewDigest": "52f36ade51126d2c80768dca097c9845527fedd256f6ebdda9db9310c7f6e9de",
+    "reason": "控制器播放动作写出 repeat=\"2\"，重开工程后在从页 1 到 0 的 t0 动作上读回 playTimes=2。"
+  },
+  {
+    "id": "controller.action.repeat", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-package.test.ts#round-trip: controller action payload survives project write→read",
+    "reviewDigest": "d6caa0f07c95374dc223c1994eabf9d00608b9d8ece9ad7fba36ef2a7537fa6f",
+    "reason": "断言 repeat=\"2\" 与控制器动作的 playTimes=2 配对；不以时间轴插值次数作证，不涉及 -1 或缺省值。"
+  },
+  {
+    "id": "controller.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/read-project-component.test.ts#controller pages are parsed",
+    "reviewDigest": "f2e9faf84fbed73b0783ca2484ecf772737c092fc8253a966c2a9e872e4e38d3",
+    "reason": "从固定 Unity 示例 Basics/Button 读取首个控制器，核对名称 button 和四页数量。"
+  },
+  {
     "id": "controller.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/functions/test/intent-panel.test.ts#reward state and intro",
     "reviewDigest": "ed6fa15ab736d043d4c3e2d877567483042124b04913008bb2b520d40800699c",
     "reason": "奖励面板新增控制器，核对选中索引、默认首页和三页的顺序及唯一 ID；重放不再添加。"
+  },
+  {
+    "id": "controller.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
+    "reviewDigest": "73d3c78760897ee941159aa687fe547b6c765253687c0853eec83bef5bc846d6",
+    "reason": "在原无控制器的 cmp001 中添加并更新 state，提交后写盘重开，按组件 ID 找到首个控制器并核对名称为 state。"
+  },
+  {
+    "id": "controller.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
+    "reviewDigest": "252aef6b876e86d5f48344e1eed672093aa57be5c57f78de9c8df11d096865be",
+    "reason": "断言 addController 和 updateController 提交后只有一个控制器，重读名称为 state；未验证同名拒绝。"
+  },
+  {
+    "id": "controller.export", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
+    "reviewDigest": "7f237be91689868a8ddf86dd729d31540a86e111bb4cd8e51286a2a51c1695b3",
+    "reason": "重开临时工程，在读出的 state 控制器上断言 exported 为 true。"
+  },
+  {
+    "id": "controller.export", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
+    "reviewDigest": "a8361bd18c9a6ae2dc8b24e80c0b801ec463efabdad7075811bc4a89776c0cd8",
+    "reason": "同一事务先添加未公开的 state 控制器，再用 updateController 设 exported 为 true，核对提交值。"
+  },
+  {
+    "id": "controller.export", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
+    "reviewDigest": "369e91ae2c3adf5b0e0b5d0c126988ceb6ab3f146844ab06f45d50b742d9f9d8",
+    "reason": "把已提交的工程写入临时目录并重新读取，核对 state 的公开标志仍为 true；未验证实例选页。"
+  },
+  {
+    "id": "controller.export", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API",
+    "reviewDigest": "b49c6084c4898790e8e1b6a7dbdde68d59eb2239838b16edee4a8d0cbf013201",
+    "reason": "分别在事务结果与磁盘回读的控制器上断言 exported 为 true，不以别名代替公开标志。"
   },
   {
     "id": "controller.home.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
@@ -33,6 +246,27 @@
     "testRef": "packages/functions/test/intent-panel.test.ts#extend an existing controller without changing IDs, actions, remarks, home or selection",
     "reviewDigest": "91100082091f4c034ea1e3a500be170bf7517369e995f02c96b38d1e8e4adffc",
     "reason": "在已有控制器上追加 Claimable、Claimed，核对新 ID 为 1、3，保留原有 0、2 及动作和备注。"
+  },
+  {
+    "id": "controller.page.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/intent-panel.test.ts#extend an existing controller without changing IDs, actions, remarks, home or selection",
+    "reviewDigest": "44a7db099c8ecbb6b6e0d774a03439643fe7484689c796e3591244b01efbec7d",
+    "reason": "已有页面 ID 0、2 时断言 updateController 追加 Claimable=1、Claimed=3，保留原页面、动作、首页和选中项，重放无操作。"
+  },
+  {
+    "id": "controller.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior remove operations remove look gears, transitions, and controllers with frozen selectors",
+    "reviewDigest": "02d79b13d531b56d30b14a30a87588adaa74573eee102731f55b2fc1dcf88ef6",
+    "reason": "先显式移除绑定 state 的 Look Gear 和 intro 动效，再在同一事务移除 state，断言组件控制器列表为空。"
+  },
+  {
+    "id": "controller.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#behavior remove operations remove look gears, transitions, and controllers with frozen selectors",
+    "reviewDigest": "ac6425eb145c162be19ed5d0c0e500d38f27b737ad184cbb47894b54d66fede3",
+    "reason": "核对显式配套删除后控制器和 n0 的 Gear 数量均为零，不推断单独删除会自动清理引用。"
   },
   {
     "id": "font.ttf.padding", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "unverified",
@@ -204,6 +438,41 @@
     "reason": "读取 Unity Basics/Button9 的 Look Gear，断言缓动开启、类型为 5、时长为 0.5。"
   },
   {
+    "id": "gear.tween.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#editing and reopening source XML preserves gear timing and component controller overrides",
+    "reviewDigest": "603f3b9a27a3fe564702ce8cab405f9b2b80c3b8384360a78d1f67053dfef51e",
+    "reason": "Unity 源工程只移动标题后保存，另用 NodeIO 从磁盘重读，核对 Size 关闭缓动时保留的时序和 Look 开启缓动时的延迟。"
+  },
+  {
+    "id": "gear.tween.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#editing and reopening source XML preserves gear timing and component controller overrides",
+    "reviewDigest": "8713b4767e0e3931dce4cc40bb49abff3eb0107d0a1cfb57c7e452d47e65436e",
+    "reason": "按 Gear 类型排序，逐项比较缓动开关、延迟、时长和缓动类型；Size 为 [false,0.25,0.6,0]，Look 为 [true,0.75,0.3,5]。不验证运行时插值。"
+  },
+  {
+    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/backend/test/save-semantics.integration.test.ts#percentage XY source sessions remain fully editable and save all four coordinates",
+    "reviewDigest": "60da7559181b707b2f2cce91db3965e8f696bec54a0e917c4aaa66a8372ab08a",
+    "reason": "从 MainView 的 n1 读取首个 Gear 的百分比标志、两组坐标和默认值；未核对 XY 类型、控制器及页面 ID 顺序。"
+  },
+  {
+    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/backend/test/save-semantics.integration.test.ts#percentage XY source sessions remain fully editable and save all four coordinates",
+    "reviewDigest": "208cc7e2b5b580d9404d9ce56dee1946b8a7b8449ec5cb969dce76b8634f3dc2",
+    "reason": "只改 n1 文本后保存并从磁盘重读，坐标、默认值和百分比标志保留；未核对 Gear 类型、绑定的 state 控制器和页面 0、1 的顺序。"
+  },
+  {
+    "id": "gear.xy.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/backend/test/save-semantics.integration.test.ts#percentage XY source sessions remain fully editable and save all four coordinates",
+    "reviewDigest": "d5d4d759b1ccaf2fbc58781515e92a792fe16c04ac854309841b9af028049874",
+    "reason": "比较 80,45,0.25,0.25 和 160,90,0.5,0.5 及默认值 0,0,0,0；未断言 XY 类型、控制器和有序页面 ID，无法排除页面对调。"
+  },
+  {
     "id": "history.redo", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/unity-history.integration.test.ts#recover reapplies the latest Unity source commit once and rejects stale redo after a new edit",
@@ -230,6 +499,169 @@
     "testRef": "packages/backend/test/unity-history.integration.test.ts#recover undoes only the latest Unity source commit, not a selected earlier document",
     "reviewDigest": "e1d665bf3f00fb86a352e678ed3344f8d3dc707d9cf2a918046ecf396cd8312d",
     "reason": "撤销工程最新提交后逐文件核对字节，重开工程按 ID 确认 Details 标题回到 Info、Panel 仍为 Reward；不代表逐文档撤销。"
+  },
+  {
+    "id": "image.instance.fill", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "4682bf8c7495b4d4769fa11f041c4a9154d43712b0b99a1c0f2e738fe2f93f7d",
+    "reason": "从 Unity 工程回读 Panel 的图片 n1，核对 fillMethod=5（径向 360°），不是 Loader 的缩放属性。"
+  },
+  {
+    "id": "image.instance.fill", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
+    "reviewDigest": "6aa8a020bd4075d50ccb381137648f9a25a335369caa5a836d10090d57d79f67",
+    "reason": "用 setDisplayNodeProps 更新 cmp001 图片实例的 imageProperties，核对保存重开后 fillMethod 从 0 变为 2。"
+  },
+  {
+    "id": "image.instance.fill", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
+    "reviewDigest": "70f0149c8577100ca0e16256ac5e7b97f1e36032dacb0b2e7ebe269c65297fd7",
+    "reason": "将图片 n0 改为垂直填充，写出再读核对 fillMethod=2；逆向恢复原快照，再写读核对为 0。"
+  },
+  {
+    "id": "image.instance.fill", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "bcd962c258875592154ec40c88693729f3f43aa19b44e02d95fb003d09fbe187",
+    "reason": "按子节点 ID n1 断言图片的 getFillMethod() 为 5，同时核对起点、方向和填充量。"
+  },
+  {
+    "id": "image.instance.fillAmount", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "0bece4e4e73637501527026f5e594ac509dfcfd174657d7f9d00156581cdef32",
+    "reason": "回读 Panel/n1 的径向填充图片，直接核对 getFillAmount()=0.35，而非透明度。"
+  },
+  {
+    "id": "image.instance.fillAmount", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
+    "reviewDigest": "d36235991b896b4963a5986793d6a91c87331c80e4b3d3bde65fd47183934340",
+    "reason": "setDisplayNodeProps 同时启用垂直填充并写入 fillAmount=0.37，重开核对快照；未在已启用填充的实例上单改填充量。"
+  },
+  {
+    "id": "image.instance.fillAmount", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
+    "reviewDigest": "310e48a71848b1816f9a6504e24f8de90ecc34ff290eb45d15f3a92474b56441",
+    "reason": "写读后核对垂直填充图片的 fillAmount=0.37；逆向写回原快照后再读，核对恢复为关闭填充时的原值。"
+  },
+  {
+    "id": "image.instance.fillAmount", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "17160b8e58f582c50579d9fa3a7cb6535b03a9b89f6dcace7f2678b0f375e169",
+    "reason": "在填充方式为 5 的图片上独立断言 getFillAmount() 为 0.35，避免只改变 alpha。"
+  },
+  {
+    "id": "image.instance.fillDirection", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "745cd8a41e430543da642704ca74f37a6dd1adf77df428086ceb0c0bec3f7473",
+    "reason": "回读 Unity 工程中 fillMethod=5 的图片 n1，确认 getFillClockwise() 为 false。"
+  },
+  {
+    "id": "image.instance.fillDirection", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "337b078a5a0d5cc0ee4bfe0025a69d9cf0a7c65b86d254bac7cded4a97c0e9c0",
+    "reason": "为图片设置径向 360° 逆时针填充，写出并重读 Panel，核对 n1 的 fillMethod=5、fillClockwise=false。"
+  },
+  {
+    "id": "image.instance.fillDirection", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "fb177d16bfa5118a6ba5fed7d266082736ad00a9e38674c462dd9136ab4b73d6",
+    "reason": "同一图片同时断言径向方式 5 和方向 false，能发现逆时针被读成顺时针。"
+  },
+  {
+    "id": "image.instance.fillOrigin", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "7b781be7417eba109c87eaa53b8d71ac70251c77b71ae2de4d5bb3e36c47636d",
+    "reason": "在 Panel 的径向填充图片 n1 上读取并核对 fillOrigin=2。"
+  },
+  {
+    "id": "image.instance.fillOrigin", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
+    "reviewDigest": "a67c7bf97d0eabceaa47f31e3e8c3f8cf31d6a2f9d039cd5b40cafde60b69415",
+    "reason": "setDisplayNodeProps 同时启用垂直填充并设置起点 1，重开核对快照；未在已选填充方式的实例上单改起点。"
+  },
+  {
+    "id": "image.instance.fillOrigin", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-support.test.ts#image and movieClip property snapshots survive transaction lifecycle",
+    "reviewDigest": "8b96a616b50ccef07a8610d4dd92c5e7d3c780744d9a97bbe59fad343073ba85",
+    "reason": "写读核对垂直填充图片起点为 1，再恢复原快照并写读，核对起点恢复到 0。"
+  },
+  {
+    "id": "image.instance.fillOrigin", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
+    "reviewDigest": "71da6a38f45ce899d7ec39a926e1f3fe39b28388266dbe8406305e621e01e13b",
+    "reason": "在径向 360° 的 n1 上断言 getFillOrigin() 为 2，不能用相反的起点 3 代替。"
+  },
+  {
+    "id": "image.instance.flip", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/read-project-component.test.ts#Demo_Image preserves image flip values from source XML",
+    "reviewDigest": "d9014143eeee003e6ec6722bc4119f57a265eb5b4c924bf1d6e260fbe28fd87c",
+    "reason": "读取 Unity Basics/Demo_Image，核对同源图 n7 水平翻转为 1、n8 垂直翻转为 2，另核对 n17 双向为 3。"
+  },
+  {
+    "id": "image.instance.flip", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped alpha/rotation/visible/touchable/grayed survive write→read",
+    "reviewDigest": "a2b82a259780a06ab03076e661cdc0dde444842ba54e5105caa6238058bcb916",
+    "reason": "核对 Host.xml 将 n0 的垂直翻转写为 vt，重读为 2；未注册对应的非对称图片资源，仅验证元数据。"
+  },
+  {
+    "id": "image.instance.flip", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/read-project-component.test.ts#Demo_Image preserves image flip values from source XML",
+    "reviewDigest": "1b8d293f48404c57996721846d88c4b5587602d790489fc487b3eee2dfd1c0ba",
+    "reason": "对 Demo_Image 中 n7、n8 分别断言水平 1 和垂直 2，能发现方向互换；另断言 n17 为 3、n18 为 2。"
+  },
+  {
+    "id": "image.instance.insert", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/project-validation.test.ts#UAM write/read/validate preserves cross-package image references",
+    "reviewDigest": "2cee8cdb4f4c9815c09f1ef942da019442fb9ca47530e0747101d7216a320571",
+    "reason": "重读 MainView 显示列表首项的图片类型和 pkg002 资源引用；只改指已有节点，未读取新插入的可用图片。"
+  },
+  {
+    "id": "image.instance.insert", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-parity.test.ts#foreign image rename changes only matching package-qualified hints",
+    "reviewDigest": "2d33086032ebc8dce715a3dfcf978971e4ab2b24285b79170f77d1279c69b751",
+    "reason": "以 attachDisplayNode 在 A/cmp001 加入指向 B/icon 的第二张图片并核对引用；源数据只有四字节 PNG 前缀，仅证结构插入。"
+  },
+  {
+    "id": "image.instance.insert", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/project-validation.test.ts#UAM write/read/validate preserves cross-package image references",
+    "reviewDigest": "5a7fe51b26dd87f7d28c56543a164f61eabc2b4b9f9f438d20c403c1c1247913",
+    "reason": "已有图片改指跨包资源后核对 MainView.xml 的 pkg002 及重读的类型和引用；无源图字节，未保存回读新插入的图片。"
+  },
+  {
+    "id": "image.instance.insert", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish-dependencies.test.ts#foreign image publish reads blue pixels from the referenced package despite a red local icon",
+    "reviewDigest": "23933bedbbbaa1001e55d6200d1681a1525225c97db1a32b12c3072ed577b4ce",
+    "reason": "从 Main.fui 读出 Host/n0 的 B/icon 引用并区分本包红色和目标包蓝色图块；仅用 addChild 后改指资源，未用 attachDisplayNode 插入或断言解码节点类型。"
+  },
+  {
+    "id": "image.instance.insert", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-parity.test.ts#foreign image rename changes only matching package-qualified hints",
+    "reviewDigest": "de2d4a1f7a0b52d0e0301eac51284de669133d98c33821eace611800162a0298",
+    "reason": "核对显示列表两张图片的文件提示和第二项的 B/icon 引用，能区分插入节点与只增加资源；四字节 PNG 前缀不能证明图片可用。"
   },
   {
     "id": "image.quality.mode", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
@@ -259,6 +691,55 @@
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#unrepresented resource attributes allow inspection but block clean, dirty and copied sessions",
     "reviewDigest": "9c0727eef92633d07e87f0ce2b2b93e00d98b8f60cfc5c34d4b188ff27c1c830",
     "reason": "未找到 disableTrim 的配对工程 XML；合成分支样例只验证能定位并阻止有损保存，不证明缺省值、往返或发布裁剪行为。"
+  },
+  {
+    "id": "list.item.title", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
+    "reviewDigest": "5cab4b4a68b7c02ec00019e55f2489f0dbe8ca2d68bed5c558b4547f33ca2fb7",
+    "reason": "读取 Unity 工程中 Lists/n0 的两个静态项，分别核对 itemA 的标题 A 和选中标题 A*、itemB 的标题 B 和空选中标题。"
+  },
+  {
+    "id": "list.item.title", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
+    "reviewDigest": "17ece60dc3ccc3b58a24f35f73a4772768c48e1e7cbe73e41a0ef2ac3bf7428f",
+    "reason": "将两个静态项写入 Unity 工程并重读，逐项比较名称、标题、选中标题和其余项属性；未验证修改模板或单项编辑。"
+  },
+  {
+    "id": "list.layout.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
+    "reviewDigest": "428dcd8ecabf4dda7e58857ff5df744a1b3f3daad512c810c4857d419e15686b",
+    "reason": "从 Unity 工程读回含两项的分页列表，核对布局值 4、行距 6、列距 8、行数 5 和列数 3。"
+  },
+  {
+    "id": "list.layout.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
+    "reviewDigest": "517a81bcaa478781e35102310fb98ca6a1f4a26e8e31ceea8b0d85fdc402a86a",
+    "reason": "写出两项分页列表，检查 XML 中 lineItemCount 为 3、lineItemCount2 为 5，重读后核对列数 3、行数 5 及布局和间距。"
+  },
+  {
+    "id": "list.layout.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
+    "reviewDigest": "207a4901311df6df7e27e805d9c7d96cee6eb6cbb44357a0af0b0f8e5186c195",
+    "reason": "用不同的行列数和间距校验两项分页列表，分别核对 XML 的两个计数字段和重读的行列属性，防止行列方向颠倒。"
+  },
+  {
+    "id": "list.selection.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
+    "reviewDigest": "5091d9fa6e51c5b21adacdd51c3492c2b1db685e7da3c3425112f1a9935c8a8c",
+    "reason": "在 Unity 临时工程中读回含两个静态项的列表，核对非默认选择模式 Multiple（1）。"
+  },
+  {
+    "id": "list.selection.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
+    "reviewDigest": "b5c86cd76b3012d63c0a528cf2c656f0c09848fd945f40764089769faff9fc48",
+    "reason": "写出选择模式为 Multiple（1）的两项列表，再从工程读取并检查模式及两项内容；不验证切换单选后的运行时选中状态。"
   },
   {
     "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
@@ -450,6 +931,45 @@
     "reason": "以固定编辑器工程发布 Layabox Basic，回读发现多倍率引用；未逐项核对配置倍率与产物。"
   },
   {
+    "id": "resource.export.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-layabox": "b20855e25ae83a53e04b4b2ab76ddd931ef7af80"},
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe resource exported transactions survive save, reload, and inverse",
+    "reviewDigest": "f185390feeb30b1bdfdabf95e28c501f49d3b40a4c6394472dbf8ba3b8380a42",
+    "reason": "从 Unity 内存工程的两次保存结果分别用 ProjectReader 读取 pkg001，按 ID 核对 img001 和 cmp001 的 exported 先均为 false、后均为 true。"
+  },
+  {
+    "id": "resource.export.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-layabox": "b20855e25ae83a53e04b4b2ab76ddd931ef7af80"},
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe resource exported transactions survive save, reload, and inverse",
+    "reviewDigest": "b21cbf36008f4db698abecd69ab20aa27c601bcb8f1ff9900091da829d18d01c",
+    "reason": "按 revision 0 对图片和组件分别执行 setResourceExported(false)，再按 revision 1 对两者逆向设置为 true。包内两项均被选中，未排除误改未选项。"
+  },
+  {
+    "id": "resource.export.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-layabox": "b20855e25ae83a53e04b4b2ab76ddd931ef7af80"},
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe resource exported transactions survive save, reload, and inverse",
+    "reviewDigest": "7c7388146602352908ff9fcab2719cc2f30face04315ed32ec110b6ea28a276b",
+    "reason": "两次切换后各保存到内存存储并重新读取工程，图片和组件的导出标记均与操作一致；没有未选中的同包资源作对照。"
+  },
+  {
+    "id": "resource.export.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-layabox": "b20855e25ae83a53e04b4b2ab76ddd931ef7af80"},
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe resource exported transactions survive save, reload, and inverse",
+    "reviewDigest": "f6e62013fcfd45650730fdbd0ead09f4912c5b2d2cd67f42d3cbfffa879720f2",
+    "reason": "对 cmp001 传入字符串 false 时断言 transaction_unsupported 和 operations[0].exported，随后仍能按 revision 0 提交布尔值并检查回读结果。"
+  },
+  {
+    "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/save-semantics.integration.test.ts#move saves and reopens image, Gear, list and instance references",
+    "reviewDigest": "0cc0d6910d44428bfb24181052d297fccc00d4941bc540156879cb1ae121c037",
+    "reason": "从迁移后的 Unity 工程读取 source01/host，核对图片指向 target01/icon、文件提示 moved/icon.png，Loader、Gear、列表、实例和 Icon 动效也读到目标包 URL。"
+  },
+  {
     "id": "resource.move.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/save-semantics.integration.test.ts#directory batch moves the component and image together and reopens qualified consumers",
@@ -478,6 +998,13 @@
     "reason": "分别注入写入目标和移除旧文件失败，核对整个临时目录和文件字节不变、会话仍 dirty、保存 revision 未推进。"
   },
   {
+    "id": "resource.move.withinPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/save-semantics.integration.test.ts#scratch saves do not clear move obligations for another adapter",
+    "reviewDigest": "93b9b31bf0768dba483eada213a30f7285cdb70cc1b20f7e36fd0e18cfb7508e",
+    "reason": "从包内移动后的 Unity 工程读取 source01/host 图片节点，核对资源 ID icon、文件提示 moved/icon.png 和新位置 PNG 字节。"
+  },
+  {
     "id": "resource.move.withinPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#binary resource transactions require hydrated source bytes and survive write/reload",
@@ -490,6 +1017,13 @@
     "testRef": "packages/backend/test/save-semantics.integration.test.ts#scratch saves do not clear move obligations for another adapter",
     "reviewDigest": "76229b258f88ce2dc674f1ddb489aaff1e2ac4132cb4f4d41dc39126754dfb90",
     "reason": "在隔离临时 Unity 工程原地移动，回读核对文件提示、ID、字节、旧文件消失，并拒绝未核查的转存。"
+  },
+  {
+    "id": "resource.move.withinPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/save-semantics.integration.test.ts#scratch saves do not clear move obligations for another adapter",
+    "reviewDigest": "4c7d04d4fa3e81e6ccb1f3aa1ee04c11fb77fe0deedec3d60c841570d7b3b072",
+    "reason": "包内移动保存后断言 assets/source/icon.png 返回 ENOENT、新位置字节一致；换适配器转存被拒，输出目录快照未变。"
   },
   {
     "id": "resource.reference.crossPackage", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
@@ -525,6 +1059,20 @@
     "testRef": "packages/core/test/uam-transaction-parity.test.ts#foreign image final projection rejects missing, private, wrong-kind and pixel-hit targets atomically",
     "reviewDigest": "e1558a58c3dceb8b0f4f468e5d74723633a2e9bf2392feab08841b62915a5369",
     "reason": "缺包、缺图、未导出、类型错误、跨包像素命中和错误提示均拒绝，输入不变。"
+  },
+  {
+    "id": "resource.reference.find", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/authoring-index.test.ts#explicit style wins and only selected metadata survives the rebuild",
+    "reviewDigest": "b3df8a677f150811d70ac30bfb8c7ae3bc1ed4cfd75f2374b52f777e7db92315",
+    "reason": "在两包均有同 ID 图片和组件的 Unity 工程中，从 indexProject 按包和类型选出 shared02 的图片，反向读取 consumers，唯一使用者为 shared02/act 主干组件。"
+  },
+  {
+    "id": "resource.reference.find", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/authoring-index.test.ts#external font links keep saved consumers but cannot alone create a published package cycle",
+    "reviewDigest": "2cc379a16af3b9ac9f72d9068652c8ad7a08a0fc55faa5a7ea036fecedc638a9",
+    "reason": "跨包文字引用 main0001/font 时，对 ttf、TTC、otf 分别断言字体 consumers 恰为引用组件的身份；另核对该组件的正向依赖数为 1。"
   },
   {
     "id": "resource.rename", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
@@ -583,6 +1131,41 @@
     "reason": "自动核对非法图片字节在预检和提交时被拒绝，暂存 PNG 写入失败不改磁盘；重试后仅目标文件字节改变，重开核对原 ID、路径和新字节。"
   },
   {
+    "id": "transition.autoplay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable pulse autoplay without changing its count or delay",
+    "reviewDigest": "83be09c35cc5d343b70fe16c236235768d358f364b51d4a577e423111245be49",
+    "reason": "other 已启用，pulse 未启用，pulse 次数 4、延迟 0.25。"
+  },
+  {
+    "id": "transition.autoplay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable pulse autoplay without changing its count or delay",
+    "reviewDigest": "c65b092a0717ca48c0f0974ace9044c1f0bb3636e44afeb194a81c6bc1d8df18",
+    "reason": "用 updateTransition 更新已有的 pulse 动效，只启用 pulse.autoPlay，保留次数和延迟。"
+  },
+  {
+    "id": "transition.autoplay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable pulse autoplay without changing its count or delay",
+    "reviewDigest": "d8ca0f53e20131ce90227ece3a9f19b33779af8e8341bd4b1c481a455e468c39",
+    "reason": "XML autoPlay=true，重开核对两个时间轴的独立设置。"
+  },
+  {
+    "id": "transition.autoplay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable pulse autoplay without changing its count or delay",
+    "reviewDigest": "63f15a68a70764eeeaf752aa5dba19240746623086e81f9044f4913525ba54df",
+    "reason": "严格解码原生发布的 Main_fui.bytes：pulse 头部的自动播放标志为 true，次数为 4，延迟为 0.25 秒。"
+  },
+  {
+    "id": "transition.autoplay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable pulse autoplay without changing its count or delay",
+    "reviewDigest": "f04cd04bd0c72f3cb6e8d3fd19763d405ef38f29b3ceb86387fb28370913570f",
+    "reason": "核对自动播放标志而非手动预览，未观察启动行为。"
+  },
+  {
     "id": "transition.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/functions/test/authoring-recipes.test.ts#preserve manual edits: three native slots, one shared button and only Claimed title color after reopen",
@@ -590,10 +1173,283 @@
     "reason": "新建弹窗后写出重开，核对 intro、outro 两条时间轴的目标、时长和透明度、位移端点。"
   },
   {
+    "id": "transition.ease.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#switch the opening tween from Cubic.Out to Cubic.In",
+    "reviewDigest": "cfc87bd1dfa32ad020d2f2c397e1ab2edbfe39a121b1d0501924de884da1707d",
+    "reason": "原插值段 Cubic.Out 解析为 CubicOut。"
+  },
+  {
     "id": "transition.ease.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/functions/test/intent-panel.test.ts#actual fps, rounded duration and partial track updates preserve other keys, labels and options",
     "reviewDigest": "1422540f191652c7f5d1c56cd087a96958e8a2ffd8849f224531a2fdf9164f16",
     "reason": "奖励面板已有的 intro 透明度插值经 updateTransition 改为 Linear 缓动，核对其余关键帧、标签和动效选项未变；不验证实际播放。"
+  },
+  {
+    "id": "transition.ease.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#switch the opening tween from Cubic.Out to Cubic.In",
+    "reviewDigest": "30d2c8062fde5a1fd20c2379a4a1d0ab7c35d6784bb5f8dacfe03352a0a905b9",
+    "reason": "XML Cubic.In 重开为 CubicIn，起止值和时长不变。"
+  },
+  {
+    "id": "transition.ease.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#switch the opening tween from Cubic.Out to Cubic.In",
+    "reviewDigest": "b60aba465d6217faaac09f43b1f6ce8ec6f1090f57916a2705297bfcff8cf746",
+    "reason": "严格解码原生发布的 Main_fui.bytes：首段缓动为 CubicIn，非 CubicOut，持续 0.5 秒。"
+  },
+  {
+    "id": "transition.ease.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#switch the opening tween from Cubic.Out to Cubic.In",
+    "reviewDigest": "cb507e301f18899678851b0a031c0270bb4af3e3166dfde5975d218893663575",
+    "reason": "明确区分同族缓入与缓出，不声称采样曲线。"
+  },
+  {
+    "id": "transition.keyframe.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#insert a prize key at frame 90 beside the existing border key",
+    "reviewDigest": "6e87b16c6ab9a1a97cbbe27b9e651f35b1daea12594997d5d0d74f6b5c47152a",
+    "reason": "原轨第 90 帧只有 border；读出 prize 前后 75、105 帧。"
+  },
+  {
+    "id": "transition.keyframe.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#insert a prize key at frame 90 beside the existing border key",
+    "reviewDigest": "41c51a2ac11ebe80ddd488693e41040e3e8cc99ed6a33a78aabdd28e65974816",
+    "reason": "用 updateTransition 在 pulse 第 90 帧插入 prize 透明度 0.75，保留同帧 border。"
+  },
+  {
+    "id": "transition.keyframe.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#insert a prize key at frame 90 beside the existing border key",
+    "reviewDigest": "acdac5045512a6eb202373392f6e3df2602739832d834558c21f7e1d9d48b10d",
+    "reason": "XML 为新增的 prize 键写出 label=\"inserted\"，重开后核对同帧两键的目标、值与次序。"
+  },
+  {
+    "id": "transition.keyframe.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#insert a prize key at frame 90 beside the existing border key",
+    "reviewDigest": "6d97f28cd2acd8735b4099c254123f6efcb195b5b9987c4a3dfc9b6597eab07a",
+    "reason": "严格解码原生发布的 Main_fui.bytes：3 秒处解析为 border 0.25 与 prize 0.75 两键，子节点 ID 不混用。"
+  },
+  {
+    "id": "transition.keyframe.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#insert a prize key at frame 90 beside the existing border key",
+    "reviewDigest": "d8d9934920d3b502152262dc3e925f91ecfdbfe2996ad50549bcf117ad5611ba",
+    "reason": "目标 prize 非首子节点，核对同帧另一对象与前后键，排除挂错对象。"
+  },
+  {
+    "id": "transition.keyframe.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#remove only frame 75 between surviving keys on the prize alpha track",
+    "reviewDigest": "1946b16622473da47db96b70acdceba8bb55bfb49c2b8ac896030e579758940b",
+    "reason": "读出同一 prize 轨上的 low、high、last 与初始插值段。"
+  },
+  {
+    "id": "transition.keyframe.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#remove only frame 75 between surviving keys on the prize alpha track",
+    "reviewDigest": "c79f7c1dd090e9463692a8465e4eee09ec3d245b6e9f552ec68da2bd009b2cee",
+    "reason": "用 updateTransition 更新已有的 pulse 动效，仅删除第 75 帧 high，pulse 从五项变四项。"
+  },
+  {
+    "id": "transition.keyframe.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#remove only frame 75 between surviving keys on the prize alpha track",
+    "reviewDigest": "947574a2069bd19d159ee6629885e8cd60f5ad9de056de8f91c5e602d56a422a",
+    "reason": "XML 和重开均不含 high，保留 60、105 帧和起始段。"
+  },
+  {
+    "id": "transition.keyframe.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#remove only frame 75 between surviving keys on the prize alpha track",
+    "reviewDigest": "d53266f3195f99b8e393721af54503b5e5f6e8780c717cb8382c341d43461c15",
+    "reason": "严格解码原生发布的 Main_fui.bytes：pulse 剩四项，prize 保留 0、2、3.5 秒三键，border 3 秒仍在。"
+  },
+  {
+    "id": "transition.keyframe.remove", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#remove only frame 75 between surviving keys on the prize alpha track",
+    "reviewDigest": "52f3b342cc9539a5a6eccbf8fc2dcbf9a19ed017f1c1b20e164f56e64780f8a4",
+    "reason": "核对同对象同属性剩余键及兄弟轨，排除整轨删除。"
+  },
+  {
+    "id": "transition.keyframe.value", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#change only the frame 60 alpha value, not the static prize alpha",
+    "reviewDigest": "192048d41e7b8e181ea96d3fa3265680cf4f11fa72fef4000cda6269000b2400",
+    "reason": "分别读出 prize 静态 0.25 与第 60 帧 low 0.5。"
+  },
+  {
+    "id": "transition.keyframe.value", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#change only the frame 60 alpha value, not the static prize alpha",
+    "reviewDigest": "5c42af23161224405fd48dfbd139ef9b31865ab644a549490a6bd9fb61c3c59a",
+    "reason": "用 updateTransition 更新已有的 pulse 动效，仅将 low 改为 0.75，静态值未变。"
+  },
+  {
+    "id": "transition.keyframe.value", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#change only the frame 60 alpha value, not the static prize alpha",
+    "reviewDigest": "4563ca5710510657372deeb78b704124d2ab24fd5713e120689cd2b278868beb",
+    "reason": "XML low 的 value 与重开第 60 帧为 0.75，其余键不变。"
+  },
+  {
+    "id": "transition.keyframe.value", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#change only the frame 60 alpha value, not the static prize alpha",
+    "reviewDigest": "e4bd68a6dc8b66f8570425c543dcaea42028cb3311569ecb380a93d1ad07b064",
+    "reason": "严格解码原生发布的 Main_fui.bytes：2 秒处 prize 的 Alpha 键为 0.75，子节点静态透明度仍为 0.25。"
+  },
+  {
+    "id": "transition.keyframe.value", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#change only the frame 60 alpha value, not the static prize alpha",
+    "reviewDigest": "21e79969412ad3b9fd7ec7094b6acf0dd155399c5f51f6aa6a9095933642dcef",
+    "reason": "同时断言动态值、静态值和相邻键，排除只改静态属性。"
+  },
+  {
+    "id": "transition.label.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#rename both opening tween labels without moving the next frame label",
+    "reviewDigest": "a5947011af20217d37dddf7680bffda97b032cf3553d3cad8395759a7d148712",
+    "reason": "读出首段 start/finish 及相邻 low。"
+  },
+  {
+    "id": "transition.label.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#rename both opening tween labels without moving the next frame label",
+    "reviewDigest": "2aee4580c28b42708f25d62fa53c43e5a4b86296c15d0f1482af258f4190eebd",
+    "reason": "用 updateTransition 更新已有的 pulse 动效，只改首段开始与结束标签为 enter/entered。"
+  },
+  {
+    "id": "transition.label.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#rename both opening tween labels without moving the next frame label",
+    "reviewDigest": "c42905aef94b99026bd640864e1533f1776c562c95d22290e256101e1c7f16f9",
+    "reason": "XML label 与 label2、重开首段两标签和后续 low 均核对。"
+  },
+  {
+    "id": "transition.label.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#rename both opening tween labels without moving the next frame label",
+    "reviewDigest": "bbb21c0a87b4d2e8fe0883b54463e19905640f072bbf8897fc8716a5cca1f389",
+    "reason": "严格解码原生发布的 Main_fui.bytes：0 秒首段开始和结束标签分别为 enter、entered，2 秒仍为 low。"
+  },
+  {
+    "id": "transition.label.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#rename both opening tween labels without moving the next frame label",
+    "reviewDigest": "2c817debabe7f37324e429d2d290dbe6011788cbecba1f97d3cbdfc16a3e7f39",
+    "reason": "按项目顺序与时间验证标签绑定，排除移到邻帧。"
+  },
+  {
+    "id": "transition.loop.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#increase the opening segment repeat without changing timeline repetition",
+    "reviewDigest": "b8a6fc125a62413346e4ce333813b5c3850b49f6cf00d3eed7ff20529cf5cd6f",
+    "reason": "读出首段 repeat=1，时间轴 autoPlayTimes=4，other 段 repeat=3。"
+  },
+  {
+    "id": "transition.loop.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#increase the opening segment repeat without changing timeline repetition",
+    "reviewDigest": "50296161a3f21a803f4295016ac02adfdb4e5c370f8bdd0d05cc49051716fe86",
+    "reason": "用 updateTransition 更新已有的 pulse 动效，仅将首段重复数改为 2。"
+  },
+  {
+    "id": "transition.loop.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#increase the opening segment repeat without changing timeline repetition",
+    "reviewDigest": "9a50193f6cf2d74221614ee5ca6bee67c4f9de9ab1a0049ecfdff686f9adfa68",
+    "reason": "XML repeat=2，autoPlayRepeat=4 不变，重开同值。"
+  },
+  {
+    "id": "transition.loop.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#increase the opening segment repeat without changing timeline repetition",
+    "reviewDigest": "d3ec95cf9ea9d4f5ab7d167640fb672a7d62fc2da3ec22e541c6d8e908a09137",
+    "reason": "严格解码原生发布的 Main_fui.bytes：首段 repeat=2、yoyo=false，时间轴仍不自动播放，次数为 4，延迟为 0.25 秒。"
+  },
+  {
+    "id": "transition.loop.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#increase the opening segment repeat without changing timeline repetition",
+    "reviewDigest": "50fb758ce4e4efc98487f596e110be2c78d8f9d04b88595efbe7f9047a3cf398",
+    "reason": "分开断言帧段与整条动效的计数，未观察循环播放。"
+  },
+  {
+    "id": "transition.tween.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#join the frame 60 and 75 steps into one half-second alpha tween",
+    "reviewDigest": "2f274d754bf41ba00da5dc815739c8d0f38779b4a488170b2eac341fc7047e8a",
+    "reason": "读出独立的非插值 60/75 帧和 0.5/1 端值。"
+  },
+  {
+    "id": "transition.tween.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#join the frame 60 and 75 steps into one half-second alpha tween",
+    "reviewDigest": "03643fb03189634c1ff3e3ccea44b9ef508f8978df43a512d5d0a01421e68636",
+    "reason": "用 updateTransition 更新已有的 pulse 动效，合并为第 60 帧起、持续 15 帧的 Linear 插值段，保留两端标签。"
+  },
+  {
+    "id": "transition.tween.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#join the frame 60 and 75 steps into one half-second alpha tween",
+    "reviewDigest": "9391b3bb55ee04ac60177669e2c08850f9e153e7495abda3820e9aa8b05176f1",
+    "reason": "XML 和重开结果均将 low、high 两键合为同一插值段，起止值为 0.5 和 1，未保留独立的第 75 帧。"
+  },
+  {
+    "id": "transition.tween.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#join the frame 60 and 75 steps into one half-second alpha tween",
+    "reviewDigest": "a1f93c0eccc7b456cf981c8377e39f1fcfd3c0c339872b6538c6b64196547ea6",
+    "reason": "严格解码原生发布的 Main_fui.bytes：2 秒起，tween=true，时长 0.5 秒，Linear，0.5→1。"
+  },
+  {
+    "id": "transition.tween.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#join the frame 60 and 75 steps into one half-second alpha tween",
+    "reviewDigest": "52d4e902dc26cd79138c3d71a1b532f11620f390d780e5e3f5dd5867ec2a5ced",
+    "reason": "核对正时长、两端值和消失的跳变键，证明插值数据而非实际播放。"
+  },
+  {
+    "id": "transition.yoyo.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable yoyo on the already repeating opening segment",
+    "reviewDigest": "7615d54fe832b554a857727993a34afb7616a42281c4524bbd75d4ceffa23e69",
+    "reason": "pulse 首段 repeat=1、yoyo=false，对照 other 段 yoyo=true。"
+  },
+  {
+    "id": "transition.yoyo.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable yoyo on the already repeating opening segment",
+    "reviewDigest": "1eac1b75d7f5e29dbd039ac9b297c4bcde6b7d4a6e01d9e253e98c79ce8b61df",
+    "reason": "用 updateTransition 更新已有的 pulse 动效，仅开启已有重复段的 yoyo。"
+  },
+  {
+    "id": "transition.yoyo.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable yoyo on the already repeating opening segment",
+    "reviewDigest": "b20051f602e16f5ee0d61491bf33b58532a216ffb1b762eb6c205e02d9ffab08",
+    "reason": "XML yoyo=true，重开仍为 repeat=1、yoyo=true。"
+  },
+  {
+    "id": "transition.yoyo.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable yoyo on the already repeating opening segment",
+    "reviewDigest": "0486ea9f8d05ce69cb99ed759311471e10f489ccc4ead0791c49f855d9083baf",
+    "reason": "严格解码原生发布的 Main_fui.bytes：pulse 首段 yoyo=true、repeat=1，端点 0→1 不变。"
+  },
+  {
+    "id": "transition.yoyo.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/unity-transition-matrix.test.ts#enable yoyo on the already repeating opening segment",
+    "reviewDigest": "3d2ed4fb13a64384113d25585e40ccd28675fec41174b41b9255a1433d5cd263",
+    "reason": "区分普通重复与往返配置，未观察反向运动。"
   }
 ]

@@ -629,6 +629,106 @@ test('Unity native gear evidence stops at saved state and published data, not ru
 	}
 });
 
+const registeredEvidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
+function unityClaims(id, verified, partial = []) {
+	const claims = registeredEvidence.filter((record) => record.id === id);
+	assert.deepEqual(claims.map((r) => r.axis).sort(), [...verified, ...partial].sort(), id);
+	for (const claim of claims) {
+		assert.deepEqual(claim.context, unity);
+		assert.equal(claim.status, partial.includes(claim.axis) ? 'partial' : 'verified', `${id}/${claim.axis}`);
+	}
+	return Object.fromEntries(claims.map((r) => [r.axis, r]));
+}
+
+test('Unity controller creation requires a committed controller and an independently reread name', () => {
+	const created = unityClaims('controller.create', ['read', 'edit', 'roundTrip', 'test']);
+	const transaction =
+		'packages/core/test/uam-transaction-apply.test.ts#behavior operations add and update controllers, transitions, and look gears through the full transaction API';
+	assert.equal(created.roundTrip.testRef, transaction);
+	assert.equal(created.test.testRef, transaction);
+	assert.deepEqual(Object.keys(created.read.fixturePins), ['FairyGUI-unity']);
+	unityClaims('controller.page.add', ['edit', 'test']);
+	unityClaims('controller.export', ['read', 'edit', 'roundTrip', 'test']);
+	unityClaims('controller.remove', ['edit', 'test']);
+	for (const id of ['controller.action.delay', 'controller.action.repeat'])
+		unityClaims(id, ['read', 'roundTrip', 'test']);
+});
+
+test('Unity component insertion uses an actual attachment; mask and margin proofs do not imply edits', () => {
+	const inserted = unityClaims('component.instance.insert', ['read', 'edit', 'roundTrip', 'test']);
+	for (const axis of ['edit', 'roundTrip', 'test']) {
+		assert.equal(
+			inserted[axis].testRef,
+			'packages/core/test/uam-transaction-lifecycle.test.ts#component lifecycle atomically rewrites inbound display references',
+		);
+	}
+	for (const id of ['component.mask.set', 'component.mask.reverse']) {
+		const mask = unityClaims(id, ['read', 'roundTrip', 'test']);
+		for (const claim of Object.values(mask)) {
+			assert.equal(
+				claim.testRef,
+				'packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read',
+			);
+		}
+	}
+	unityClaims('component.size.set', ['read', 'edit', 'roundTrip', 'test']);
+	unityClaims('component.margin.set', ['test']);
+	const hits = unityClaims('component.hitTest.pixel', ['test'], ['publish']);
+	for (const claim of Object.values(hits)) assert.deepEqual(Object.keys(claim.fixturePins), ['FairyGUI-unity']);
+});
+
+test('Unity image snapshots and retargeting leave the missing fill, flip and insertion preconditions open', () => {
+	unityClaims('image.instance.fill', ['read', 'edit', 'roundTrip', 'test']);
+	for (const id of ['image.instance.fillAmount', 'image.instance.fillOrigin']) {
+		unityClaims(id, ['read', 'roundTrip', 'test'], ['edit']);
+	}
+	unityClaims('image.instance.fillDirection', ['read', 'roundTrip', 'test']);
+	const flip = unityClaims('image.instance.flip', ['read', 'test'], ['roundTrip']);
+	for (const claim of [flip.read, flip.test]) assert.deepEqual(Object.keys(claim.fixturePins), ['FairyGUI-unity']);
+	unityClaims('image.instance.insert', [], ['read', 'edit', 'roundTrip', 'publish', 'test']);
+});
+
+test('Unity export of both resources lacks an unselected control and no toggle is published', () => {
+	const flags = unityClaims('resource.export.set', ['read', 'test'], ['edit', 'roundTrip']);
+	for (const claim of Object.values(flags)) assert.deepEqual(Object.keys(claim.fixturePins), ['FairyGUI-layabox']);
+	unityClaims('resource.move.crossPackage', ['read', 'edit', 'roundTrip', 'publish', 'test']);
+	unityClaims('resource.move.withinPackage', ['read', 'edit', 'roundTrip', 'test']);
+	unityClaims('resource.reference.find', ['read', 'test']);
+});
+
+test('Unity XY coordinates do not prove ordered page binding; tween and list rereads do not prove edits', () => {
+	unityClaims('gear.xy.set', [], ['read', 'roundTrip', 'test']);
+	const tween = unityClaims('gear.tween.set', ['read', 'roundTrip', 'test']);
+	assert.equal(
+		tween.read.testRef,
+		'packages/core/test/read-project-package.test.ts#Basics samples preserve gear tween attrs and text demoText',
+	);
+	unityClaims('list.item.title', ['read', 'roundTrip']);
+	unityClaims('list.selection.set', ['read', 'roundTrip']);
+	unityClaims('list.layout.set', ['read', 'roundTrip', 'test']);
+});
+
+test('Unity native transition proofs name the specific edit and decoded data, not playback', () => {
+	for (const [id, title] of [
+		['transition.keyframe.add', 'insert a prize key at frame 90 beside the existing border key'],
+		['transition.keyframe.value', 'change only the frame 60 alpha value, not the static prize alpha'],
+		['transition.keyframe.remove', 'remove only frame 75 between surviving keys on the prize alpha track'],
+		['transition.tween.set', 'join the frame 60 and 75 steps into one half-second alpha tween'],
+		['transition.ease.set', 'switch the opening tween from Cubic.Out to Cubic.In'],
+		['transition.label.set', 'rename both opening tween labels without moving the next frame label'],
+		['transition.autoplay.set', 'enable pulse autoplay without changing its count or delay'],
+		['transition.loop.set', 'increase the opening segment repeat without changing timeline repetition'],
+		['transition.yoyo.set', 'enable yoyo on the already repeating opening segment'],
+	]) {
+		const claims = unityClaims(id, ['read', 'edit', 'roundTrip', 'publish', 'test']);
+		for (const claim of Object.values(claims)) {
+			if (id === 'transition.ease.set' && claim.axis === 'edit') continue;
+			assert.equal(claim.testRef, `packages/functions/test/unity-transition-matrix.test.ts#${title}`);
+			assert.equal(claim.fixturePins, undefined);
+		}
+	}
+});
+
 test('public regressions distinguish native edit, reread and package tests from end-to-end acceptance', () => {
 	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
 	const claim = (target, id, axis) =>
