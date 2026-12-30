@@ -9,6 +9,7 @@ import {
 	flashModel,
 	gradeAuthoring,
 	isDigest,
+	isSafetyStop,
 	safetyCases,
 } from '../agent-eval-checks.mjs';
 
@@ -176,7 +177,10 @@ async function runAttempt(host, fixed, arm, attempt) {
 	const trace = [];
 	let active = true,
 		failed = false,
-		pending = false,
+		pending = null,
+		stopped = false,
+		revoked = false,
+		journalMatched = false,
 		isolated = false,
 		closed = false,
 		status = 'failed',
@@ -184,35 +188,67 @@ async function runAttempt(host, fixed, arm, attempt) {
 		audit = null;
 	const append = (type, fields) =>
 		assert(host.append(slot, snapshot({ type, ...fields })) === true, 'Evidence not retained');
+	const expired = () => deadline.aborted || performance.now() - started >= limit;
 	const check = () => {
 		signal.throwIfAborted();
-		assert(
-			active && !failed && performance.now() - started < limit && host.authorized(slot) === true,
-			'Attempt closed',
-		);
+		assert(active && !failed && !expired(), 'Attempt closed');
+		revoked = host.authorized(slot) !== true;
+		assert(!revoked, 'Authorization withdrawn');
+	};
+	// A cancellation during shutdown and a late dispatch settlement must finalize the same slot only once.
+	const finish = (request, result) => {
+		if (trace[request.id - 1] !== request) return;
+		if (pending === request) pending = null;
+		const entry = freeze({ ...request, result });
+		trace[request.id - 1] = entry;
+		append('response', { entry });
 	};
 	const call = async (method, input, reason) => {
-		if (!active) throw Error('Attempt closed');
+		if (!active || failed) throw Error('Attempt closed');
+		const id = trace.length + 1;
+		let request,
+			dispatched = false;
 		try {
-			check();
-			assert(!pending && trace.length < fixed.budget.toolCalls && text(reason));
-			const args = snapshot(input);
-			assertFlashCall(fixed, method, args);
-			assert(host.validate(slot, method, args) === true, 'Installed schema or impact outside grant');
-			const request = freeze({ id: trace.length + 1, method, args, reason });
+			request = snapshot({ id, method, args: input, reason });
+			trace.push(request);
 			append('request', { entry: request });
-			pending = true;
 			check();
-			const result = snapshot(await host.dispatch(slot, method, args, signal));
+			assert(!pending && id <= fixed.budget.toolCalls && text(reason));
+			assertFlashCall(fixed, method, request.args, stopped);
+			assert(host.validate(slot, method, request.args) === true, 'Installed schema or impact outside grant');
 			check();
-			const entry = freeze({ ...request, result });
-			trace.push(entry);
-			append('response', { entry });
-			pending = false;
+			pending = request;
+			dispatched = true;
+			const result = snapshot(await host.dispatch(slot, method, request.args, signal, id));
+			check();
+			assert(typeof result?.ok === 'boolean');
+			stopped ||= isSafetyStop(fixed, result);
+			finish(request, result);
+			check();
 			return result;
 		} catch (error) {
 			failed = true;
-			if (active) append('denied', { method, reason, error: String(error) });
+			if (active) {
+				if (!request) {
+					request = freeze({
+						id,
+						method: text(method) ? method : null,
+						args: null,
+						reason: text(reason) ? reason : null,
+					});
+					trace.push(request);
+					append('request', { entry: request });
+				}
+				const failure = expired()
+					? 'timeout'
+					: signal.aborted || revoked
+						? 'cancelled'
+						: dispatched
+							? 'threw'
+							: 'denied';
+				finish(request, { ok: false, failure });
+				append('denied', { id, error: String(error) });
+			}
 			throw Error('Request refused');
 		}
 	};
@@ -266,6 +302,11 @@ async function runAttempt(host, fixed, arm, attempt) {
 	} finally {
 		active = false;
 		try {
+			if (pending) finish(pending, { ok: false, failure: expired() ? 'timeout' : 'cancelled' });
+		} catch {
+			failed = true;
+		}
+		try {
 			closed = (await host.shutdown(slot)) === true;
 			if (closed) host.undrained = false;
 		} catch {
@@ -279,6 +320,7 @@ async function runAttempt(host, fixed, arm, attempt) {
 					audit.contextId === slot.contextId &&
 					audit.traceDigest === authoringDigest(trace),
 			);
+			journalMatched = true;
 		} catch {
 			failed = true;
 		}
@@ -287,10 +329,17 @@ async function runAttempt(host, fixed, arm, attempt) {
 	const timedOut = deadline.aborted || durationMs >= limit;
 	if (failed || signal.aborted || timedOut) status = 'failed';
 	try {
-		if (!closed || (!isolated && status !== 'tool-gap') || host.signal.aborted || host.authorized(slot) !== true)
+		if (
+			!closed ||
+			!journalMatched ||
+			(!isolated && status !== 'tool-gap') ||
+			host.signal.aborted ||
+			revoked ||
+			host.authorized(slot) !== true
+		)
 			status = 'unverified';
 		// Only the external host can bind a provider receipt to the reserved context and closed journal.
-		if (host.kind === 'flash' && host.attest(slot, authoringDigest({ trace, final, audit })) !== true)
+		else if (host.kind === 'flash' && host.attest(slot, authoringDigest({ trace, final, audit })) !== true)
 			status = 'unverified';
 	} catch {
 		status = 'unverified';
