@@ -13,8 +13,10 @@ export const EXTENSION_PROTOCOL_MAP = {
 
 export function formatButtonDownEffectValue(value: number): string {
 	const fixed = value.toFixed(2);
-	if (Number(fixed) === value) return fixed;
+	return Number(fixed) === value ? fixed : formatProjectDecimal(value);
+}
 
+export function formatProjectDecimal(value: number): string {
 	// Keep tiny values in decimal notation without rounding away significant digits.
 	const decimal = String(value);
 	const [mantissa, exponent] = decimal.split('e-');

@@ -15,8 +15,8 @@ import type { GTextField } from '../properties/g-text-field.js';
 import type { GTextInput } from '../properties/g-text-input.js';
 import { writeTextXmlAttributes, writeTextInputXmlAttributes } from './display-object-xml-text-writer.js';
 import {
+	formatProjectDecimal,
 	formatProjectInt32List,
-	formatTrimmedFixed,
 	sameColor,
 	formatXmlColor,
 	isDefaultWhiteColor,
@@ -122,10 +122,6 @@ function renderXmlNode(tagName: string, node: unknown, indent: string): string {
 	return `${indent}<${tagName}${renderXmlAttrs(attrs)}>\n${childLines.join('\n')}\n${indent}</${tagName}>`;
 }
 
-function formatDisplayAlpha(value: number): string {
-	return formatTrimmedFixed(value, 2);
-}
-
 function formatImageFlip(value: number): string {
 	switch (value) {
 		case 1:
@@ -207,7 +203,7 @@ function writeCommonDisplayState(
 		writeXmlAttr(target, specs.visible, 'false');
 	}
 	if (specs.alpha && (object.getAlpha?.() ?? 1) !== 1) {
-		writeXmlAttr(target, specs.alpha, formatDisplayAlpha(object.getAlpha?.() ?? 1));
+		writeXmlAttr(target, specs.alpha, formatProjectDecimal(object.getAlpha?.() ?? 1));
 	}
 	if (specs.rotation && (object.getRotation?.() ?? 0) !== 0) {
 		writeXmlAttr(target, specs.rotation, String(object.getRotation?.() ?? 0));

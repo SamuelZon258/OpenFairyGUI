@@ -81,6 +81,16 @@ function formatTrimmedFixed(value: number, precision = 2): string {
 		.replace(/\.0+$/, '');
 }
 
+function formatButtonVolume(scale: number): string {
+	const percent = scale * 100;
+	// Shorten multiplication noise only when the reader's division restores the exact scale.
+	for (let digits = 1; digits < 17; digits++) {
+		const candidate = Number(percent.toPrecision(digits));
+		if (candidate / 100 === scale) return String(candidate);
+	}
+	return String(percent);
+}
+
 function formatTransitionFrameValue(value: number): string {
 	const rounded = Math.round(value);
 	if (almostEqual(value, rounded, 0.0001)) return String(rounded);
@@ -369,12 +379,8 @@ export async function writeComponent(
 				if ((typedComp.getButtonMode?.() ?? 0) !== 0)
 					writeXmlAttr(extAttrs, extSpecs.mode, formatButtonMode(typedComp.getButtonMode?.() ?? 0));
 				if (typedComp.getSound?.()) writeXmlAttr(extAttrs, extSpecs.sound, typedComp.getSound?.());
-				if ((typedComp.getSoundVolumeScale?.() ?? 1) !== 1)
-					writeXmlAttr(
-						extAttrs,
-						extSpecs.soundVolumeScale,
-						String(Math.round((typedComp.getSoundVolumeScale?.() ?? 1) * 100)),
-					);
+				const volume = typedComp.getSoundVolumeScale?.() ?? 1;
+				if (volume !== 1) writeXmlAttr(extAttrs, extSpecs.soundVolumeScale, formatButtonVolume(volume));
 				const downEffect = typedComp.getDownEffect?.() ?? 0;
 				if (downEffect !== 0) {
 					writeXmlAttr(extAttrs, extSpecs.downEffect, formatButtonDownEffect(downEffect));
