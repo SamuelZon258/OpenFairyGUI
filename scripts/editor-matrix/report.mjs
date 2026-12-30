@@ -51,6 +51,24 @@ const owners = {
 			'packages/backend/test/save-semantics.integration.test.ts',
 		],
 	},
+	projectPersistence: {
+		plan: 'P1',
+		files: [
+			'packages/backend/src/services/persistence-service.ts',
+			'packages/backend/src/services/session-project-writer.ts',
+			'packages/backend/test/save-semantics.integration.test.ts',
+			'packages/backend/test/unity-persistence.integration.test.ts',
+		],
+	},
+	resourceReplacement: {
+		plan: 'P1',
+		files: [
+			'packages/core/src/uam/preflight/resources.ts',
+			'packages/core/src/uam/transaction-document-apply.ts',
+			'packages/core/test/uam-transaction-apply.test.ts',
+			'packages/backend/test/unity-persistence.integration.test.ts',
+		],
+	},
 	settings: {
 		plan: 'P1',
 		files: ['packages/core/src/uam/preflight/settings.ts', 'packages/core/test/uam-transaction-apply.test.ts'],
@@ -136,6 +154,8 @@ function ownerFor({ id, axis, context }, domain) {
 	if (axis === 'preview' || id.startsWith('preview.') || id === 'sound.preview') return 'preview';
 	if (axis === 'publish' || id.startsWith('publish.')) return context.publisher;
 	if (axis === 'agent' || id.startsWith('history.')) return 'draft';
+	if (id === 'project.save') return 'projectPersistence';
+	if (id === 'resource.update.single') return 'resourceReplacement';
 	if (id.startsWith('recipe.')) return 'recipes';
 	if (/^resource\.(search|duplicate|unused|reference\.find)/.test(id)) return 'reuse';
 	if (id === 'component.designImage.set' || id.includes('.import') || id.startsWith('resource.update.'))

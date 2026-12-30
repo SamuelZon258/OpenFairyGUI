@@ -207,6 +207,34 @@
     "reason": "自动断言 Unity 示例工程类型为 0、工程版本为 3.0 且 ID 非空。"
   },
   {
+    "id": "project.save", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-persistence.integration.test.ts#saveSession commits only the selected dirty Unity project after a staged write failure",
+    "reviewDigest": "d4abe719d87415c9ebd1fe094253de2945aac07aedb5c495bf24223c263a96d2",
+    "reason": "从两个已打开的 Unity 工程分别读取未保存的标题、dirty、当前 revision 和上次保存的 revision，核对磁盘仍为原件。"
+  },
+  {
+    "id": "project.save", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-persistence.integration.test.ts#saveSession commits only the selected dirty Unity project after a staged write failure",
+    "reviewDigest": "2a28d0c0848e0f593ada121abf29b018508ba31cd33aaca06a6c005c72789c54",
+    "reason": "两个工程会话均有未保存编辑；按 sessionId 和 revision 保存指定工程，只有该会话转为已保存，另一会话仍保留未提交的标题。"
+  },
+  {
+    "id": "project.save", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-persistence.integration.test.ts#saveSession commits only the selected dirty Unity project after a staged write failure",
+    "reviewDigest": "ab755a0a399c4219d8adba6106b3417150b0aa3419f300104574416cd0c262c0",
+    "reason": "用新的 NodeIO 从磁盘重开指定工程，按原 ID 核对标题；逐文件比对两个工程，只有所选工程的 MainView.xml 标题字节改变。"
+  },
+  {
+    "id": "project.save", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-persistence.integration.test.ts#saveSession commits only the selected dirty Unity project after a staged write failure",
+    "reviewDigest": "671c3d31fc0c5831087bcd4cbd3af9e441cb36419163359dff5c27fcc72e0b99",
+    "reason": "自动核对过期保存被拒绝、暂存组件写入失败无提交且保留脏状态；同一 revision 重试成功，另一工程文件和未保存编辑不变。"
+  },
+  {
     "id": "publish.code.generate", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/functions/test/publish.test.ts#publish: Unity blank codeType generates binder and component classes with non-ignored members",
@@ -394,11 +422,32 @@
     "reason": "自动核对预检后回读的资源名称未变、过期写入被拒绝及成功提交后的资源名称。"
   },
   {
+    "id": "resource.update.single", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-persistence.integration.test.ts#replaceResourceBytes updates one existing Unity PNG and rejects invalid bytes without a commit",
+    "reviewDigest": "caa67b6468f6d5ec9c965d105fba3338c7c1f449503aebfa95868fbd47d8752b",
+    "reason": "按包和资源 ID 读取所选 img001 与排在它之前的 img002，对照磁盘上的两个不同 PNG 核对原始字节。"
+  },
+  {
+    "id": "resource.update.single", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-persistence.integration.test.ts#replaceResourceBytes updates one existing Unity PNG and rejects invalid bytes without a commit",
+    "reviewDigest": "2cecd1e4fd4aef45730d677b0d188b59381f836b96d8ad9292de997e50bf4676",
+    "reason": "从替换文件读取同尺寸 PNG，用 replaceResourceBytes 更新已有 img001；按原 ID 读取新字节，资源清单、属性、组件引用和 img002 字节均保留。"
+  },
+  {
     "id": "resource.update.single", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/uam-transaction-apply.test.ts#binary resource transactions require hydrated source bytes and survive write/reload",
     "reviewDigest": "4cb364c2f75d7ab76fb4e8cd6ae7f7fa62d94943e491f37a30ce2e949d98236f",
     "reason": "替换已有 misc001 的二进制内容，保存并按同一 ID 回读核对新字节。"
+  },
+  {
+    "id": "resource.update.single", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-persistence.integration.test.ts#replaceResourceBytes updates one existing Unity PNG and rejects invalid bytes without a commit",
+    "reviewDigest": "ec4eefd0d570d9193fc3a706e9238654f2b5b856ef2705bfd53ab52fd5bbfb41",
+    "reason": "自动核对非法图片字节在预检和提交时被拒绝，暂存 PNG 写入失败不改磁盘；重试后仅目标文件字节改变，重开核对原 ID、路径和新字节。"
   },
   {
     "id": "transition.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",

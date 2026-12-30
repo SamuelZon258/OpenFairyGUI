@@ -498,6 +498,54 @@ test('worklist v1 pins the current action scope, names existing owner paths and 
 	}
 });
 
+test('save and single replacement gaps route to persistence and the binary transaction, not settings or import', () => {
+	const actions = readJson(path.join(ROOT, 'agent/editor-matrix/actions.json'));
+	const { worklist } = buildReport({ actions, pins: {}, unmapped: [] }, []);
+	for (const lane of [worklist.public, worklist.authorizationRequired]) {
+		for (const [id, source] of [
+			['project.save', 'packages/backend/src/services/persistence-service.ts'],
+			['resource.update.single', 'packages/core/src/uam/transaction-document-apply.ts'],
+		]) {
+			for (const axis of ['read', 'edit', 'roundTrip', 'test']) {
+				const gap = lane.gaps.find((cell) => cell.id === id && cell.axis === axis);
+				const owner = worklist.owners[gap.owner];
+				assert.equal(owner.plan, 'P1');
+				assert.ok(owner.files.includes(source), `${id}/${axis} routed to ${gap.owner}`);
+			}
+		}
+	}
+});
+
+test('Unity native save and single replacement claims name the reviewed file-backed regressions', () => {
+	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
+	for (const [id, axes, title] of [
+		[
+			'project.save',
+			['read', 'edit', 'roundTrip', 'test'],
+			'saveSession commits only the selected dirty Unity project after a staged write failure',
+		],
+		[
+			'resource.update.single',
+			['read', 'edit', 'test'],
+			'replaceResourceBytes updates one existing Unity PNG and rejects invalid bytes without a commit',
+		],
+	]) {
+		for (const axis of axes) {
+			const claim = evidence.find(
+				(record) =>
+					record.id === id &&
+					record.axis === axis &&
+					record.context.target === 'Unity' &&
+					record.context.publisher === 'native',
+			);
+			assert.equal(claim?.status, 'verified', `${id}/${axis}`);
+			assert.equal(claim.testRef, `packages/backend/test/unity-persistence.integration.test.ts#${title}`);
+			assert.ok(claim.reviewDigest);
+			assert.equal(claim.reviewDigest, reviewDigest(claim));
+		}
+	}
+});
+
 test('public regressions distinguish native edit, reread and package tests from end-to-end acceptance', () => {
 	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
 	const claim = (target, id, axis) =>
