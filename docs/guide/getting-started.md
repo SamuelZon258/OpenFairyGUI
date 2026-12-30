@@ -107,13 +107,13 @@ node examples/reward-panel-states/index.mjs --create
 
 命令只创建独立临时工程，尚未配置三状态。将输出 `projectPath`（`.fairy` 文件）的父目录设为 `OPENFAIRYGUI_ALLOWED_PROJECT_ROOTS`，更新配置后重启 MCP 连接，并在任务中填入实际 `projectPath`。保留该路径供编辑器打开检查；示例不会覆盖用户工程。
 
-若只想检查连接，停在[最小连接检查](#最小连接检查)。下一步打开会话会锁定工程，须先确认可在这份副本上操作。
+若只想检查连接，停在[最小连接检查](#最小连接检查)。本任务使用会话预演，打开会话会锁定工程，须先确认可在这份副本上操作。若要改用[宿主创作](#在副本中创作)，不要打开会话。
 
 ### 交给 Agent 的任务
 
-> 在 `<projectPath>` 的 `Main/RewardPanel` 中新增 `rewardState` 控制器，页面为 `Locked`、`Claimable`、`Claimed`，初始为 `Locked`。通过 gear 让 `claimButton` 在三页分别显示“未达成”“领取奖励”“已领取”，只有 `Claimable` 页可交互且不置灰；让 `claimedMark` 仅在 `Claimed` 页显示。保持现有布局、其他组件和资源字节不变。只授权在这份副本中开会话、查询并预演整批操作。报告目标 ID、revision、影响文件和诊断后停下，不提交、不保存、不发布。若目标不唯一、已有同名控制器、工具缺失或 revision 冲突，停止并报告。
+> 在 `<projectPath>` 的 `Main/RewardPanel` 中新增 `rewardState` 控制器，页面为 `Locked`、`Claimable`、`Claimed`，初始为 `Locked`。通过 gear 让 `claimButton` 在三页分别显示“未达成”“领取奖励”“已领取”，只有 `Claimable` 页可交互且不置灰；让 `claimedMark` 仅在 `Claimed` 页显示。保持现有布局、其他组件和资源字节不变。只授权在这份副本中开会话、查询并预演整批操作。报告目标 ID、预演返回的 `baseRevision` 和 `projectedRevision`、影响文件和诊断后停下，不提交、不保存、不发布。若目标不唯一、已有同名控制器、工具缺失或 revision 冲突，停止并报告。
 
-审阅通过后才发送下一条：「按已预演的同一批操作和 revision 提交一次并验证，报告结果，先不保存。」仅在验证通过且完整时，另行授权：「按提交后的 revision 保存，关闭并重新打开核对。」
+审阅通过后才发送下一条：「用预演返回的 `baseRevision` 作为 `expectedRevision`，提交同一批操作一次并验证，报告提交后的 `revision` 和验证结果，先不保存。」仅在验证通过且完整时，另行授权：「用提交返回的 `revision` 作为 `expectedRevision` 保存，关闭并重新打开核对。」
 
 验收目标：
 
@@ -130,10 +130,10 @@ node examples/reward-panel-states/index.mjs --create
 工作流使用正式 Backend 能力，MCP 工具名与精确参数以发现结果和安装 schema 为准：
 
 1. 打开授权工程会话，从 outline 获取包、组件和节点的唯一 ID，用 `queryEntity` 查询当前属性与实际 revision，并检查是否已有 `rewardState`。
-2. 按安装 schema 组装一个 `addController` 和三个 `addGear`（`text`、`look`、`display`），用同一 `expectedRevision` 调用 `preflightTransaction`。检查文件影响仅涉及 `Main/RewardPanel.xml`；预演不会提交、保存或预留 revision。
-3. 获得提交授权后，按同一 revision 调用 `applyTransaction`。遇到 `stale_write` 时刷新并重新规划，不盲目替换 revision 重试。
+2. 按安装 schema 组装一个 `addController` 和三个 `addGear`（`text`、`look`、`display`），调用 `preflightTransaction` 时用 `queryEntity` 返回的 `revision` 作为 `expectedRevision`。报告当前的 `baseRevision` 和预计提交后的 `projectedRevision`，检查文件影响仅涉及 `Main/RewardPanel.xml`。预演不会提交、保存或预留 revision。
+3. 获得提交授权后，调用 `applyTransaction` 提交同一批操作，用预演的 `baseRevision` 作为 `expectedRevision`，不要用 `projectedRevision`。遇到 `stale_write` 时刷新并重新规划，不盲目替换 revision 重试。
 4. 用 `validateSession` 检查新状态，要求 `status: "valid"` 且 `complete: true`。
-5. 单独获得保存授权后，用提交后的 revision 调用 `saveSession`，要求 `dirty: false`。保存成功后关闭会话，再重新打开工程，用 `queryEntity` 核对控制器、三页及 gear 配置，完成后关闭回读会话。
+5. 单独获得保存授权后，调用 `saveSession` 时用 `applyTransaction` 返回的 `revision` 作为 `expectedRevision`，要求 `dirty: false`。保存成功后关闭会话，再重新打开工程，用 `queryEntity` 核对控制器、三页及 gear 配置，完成后关闭回读会话。
 6. 在编辑器或实际 FairyGUI 运行时逐页切换 `rewardState`，按上表检查文字、置灰、交互和显示状态。没有执行这一步时，界面效果与点击行为应标为“未验证”。
 
 其他工程语义与资源字节是否保持不变，需要具备文件读取能力的宿主独立比较保存前后的结果；未执行时应报告“未验证”。当前会话查询、`dirty: false` 或验证通过都不能替代这项比较。验证或保存失败时保留会话和未保存工作，由宿主处理原因。
@@ -173,7 +173,9 @@ pnpm exec ofgui publish ./MyProject --output ./release --json
 
 ## 在副本中创作
 
-若已保存的工程有 `Main/MainView` 且只有一个名为 `title` 的文本节点，将以下内容保存为 `intent.yaml`。也可用同结构 JSON。仅接受单份 UTF-8 数据，拒绝重复键、标签、锚点、别名和非有限数值。
+宿主创作要求工程已保存且未锁定，不要先打开会话。若工程已锁定，先停止并报告冲突，切勿丢弃有未保存更改的会话。
+
+若工程有 `Main/MainView` 且只有一个名为 `title` 的文本节点，将以下内容保存为 `intent.yaml`。也可用同结构 JSON。仅接受单份 UTF-8 数据，拒绝重复键、标签、锚点、别名和非有限数值。
 
 ```yaml
 component: Main/MainView

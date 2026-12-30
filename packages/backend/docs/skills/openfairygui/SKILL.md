@@ -20,7 +20,12 @@ Use exact `id` values, not resource URIs. Check the server and index versions, `
 
 If MCP is unavailable, use the project-local or explicitly host-selected CLI or SDK. Check `ofgui --version`, `ofgui docs ls --json`, `ofgui docs cat workflow`, then `ofgui docs cat methods/queryEntity` or `ofgui docs schema addController`. SDK: `getInstalledDocumentationIndex()` and `readInstalledDocumentation(id)` from `@openfairygui/backend/docs`. Stop on missing support or version mismatch. Never auto-install, silently switch executables, widen roots or fall back to editing XML.
 
-## Find the target and operations
+## Choose a route before opening a session
+
+- **Session:** For queries, dry runs or edits, continue below.
+- **Host authoring:** Use an unlocked, saved project. Do not open a session. If locked, stop and report the conflict; never discard a dirty session. Only if `openfairygui_host_author` is registered and authorized, read its own schema. Set `request.mode` explicitly: `plan` for a plan only; `preview` for a rendered copy requiring a preview host. Omitting mode can publish. In this release `runAuthoring` is a Node SDK function, not an indexed Backend method. Report what ran and stop. If rendering is requested but unavailable, report the blocker, not a successful preview.
+
+## Find the session target and operations
 
 Use an authorized session; `openSession` locks the project and requires permission. Use `getProjectOutline`, then `queryEntity` for exact IDs, properties and revision. If two panels share a name, show candidates and ask for the package and component IDs. Stop before planning changes if the target or reference example is unclear.
 
@@ -33,11 +38,10 @@ Use an authorized session; `openSession` locks the project and requires permissi
 
 Controller and transition updates replace full snapshots. Preserve unrelated fields, IDs and order.
 
-## Choose one preview
+## Preflight the session transaction
 
-For a transaction preview, look up `methods/preflightTransaction` even with a partial MCP tool list. If the mapping or tool is missing, stop. In this release `runAuthoring` is a Node SDK function, not an indexed Backend method.
+Look up `methods/preflightTransaction` even with a partial MCP tool list. If the mapping or tool is missing, stop.
 
-- **Transaction dry run:** For a three-state button and entrance, build one batch from the queried IDs. Call `openfairygui_backend_preflight_transaction` once with the batch and queried `expectedRevision`. Report projected revision, entity/file impact and diagnostics. This checks changes, not playback or persistence.
-- **Host authoring:** Only if `openfairygui_host_author` is registered and authorized, read its own schema. Set `request.mode` explicitly: `plan` for a plan only; `preview` for a rendered copy requiring a preview host. Omitting mode can publish. If rendering is requested but unavailable, report the blocker, not a successful preview.
+For a three-state button and entrance, build one batch from the queried IDs. Call `openfairygui_backend_preflight_transaction` once with the batch and the queried `revision` as `expectedRevision`. Report `baseRevision`, `projectedRevision`, entity/file impact and diagnostics. This checks changes, not playback or persistence. For preview only, stop. Do not apply or save.
 
-For preview only, stop. Do not apply or save. Report what actually ran. For authorized edits, apply the same batch at the same revision, validate (`valid` and complete), save only with separate approval, then reread. On `stale_write`, refresh and replan. Preserve unsaved work; diagnose with `ofgui doctor [project] --json` or indexed `diagnostics/<code>`.
+With approval, call `applyTransaction` with the same batch and the preview's `baseRevision` as `expectedRevision`, never `projectedRevision`. Validate (`valid` and complete). Only with separate approval, call `saveSession` with the `revision` returned by `applyTransaction` as `expectedRevision`, then reread. On `stale_write`, refresh and replan. Preserve unsaved work; diagnose with `ofgui doctor [project] --json` or indexed `diagnostics/<code>`.

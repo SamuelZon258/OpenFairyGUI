@@ -107,13 +107,13 @@ node examples/reward-panel-states/index.mjs --create
 
 This creates an independent temporary project without the three-state configuration. Set `OPENFAIRYGUI_ALLOWED_PROJECT_ROOTS` to the parent directory of the output `projectPath` (a `.fairy` file), restart the MCP connection after updating its configuration, and insert the actual `projectPath` into the task. Keep this path for inspection in an editor. The example does not overwrite user projects.
 
-For connectivity only, stop at the [minimal connection check](#minimal-connection-check). Opening a session in the next step locks the project; first confirm permission to work on this copy.
+For connectivity only, stop at the [minimal connection check](#minimal-connection-check). This task uses a session for preflight. Opening it locks the project; first confirm permission to work on this copy. If you choose [host authoring](#author-on-a-copy) instead, do not open a session.
 
 ### Give the agent this task
 
-> In `Main/RewardPanel` at `<projectPath>`, add a `rewardState` controller with pages `Locked`, `Claimable`, and `Claimed`, initially on `Locked`. Use gears to make `claimButton` display “未达成”, “领取奖励”, and “已领取” on those pages, respectively; only `Claimable` is interactive and not grayed. Show `claimedMark` only on `Claimed`. Preserve the existing layout, other components, and resource bytes. You may only open a session on this copy, query and preflight the entire batch. Report target IDs, revision, affected files and diagnostics, then stop. Do not apply, save or publish. Stop and report ambiguous targets, a controller with the same name, missing tools or revision conflicts.
+> In `Main/RewardPanel` at `<projectPath>`, add a `rewardState` controller with pages `Locked`, `Claimable`, and `Claimed`, initially on `Locked`. Use gears to make `claimButton` display “未达成”, “领取奖励”, and “已领取” on those pages, respectively; only `Claimable` is interactive and not grayed. Show `claimedMark` only on `Claimed`. Preserve the existing layout, other components, and resource bytes. You may only open a session on this copy, query and preflight the entire batch. Report target IDs, the preview’s `baseRevision` and `projectedRevision`, affected files and diagnostics, then stop. Do not apply, save or publish. Stop and report ambiguous targets, a controller with the same name, missing tools or revision conflicts.
 
-Only after reviewing the plan, send: “Apply the same batch once against the previewed revision, validate and report the result. Don’t save yet.” Only after complete, successful validation, authorize separately: “Save against the applied revision, close and reopen to verify.”
+Only after reviewing the plan, send: “Apply the same batch once using the preview’s `baseRevision` as `expectedRevision`. Validate and report the post-apply `revision` and validation result. Don’t save yet.” Only after complete, successful validation, authorize separately: “Save using the `revision` returned by `applyTransaction` as `expectedRevision`, close and reopen to verify.”
 
 Acceptance targets (the sample uses Chinese labels meaning “Not reached”, “Claim reward”, and “Claimed”):
 
@@ -130,10 +130,10 @@ This configures UI states. The editor preview or host drives page changes; rewar
 The workflow uses canonical Backend capabilities. Discover actual MCP tool names and exact parameters from the installed schemas:
 
 1. Open the authorized project session. Find unique package, component, and node IDs in the outline, query current properties and the actual revision with `queryEntity`, and check whether `rewardState` already exists.
-2. Use the installed schemas to build one `addController` and three `addGear` operations (`text`, `look`, and `display`). Call `preflightTransaction` with one `expectedRevision` and check that the file impact only involves `Main/RewardPanel.xml`. Previewing does not commit, save, or reserve a revision.
-3. With approval to apply, call `applyTransaction` against the same revision. On `stale_write`, refresh and replan rather than blindly substituting a newer revision.
+2. Use the installed schemas to build one `addController` and three `addGear` operations (`text`, `look`, and `display`). Call `preflightTransaction` with the `revision` returned by `queryEntity` as `expectedRevision`. Report the current `baseRevision` and predicted post-apply `projectedRevision`. Check that the file impact only involves `Main/RewardPanel.xml`. Previewing does not commit, save, or reserve a revision.
+3. With approval, call `applyTransaction` with the same batch and the preview’s `baseRevision` as `expectedRevision`, not `projectedRevision`. On `stale_write`, refresh and replan rather than blindly substituting a newer revision.
 4. Check the new state with `validateSession`, requiring `status: "valid"` and `complete: true`.
-5. With separate approval to save, call `saveSession` against the applied revision and require `dirty: false`. After saving succeeds, close the session, reopen the project, and use `queryEntity` to check the controller, its three pages, and gear configuration. Close the reread session when finished.
+5. With separate approval to save, call `saveSession` with the `revision` returned by `applyTransaction` as `expectedRevision` and require `dirty: false`. After saving succeeds, close the session, reopen the project, and use `queryEntity` to check the controller, its three pages, and gear configuration. Close the reread session when finished.
 6. Switch `rewardState` through each page in an editor or actual FairyGUI runtime, checking text, gray appearance, interaction, and visibility against the table. If this step was not performed, report visual and click behavior as unverified.
 
 A host with file access must independently compare results before and after saving to verify that other project semantics and resource bytes are unchanged. Report this as unverified if the comparison was not performed. Current-session queries, `dirty: false`, and successful validation do not replace this comparison. If validation or saving fails, preserve the session and unsaved work so the host can address the cause.
@@ -173,7 +173,9 @@ Publishing and limited recovery of trusted local artifacts run through CLI / Nod
 
 ## Author on a copy
 
-For a saved project with one text node named `title` in `Main/MainView`, save this as `intent.yaml`. Equivalent JSON works too. Use a single UTF-8 data document without duplicate keys, tags, anchors, aliases or non-finite numbers.
+Host authoring requires an unlocked, saved project. Do not open a session first. If the project is locked, stop and report the conflict. Never discard a dirty session.
+
+For a project with one text node named `title` in `Main/MainView`, save this as `intent.yaml`. Equivalent JSON works too. Use a single UTF-8 data document without duplicate keys, tags, anchors, aliases or non-finite numbers.
 
 ```yaml
 component: Main/MainView
