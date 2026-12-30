@@ -1,5 +1,6 @@
-import { EaseType } from '@openfairygui/core';
+import { EaseType, ObjectPropID } from '@openfairygui/core';
 import type {
+	UamColorGearValue,
 	UamComponentModel,
 	UamComponentSelector,
 	UamControllerModel,
@@ -12,7 +13,7 @@ import type {
 import {
 	componentDefinition,
 	nativeMember,
-	supportsTitleColor,
+	titleColorSource,
 	behaviorContext,
 	blocker,
 	finishBehaviors,
@@ -22,7 +23,7 @@ import { name, projectDecimal, record, stableBehaviorName, xmlString, type EditP
 
 interface NodeStates {
 	text: Map<string, string>;
-	color: Map<string, string>;
+	color: Map<string, UamColorGearValue>;
 	look: Map<string, Partial<UamLookGearValue>>;
 	display: Map<string, boolean>;
 }
@@ -78,7 +79,15 @@ function collectPage(
 				context.project &&
 				context.owner &&
 				componentDefinition(context.project, context.owner.scope.packageId, node)?.resource;
-			if (!supportsTitleColor(source) || typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) {
+			const title = titleColorSource(source);
+			const overridden =
+				node.kind === 'component' &&
+				node.propertyOverrides?.some(
+					(p) =>
+						p.target === 'title' &&
+						(p.propertyId === ObjectPropID.Color || p.propertyId === ObjectPropID.OutlineColor),
+				);
+			if (!title || overridden || typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) {
 				context.plan.blockers.push(
 					blocker(
 						'invalid_property',
@@ -87,7 +96,7 @@ function collectPage(
 					),
 				);
 			} else if (edits.color.has(pageId)) duplicate();
-			else edits.color.set(pageId, value);
+			else edits.color.set(pageId, { color: value, outlineColor: title.strokeColor });
 		} else if (field === 'text' || field === 'title') {
 			const compatible =
 				field === 'title' ? hasTitle(context, node) : ['text', 'richText', 'textInput'].includes(node.kind);
@@ -165,11 +174,12 @@ function mergeGear(
 	}
 	if (kind === 'color') {
 		const gear = old?.kind === 'color' ? old : { ...common, kind, states: [] };
-		const states = mergeStates(gear.states, edits.color, (value, color) =>
-			value && value.color.toLowerCase() === color.toLowerCase()
-				? value
-				: { color, outlineColor: (value ?? gear.defaultValue)?.outlineColor ?? null },
-		);
+		const states = mergeStates(gear.states, edits.color, (value, change) => {
+			if (value && value.color.toLowerCase() === change.color.toLowerCase()) return value;
+			// A missing state inherits the default or source; an explicit null outline encodes black.
+			const effective = value ?? gear.defaultValue ?? change;
+			return { color: change.color, outlineColor: effective.outlineColor };
+		});
 		return gear.states === states ? gear : { ...gear, states };
 	}
 	if (kind === 'look') {

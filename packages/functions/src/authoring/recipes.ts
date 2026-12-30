@@ -193,6 +193,7 @@ export function composePopup(
 		('exported' in binding && typeof binding.exported !== 'boolean') ||
 		(panel && binding.exported !== undefined && binding.exported !== panel.exported) ||
 		matches.length > 1 ||
+		(!panel && pkg?.occupiedRootNames.includes(name)) ||
 		panel?.identity.resourceId !== resourceId ||
 		(panel &&
 			(panel.kind !== 'component' ||
@@ -211,6 +212,33 @@ export function composePopup(
 		);
 	const existing = panel && index.components.find((s) => same(s.identity, panel.identity));
 	if (panel && (!existing || existing.extensionType)) invalid(name);
+	const controllers = existing?.controllers.filter((c) => c.name === 'rewardState') ?? [];
+	const state = controllers[0];
+	if (state) {
+		const { pages, homePageType, homePage } = state;
+		// The published home policy, not the editor selection, determines the initial page.
+		const home =
+			homePageType === 'default'
+				? pages[0]
+				: homePageType === 'specific'
+					? pages.find((p) => p.id === homePage)
+					: undefined;
+		if (
+			controllers.length !== 1 ||
+			pages.length !== 3 ||
+			pages.some((p) => !p.id) ||
+			new Set(pages.map((p) => p.id)).size !== 3 ||
+			!['Locked', 'Claimable', 'Claimed'].every((name) => pages.some((p) => p.name === name)) ||
+			home?.name !== 'Locked'
+		)
+			blockers.push(
+				blocker(
+					'intent_conflict',
+					'rewardState',
+					'Confirm exactly Locked, Claimable and Claimed, with Locked as the published home page.',
+				),
+			);
+	}
 	const claim = selected(index, packageId, binding.button);
 	const color = button.style?.color;
 	if (
@@ -227,6 +255,7 @@ export function composePopup(
 		Object.keys(button.style!).length !== 1
 	)
 		invalid(button.id);
+	const pixels: { identity: ResourceIdentity; asset: PreparedAsset }[] = [];
 	function image(layer: DesignLayer) {
 		const matches = assets.filter((asset) => asset.ref === layer.asset),
 			bindings = images.filter((i) => i.ref === layer.asset);
@@ -249,6 +278,12 @@ export function composePopup(
 			invalid(layer.id);
 			return;
 		}
+		const prior = pixels.find((p) => same(p.identity, candidate.identity))?.asset;
+		if (prior && (prior.digest !== asset.digest || prior.width !== asset.width || prior.height !== asset.height)) {
+			invalid(layer.id);
+			return;
+		}
+		pixels.push({ identity: candidate.identity, asset });
 		return candidate;
 	}
 	const [background, first, second, third, marker] = [bg, a, b, c, mark].map(image);

@@ -215,6 +215,16 @@ export function resolveResource(
 			),
 		);
 	}
+	if (
+		create &&
+		match.resource.branch &&
+		(!url || (parts.length > 1 && parts.slice(1).join('/') !== match.resource.id))
+	)
+		return blocker(
+			'intent_conflict',
+			ref,
+			'Named creation cannot reuse a branch component. Select its exact ID for an explicit edit.',
+		);
 	return match;
 }
 
@@ -263,19 +273,25 @@ export function nativeMember(
 }
 
 /** GButton forwards Color to its title. Require a direct text owner without competing color writers. */
-export function supportsTitleColor(resource?: UamResource) {
-	if (resource?.kind !== 'component' || resource.component.properties.extensionType !== 'Button') return false;
+export function titleColorSource(resource?: UamResource) {
+	if (resource?.kind !== 'component' || resource.component.properties.extensionType !== 'Button') return;
 	const { displayList, transitions } = resource.component;
 	const titles = displayList.filter((n) => n.name === 'title');
 	const title = titles[0];
-	return (
+	if (
 		titles.length === 1 &&
 		title.kind === 'text' &&
+		(title.strokeColor === null || /^#[a-f0-9]{6}(?:[a-f0-9]{2})?$/i.test(title.strokeColor)) &&
 		!!title.id &&
 		displayList.filter((n) => n.id === title.id).length === 1 &&
 		!title.gears.some((g) => g.kind === 'color') &&
 		!transitions.some((tr) =>
-			tr.items.some((item) => item.targetNodeId === title.id && item.actionType === TransitionActionType.Color),
+			tr.items.some(
+				(item) =>
+					(item.targetNodeId === title.id || item.targetNodeId === '') &&
+					item.actionType === TransitionActionType.Color,
+			),
 		)
-	);
+	)
+		return title;
 }

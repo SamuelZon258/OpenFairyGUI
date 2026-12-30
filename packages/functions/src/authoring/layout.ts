@@ -1,5 +1,5 @@
 import { RelationType } from '@openfairygui/core';
-import type { UamDisplayNode, UamPoint, UamSize } from '@openfairygui/core/uam';
+import type { UamComponentModel, UamDisplayNode, UamSize } from '@openfairygui/core/uam';
 import { blocker } from './resolve.js';
 import type { Child, EditPlan } from './types.js';
 
@@ -17,20 +17,33 @@ export function placeChildren(
 	child: Child,
 	nodes: UamDisplayNode[],
 	existing: boolean,
-	inheritedAnchor?: UamPoint,
-	originalSize?: UamSize,
+	source?: UamComponentModel,
 ) {
 	const unsupported = () =>
 		plan.blockers.push(
 			blocker(
 				'unsupported_layout',
 				child.name,
-				'Use fixed resource dimensions and integer pixel positions after applying any inherited anchor pivot.',
+				'Use dimensions within the source limits and integer pixel positions after applying any inherited anchor pivot.',
 			),
 		);
 	const { layout, initial } = child;
+	if (!initial && !layout) return;
+	const originalSize = source?.size;
+	const size = initial?.size ?? originalSize ?? nodes[0]!.size;
+	const properties = source?.properties;
+	if (properties) {
+		const { minSize, maxSize } = properties;
+		for (const axis of ['width', 'height'] as const)
+			if (size[axis] < minSize[axis] || (maxSize[axis] > 0 && size[axis] > maxSize[axis])) return unsupported();
+	}
+	// Both native Button extensions center the pivot for the scale down-effect, retaining anchor mode.
+	const inheritedAnchor = !properties?.pivotAsAnchor
+		? undefined
+		: properties.extensionType === 'Button' && properties.downEffect === 2
+			? { x: 0.5, y: 0.5 }
+			: properties.pivot;
 	if (initial) {
-		const size = initial.size ?? originalSize ?? nodes[0]!.size;
 		const position = initial.position && {
 			x: initial.position.x + size.width * (inheritedAnchor?.x ?? 0),
 			y: initial.position.y + size.height * (inheritedAnchor?.y ?? 0),

@@ -56,6 +56,8 @@ async function seed(file) {
 			.setXY(0, 6)
 			.setAutoSize(AutoSizeType.None)
 			.setColor('#FFFFFF')
+			.setStrokeColor('#225577')
+			.setStrokeSize(2)
 			.setAlign(AlignType.Center)
 			.setFontSize(18)
 			.setTouchable(false),

@@ -2,6 +2,7 @@ import { ButtonMode, TransitionActionType } from '@openfairygui/core';
 import {
 	validateUamReferences,
 	type UamComponentModel,
+	type UamControllerModel,
 	type UamDisplayNode,
 	type UamComponentPropertyOverride,
 	type UamListProperties,
@@ -9,7 +10,7 @@ import {
 	type UamProject,
 	type UamResource,
 } from '@openfairygui/core/uam';
-import { supportsTitleColor, nativeMember, resolveResource, type ResourceMatch } from './resolve.js';
+import { titleColorSource, nativeMember, resolveResource, type ResourceMatch } from './resolve.js';
 
 export interface IndexKey {
 	projectId: string;
@@ -58,10 +59,13 @@ export interface ProjectIndex {
 	key: IndexKey;
 	packageIds: string[];
 	/** Scope checks for creation and explicit replay ownership, never host authority. */
-	packages: { id: string; name: string }[];
+	packages: { id: string; name: string; occupiedRootNames: string[] }[];
 	components: {
 		identity: ResourceIdentity;
 		extensionType: string;
+		controllers: (Pick<UamControllerModel, 'name' | 'homePageType' | 'homePage'> & {
+			pages: { id: string; name: string }[];
+		})[];
 		children: { id: string; name: string; kind: UamDisplayNode['kind']; resourceId?: string; packageId?: string }[];
 	}[];
 	resources: IndexedResource[];
@@ -248,7 +252,7 @@ function describe(project: UamProject, source: Source): IndexedResource {
 		) {
 			entry.capabilities.push('button');
 			entry.buttonMode = properties.buttonMode;
-			if (supportsTitleColor(resource)) entry.capabilities.push('titleColor');
+			if (titleColorSource(resource)) entry.capabilities.push('titleColor');
 		}
 		for (const member of ['title', 'icon'] as const) {
 			const supported = nativeMember(project, source, member);
@@ -499,13 +503,26 @@ export function indexProject(project: UamProject, { projectId, branch, digest }:
 		return entry;
 	});
 	references(project, sources, resources);
-	const packages = project.packages.map(({ id, name }) => ({ id, name })).sort((a, b) => compare(a.id, b.id));
+	// Named creation resolves across physical branches, not just active reuse candidates.
+	const packages = project.packages
+		.map(({ id, name, resources }) => ({
+			id,
+			name,
+			occupiedRootNames: [...new Set(resources.filter((r) => /^\/*$/.test(r.path)).map((r) => r.name))].sort(),
+		}))
+		.sort((a, b) => compare(a.id, b.id));
 	const components = sources.flatMap(({ resource, pkg }, i) =>
 		resource.kind === 'component'
 			? [
 					{
 						identity: resources[i].identity,
 						extensionType: resource.component.properties.extensionType,
+						controllers: resource.component.controllers.map(({ name, homePageType, homePage, pages }) => ({
+							name,
+							homePageType,
+							homePage,
+							pages: pages.map(({ id, name }) => ({ id, name })),
+						})),
 						children: resource.component.displayList.map((node) => ({
 							id: node.id,
 							name: node.name,

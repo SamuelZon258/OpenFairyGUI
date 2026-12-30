@@ -65,10 +65,10 @@ if (!bytes.ok) throw new Error(bytes.error.code);
 
 Functions 根入口 `composePopup(layers, assets, index)` 返回 `{request, blockers}`。阻塞时不得提交。此预设要求主干上一个原点为 `(0,0)` 的根和六个直接子图层，单位为项目像素、置信度为 `1`。准备成功后由**受信宿主**而非提供器添加 `root.popup: PopupBinding`：
 
-- `packageId` 与 `name` 指向包根目录组件。已有普通组件须确认 `resourceId`。非空时还须用 `childIds` 确认 `background`、`slot1` 到 `slot3`、`claimButton`、`claimedMark` 的身份，引用和相对绘制顺序必须一致。`roles` 将各角色映射到不同图层 ID（`slots` 按顺序排列）。背景铺满，三个格子居中等距且共用一张图，复用的普通模式按钮有直接文本子节点 `title`，领取标记是图片。按钮图层指定 `style.color`（`#RRGGBB`）及可选的可领取文案。其他样式需另拟意图。
-- `button` 和各 `images[].reuse` 指定原查询和当前 `{key, identity}`。宿主将每个项目图片来源绑定到已准备的 `ref` 和像素 `digest`，不能凭不透明引用推断身份。`suggestScale9` 只给按行 RGBA8、全不透明且有唯一边界和至少 2×2 纯色中心的样本建议左上右下边距；`null` 需人工确认。`grid` 须独立确认背景 `identity`、`ref`、`digest`、批准的边距及 `scope: 'resource'`，平铺中心。范围未定只返回候选，不授权写入。需调查共享及外部影响，使用和提交前复核实际来源、已准备引用、精确选择与授权。
-- 宿主显式指定 `exported` 才传入 `create.exported`。省略则保留默认值，已有组件导出状态不同时阻塞而不改写。发布规划须计入公共 API 影响。引用资源的子节点可用 `initial.position`（左上角）和/或 `initial.size`（正尺寸）指定初始几何，与 `layout` 互斥。`layout.crossOffset` 指定行的初始 Y 或列的初始 X。使用整数像素，存储位置会计入继承的锚点。重放声明保留人工几何；显式 `set` 仍修改已保存字段。
-- 用完整当前工程调用 `compileIntent` 修改 `states.rewardState.Claimed['claimButton.titleColor']`，生成实例的原生 Color Gear 操作而非更改共享按钮。局部修改前确认指定控制器和页面已存在，不要为改单字段重发整个预设。[示例](./examples.md#奖励弹窗)区分暂存、原生发布和实机证据。
+- `packageId` 与 `name` 指向包根目录组件。仅在其他分支被占用的名称也不是空位。已有普通组件须确认 `resourceId`。非空时还须用 `childIds` 确认 `background`、`slot1` 到 `slot3`、`claimButton`、`claimedMark` 的身份，引用和相对绘制顺序必须一致。已有 `rewardState` 必须恰有 `Locked`、`Claimable`、`Claimed` 三页，发布首页须为 `Locked`（默认第一页或按 ID 指定）。不依据编辑器选中页判断，动态首页策略会阻塞组合。`roles` 将各角色映射到不同图层 ID（`slots` 按顺序排列）。背景铺满，三个格子居中等距且共用一张图，复用的普通模式按钮有直接文本子节点 `title`，领取标记是图片。按钮图层指定 `style.color`（`#RRGGBB`）及可选的可领取文案。其他样式需另拟意图。
+- `button` 和各 `images[].reuse` 指定原查询和当前 `{key, identity}`。宿主将每个项目图片来源绑定到已准备的 `ref` 和像素 `digest`，不能凭不透明引用推断身份。同一物理图片用于多个角色时，摘要和尺寸须一致。`suggestScale9` 只给按行 RGBA8、全不透明且有唯一边界和至少 2×2 纯色中心的样本建议左上右下边距；`null` 需人工确认。`grid` 须独立确认背景 `identity`、`ref`、`digest`、批准的边距及 `scope: 'resource'`，平铺中心。范围未定只返回候选，不授权写入。需调查共享及外部影响，使用和提交前复核实际来源、已准备引用、精确选择与授权。
+- 宿主显式指定 `exported` 才传入 `create.exported`。省略则保留默认值，已有组件导出状态不同时阻塞而不改写。发布规划须计入公共 API 影响。引用资源的子节点可用 `initial.position`（左上角）和/或 `initial.size`（正尺寸）指定初始几何，与 `layout` 互斥。`layout.crossOffset` 指定行的初始 Y 或列的初始 X。使用整数像素，存储位置会计入继承的锚点，包括缩放按压效果按钮的中心锚点。尺寸超出继承的最小或最大限制时阻塞放置。重放声明保留人工几何；显式 `set` 仍修改已保存字段。
+- 用完整当前工程调用 `compileIntent` 修改 `states.rewardState.Claimed['claimButton.titleColor']`，生成实例的原生 Color Gear 操作而非更改共享按钮。按钮自身或其标题上的 Color 动效会阻塞修改。描边依次取已有页面值、Gear 默认值或标题描边。局部修改前确认指定控制器和页面已存在，不要为改单字段重发整个预设。[示例](./examples.md#奖励弹窗)区分暂存、原生发布和实机证据。
 
 ## 隔离创作契约
 

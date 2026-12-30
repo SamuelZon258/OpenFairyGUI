@@ -331,8 +331,7 @@ export function editChildren({
 		const asset = assets.get(child);
 		// Failed sources already have a diagnostic; continue checking independent declarations.
 		if (!asset && (child.resource || ['image', 'movieClip', 'component'].includes(child.kind))) return;
-		const source = asset?.resource.kind === 'component' ? asset.resource.component.properties : undefined;
-		const anchorPivot = source?.pivotAsAnchor ? source.pivot : undefined;
+		const source = asset?.resource.kind === 'component' ? asset.resource.component : undefined;
 		const old = replacements.get(child);
 		const before = insertions.get(child);
 		const anchor = before && target(before);
@@ -356,15 +355,7 @@ export function editChildren({
 		if (existing.length) {
 			if (existing.length !== expanded.length || existing.some((n) => !list.includes(n)))
 				return conflict(child.name);
-			placeChildren(
-				plan,
-				panel.component.size,
-				child,
-				existing,
-				true,
-				anchorPivot,
-				asset?.resource.kind === 'component' ? asset.resource.component.size : undefined,
-			);
+			placeChildren(plan, panel.component.size, child, existing, true, source);
 			for (const node of existing) names.set(node.name, node);
 			return;
 		}
@@ -392,7 +383,7 @@ export function editChildren({
 			if (child.layout) layouts.add(id);
 			return node;
 		});
-		placeChildren(plan, panel.component.size, child, nodes, false, anchorPivot);
+		placeChildren(plan, panel.component.size, child, nodes, false, source);
 		for (const node of nodes) attach(node, index++);
 	}
 	for (const child of declarations) if (ordered.has(child)) add(child);

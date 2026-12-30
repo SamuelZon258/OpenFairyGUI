@@ -1195,3 +1195,70 @@ test('creation-only initial and crossOffset account for pivots and preserve manu
 	for (const crossOffset of [0.5, 2147483648, NaN])
 		refuse(t, manual, { component, children: [{ ...cell, layout: { ...cell.layout!, crossOffset } }] });
 });
+
+test('scale down-effect overrides an anchored Button pivot in both initial and layout placement', async (t) => {
+	const source = fixture();
+	const button = definition(source, 'ClaimButton');
+	button.size = { width: 140, height: 40 };
+	Object.assign(button.properties, { pivot: { x: 0.25, y: 0.5 }, pivotAsAnchor: true, downEffect: 2 });
+	const base = { kind: 'component' as const, resource: 'Main/ClaimButton' };
+	const request: AuthorRequest = {
+		component,
+		create,
+		children: [
+			{ ...base, name: 'first', initial: { position: { x: 80, y: 12 } } },
+			{
+				...base,
+				name: 'second',
+				layout: { axis: 'row', mode: 'fixed', anchor: 'center', gap: 0, crossOffset: 70 },
+			},
+		],
+	};
+	const { saved } = await reopen(t, apply(t, source, request));
+	t.deepEqual(
+		panel(saved).displayList.map((n) => n.position),
+		[
+			{ x: 150, y: 32 },
+			{ x: 150, y: 90 },
+		],
+	);
+	replay(t, saved, request);
+	button.properties.pivotAsAnchor = false;
+	t.deepEqual(
+		panel(apply(t, source, request)).displayList.map((n) => n.position),
+		[
+			{ x: 80, y: 12 },
+			{ x: 80, y: 70 },
+		],
+	);
+});
+
+test('inherited min and max reject clamped initial sizes and layout geometry on either axis', (t) => {
+	const source = fixture();
+	const cellDef = definition(source, 'Cell');
+	const initial: AuthorRequest = {
+		component,
+		create,
+		children: [
+			{
+				name: 'one',
+				kind: 'component',
+				resource: 'Main/Cell',
+				initial: { position: { x: 80, y: 12 }, size: { width: 80, height: 40 } },
+			},
+		],
+	};
+	for (const [limit, size] of [
+		['minSize', { width: 100, height: 0 }],
+		['minSize', { width: 0, height: 70 }],
+		['maxSize', { width: 60, height: 0 }],
+		['maxSize', { width: 0, height: 36 }],
+	] as const) {
+		cellDef.properties[limit] = { ...size };
+		for (const request of [initial, row]) refuse(t, source, request, 'unsupported_layout');
+		cellDef.properties[limit] = { width: 0, height: 0 };
+	}
+	cellDef.properties.minSize = { width: 64, height: 40 };
+	cellDef.properties.maxSize = { width: 80, height: 64 };
+	for (const request of [initial, row]) replay(t, apply(t, source, request), request);
+});

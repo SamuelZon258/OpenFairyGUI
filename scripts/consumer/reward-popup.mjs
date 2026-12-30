@@ -47,6 +47,7 @@ function check(project, moved = false, edited = false) {
 	assert.deepEqual(
 		controller.pages.map(({ name, id }) => {
 			const value = (kind) => gear(kind).states.find((s) => s.pageId === id).value;
+			assert.equal(value('color').outlineColor, '#225577');
 			return [
 				name,
 				value('text').text,
@@ -171,6 +172,8 @@ export async function rewardPopupSmoke({ createRewardPopup }, parent) {
 		shared.resources.map((r) => [r.id, r.component.properties.extensionType]),
 		[['button', 'Button']],
 	);
+	const title = shared.resources[0].component.displayList.find((node) => node.name === 'title');
+	assert.equal(title.strokeColor, '#225577');
 	assert.deepEqual(snapshot(path.dirname(projectPath)), created);
 	assert.deepEqual(snapshot(path.dirname(sourcePath)), original);
 	console.log(

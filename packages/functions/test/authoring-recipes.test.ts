@@ -1,7 +1,14 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { Document, liftDocumentToUamProject, readProjectAsUam, writeProjectFromUam } from '@openfairygui/core';
+import {
+	Document,
+	ObjectPropID,
+	TransitionActionType,
+	liftDocumentToUamProject,
+	readProjectAsUam,
+	writeProjectFromUam,
+} from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import { applyUamTransaction, type UamProject } from '@openfairygui/core/uam';
 import test, { type ExecutionContext } from 'ava';
@@ -413,4 +420,165 @@ test('the preset cannot claim an existing component via an alternate root-folder
 	t.true(f.compose().blockers.some((b) => b.code === 'intent_conflict'));
 	f.popup.resourceId = 'saved';
 	t.deepEqual(f.compose().blockers, []);
+});
+
+test('base popup cannot claim a night-only root via named create or a stale vacancy', (t) => {
+	const source = project(true);
+	source.branches.push('night');
+	source.packages[0].branchNames.push('night');
+	panel(source).branch = 'night';
+	const original = structuredClone(source);
+	const recipe = input(source).compose();
+	const request = input(project()).compose().request;
+	for (const component of [request.component, 'ui://UI/Popup']) {
+		const plan = compileIntent(source, { ...request, component });
+		t.deepEqual(
+			plan.operations.map((op) => op.kind),
+			[],
+		);
+		t.deepEqual(plan.affected, []);
+		t.true(plan.blockers.some((b) => b.code === 'intent_conflict'));
+	}
+	t.true(recipe.blockers.some((b) => b.code === 'intent_conflict'));
+	t.deepEqual(compileIntent(source, recipe.request).operations, []);
+	t.deepEqual(source, original);
+});
+
+test('one physical image cannot carry different prepared pixel digests across aliases', (t) => {
+	const f = input();
+	const alias = structuredClone(f.assets[1]),
+		binding = structuredClone(f.popup.images[1]);
+	alias.ref = binding.ref = 'cell2';
+	f.assets.push(alias);
+	f.popup.images.push(binding);
+	f.layers[2].asset = alias.ref;
+	t.deepEqual(f.compose().blockers, []);
+	alias.digest = binding.digest = 'f'.repeat(64);
+	t.true(f.compose().blockers.some((b) => b.target === 'b'));
+	t.is(f.compose().request.component, '');
+	alias.digest = binding.digest = f.assets[1].digest;
+	alias.width++;
+	t.true(f.compose().blockers.some((b) => b.target === 'b'));
+});
+
+function buttonDefinition(source: UamProject) {
+	const button = source.packages.find((p) => p.id === 'other001')!.resources[0];
+	if (button.kind !== 'component') throw Error('missing button');
+	return button.component;
+}
+
+test('owner Color tracks on shared Button prevent capability, popup creation and local page edits', (t) => {
+	const source = project();
+	const added = apply(t, source, input(source).compose().request);
+	const intro = panel(added).component.transitions[0];
+	for (const targetNodeId of ['', 'text']) {
+		const track = {
+			...intro,
+			items: [{ ...intro.items[0], actionType: TransitionActionType.Color, targetNodeId }],
+		};
+		buttonDefinition(source).transitions = [track];
+		buttonDefinition(added).transitions = [track];
+		const f = input(source);
+		const plan = compileIntent(added, {
+			component: 'UI/Popup',
+			states: { rewardState: { Claimed: { 'claimButton.titleColor': '#999999' } } },
+		});
+		t.deepEqual(
+			[
+				f.index.resources.find((r) => r.identity.resourceId === 'button')!.capabilities.includes('titleColor'),
+				f.compose().blockers.length === 0,
+				plan.operations.length > 0,
+			],
+			[false, false, false],
+		);
+		t.true(plan.blockers.length > 0);
+	}
+});
+
+test('new color states inherit nonblack title stroke only in the absence of a Gear value or default', (t) => {
+	const source = project();
+	const title = buttonDefinition(source).displayList[0];
+	if (title.kind !== 'text') return t.fail();
+	title.strokeColor = '#225577';
+	title.strokeSize = 2;
+	const added = apply(t, source, input(source).compose().request);
+	const button = panel(added).component.displayList.find((n) => n.name === 'claimButton')!;
+	if (button.kind !== 'component') return t.fail();
+	const gear = button.gears.find((g) => g.kind === 'color')!;
+	t.deepEqual(
+		gear.states.map((s) => s.value?.outlineColor),
+		['#225577', '#225577', '#225577'],
+	);
+	const patch = {
+		component: 'UI/Popup',
+		states: { rewardState: { Claimed: { 'claimButton.titleColor': '#888888' } } },
+	};
+	gear.states.pop();
+	for (const outline of [undefined, null, '#ffaa00']) {
+		gear.defaultValue = outline === undefined ? null : { color: '#112233', outlineColor: outline };
+		const op = compileIntent(added, patch).operations[0];
+		if (op?.kind !== 'updateGear' || op.gear.kind !== 'color') return t.fail();
+		t.is(op.gear.states.at(-1)?.value?.outlineColor, outline === undefined ? '#225577' : outline);
+	}
+	gear.defaultValue = null;
+	for (const propertyId of [ObjectPropID.Color, ObjectPropID.OutlineColor]) {
+		button.propertyOverrides = [{ target: 'title', propertyId, value: '#111111' }];
+		const plan = compileIntent(added, patch);
+		t.deepEqual(plan.operations, []);
+		t.true(plan.blockers.some((b) => b.code === 'invalid_property'));
+	}
+});
+
+test('existing rewardState requires the three exact pages and published Locked home, not selectedIndex', (t) => {
+	const template = panel(apply(t, project(), input().compose().request)).component.controllers[0];
+	const source = project(true);
+	const compose = () => {
+		const f = input(source);
+		f.popup.resourceId = 'saved';
+		return f.compose();
+	};
+	const ctrl = structuredClone(template);
+	panel(source).component.controllers.push(ctrl);
+	const [locked, ready, claimed] = ctrl.pages;
+	locked.id = 'artist';
+	ctrl.selectedIndex = 1;
+	function compatible() {
+		const result = compose();
+		t.deepEqual(result.blockers, []);
+		const next = apply(t, source, result.request);
+		t.deepEqual(panel(next).component.controllers, [ctrl]);
+	}
+	function conflict() {
+		const result = compose();
+		t.true(result.blockers.some((b) => b.target === 'rewardState'));
+		t.is(result.request.component, '');
+	}
+	compatible();
+	ctrl.pages = [ready, locked, claimed];
+	conflict();
+	ctrl.homePageType = 'specific';
+	ctrl.homePage = ready.id;
+	conflict();
+	ctrl.homePage = locked.id;
+	ctrl.selectedIndex = 0;
+	compatible();
+	for (const pages of [
+		[ready, locked],
+		[ready, locked, claimed, { ...claimed, id: 'extra', name: 'Other' }],
+		[locked, ready, { ...claimed, name: 'Locked' }],
+		[locked, ready, { ...claimed, id: locked.id }],
+	]) {
+		ctrl.pages = pages;
+		conflict();
+	}
+	ctrl.pages = [locked, ready, claimed];
+	panel(source).component.controllers.push(structuredClone(ctrl));
+	conflict();
+	panel(source).component.controllers.pop();
+	ctrl.homePageType = 'branch';
+	ctrl.homePage = '';
+	conflict();
+	ctrl.homePageType = 'variable';
+	ctrl.homePage = 'state';
+	conflict();
 });
