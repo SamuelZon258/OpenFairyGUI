@@ -1,10 +1,11 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { Document, ProjectType, parseJta } from '@openfairygui/core';
+import { Document, GImage, ProjectType, parseJta } from '@openfairygui/core';
 import { NodeIO } from '@openfairygui/core/node';
 import { getFixturePath, getFixtureProjectPath } from '@openfairygui/test-utils';
 import test from 'ava';
+import { XMLParser } from 'fast-xml-parser';
 import sharpImplementation from 'sharp';
 import {
 	initializeFontGlyphImageResources,
@@ -390,7 +391,43 @@ test('restore published project: directory batch restores packages, assets, and 
 			path.join(outputDir, 'assets', 'Basics', 'Demo_Image.xml'),
 			'utf-8',
 		);
-		t.false(/<image\b[^>]*\bfileName=/.test(basicsDemoImageXml), 'restored image instances omit fileName attrs');
+		const expectedImages = [
+			['n6', 'sner1h', 'images/pic.png'],
+			['n7', 'sner1h', 'images/pic.png'],
+			['n8', 'sner1h', 'images/pic.png'],
+			['n9', 'sner1h', 'images/pic.png'],
+			['n12', 'rt103m', 'images/6_png.png'],
+			['n15', 'nz0z20', 'images/long_dead2_png.png'],
+			['n17', 'nz0z20', 'images/long_dead2_png.png'],
+			['n18', 'rt103m', 'images/6_png.png'],
+		];
+		const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: '' });
+		const tags: Record<string, string>[] = parser.parse(basicsDemoImageXml).component.displayList.image;
+		t.deepEqual(
+			tags.map((tag) => [tag.id, tag.src, tag.fileName]),
+			expectedImages,
+			'restore backfills each Demo_Image hint from its local image resource',
+		);
+		t.true(
+			tags.every((tag) => tag.pkg === undefined),
+			'local image tags omit pkg',
+		);
+		const images = basics
+			.getComponent('Demo_Image')!
+			.listChildren()
+			.filter((child) => child instanceof GImage);
+		t.deepEqual(
+			images.map((image) => [image.getId(), image.getSrc(), image.getFileName()]),
+			expectedImages,
+			'Demo_Image keeps image identities and hints after reload',
+		);
+		t.is(basics.getId(), '9leh0eyf');
+		for (const image of images) {
+			t.is(image.getPackageId(), '', `${image.getId()} resolves within Basics`);
+			const target = basics.listImageResources().find((resource) => resource.getId() === image.getSrc());
+			t.truthy(target, `Basics contains the image ${image.getSrc()}`);
+			t.is(`/${image.getFileName()}`, path.posix.join(target!.getPath(), target!.getFileName()));
+		}
 		const basicsDemoControllerXml = await fs.readFile(
 			path.join(outputDir, 'assets', 'Basics', 'Demo_Controller.xml'),
 			'utf-8',
@@ -1294,12 +1331,16 @@ test('restore published project: cross-package refs resolve against other restor
 		const byId = new Map(restoredHost?.listChildren().map((child) => [child.getId(), child as any]));
 
 		t.is(byId.get('n0')?.getPackageId?.(), 'shared01', 'cross-package image keeps package id after restore');
+		t.is(byId.get('n0')?.getSrc?.(), 'imgB');
+		t.is(byId.get('n0')?.getFileName?.(), 'images/SharedImage.png');
+		t.is(byId.get('n1')?.getSrc?.(), 'cmpB');
 		t.is(byId.get('n1')?.getPackageId?.(), 'shared01', 'cross-package component keeps package id after restore');
 		t.is(
 			byId.get('n1')?.getFileName?.(),
 			'widgets/SharedCard.xml',
 			'cross-package component backfills fileName from the target package resource',
 		);
+		t.is(byId.get('n2')?.getSrc?.(), 'mcB');
 		t.is(byId.get('n2')?.getPackageId?.(), 'shared01', 'cross-package movieclip keeps package id after restore');
 		t.is(
 			byId.get('n2')?.getFileName?.(),
@@ -1309,8 +1350,10 @@ test('restore published project: cross-package refs resolve against other restor
 
 		const hostXml = await fs.readFile(path.join(outputDir, 'assets', 'HostPkg', 'Host.xml'), 'utf-8');
 		t.true(
-			/<image\b[^>]*id="n0"[^>]*src="imgB"[^>]*pkg="shared01"/.test(hostXml),
-			'restored image instance writes pkg attr for cross-package refs',
+			/<image\b[^>]*id="n0"[^>]*src="imgB"[^>]*fileName="images\/SharedImage\.png"[^>]*pkg="shared01"/.test(
+				hostXml,
+			),
+			'restored image instance writes fileName and pkg attrs for cross-package refs',
 		);
 		t.true(
 			/<component\b[^>]*id="n1"[^>]*src="cmpB"[^>]*fileName="widgets\/SharedCard\.xml"[^>]*pkg="shared01"/.test(

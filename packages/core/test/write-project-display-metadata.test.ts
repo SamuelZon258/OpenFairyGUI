@@ -56,7 +56,7 @@ test('text XML preserves empty values, tag-specific attributes and Gear order', 
 				'      <gearText default=""/>',
 				'    </text>',
 				'    <richtext id="r" name="rich" xy="0,0" fontSize="12" ubb="true" outlineSoftness="0.2" underlaySoftness="0.3" text="[b]&lt;&amp;&gt;[/b]"/>',
-				'    <text id="i" name="input" xy="0,0" fontSize="12" text="0" input="true" prompt="say &quot;hi&quot;" maxLength="5" restrict="0-9" password="true" keyboardType="2"/>',
+				'    <text id="i" name="input" xy="0,0" fontSize="12" text="0" input="true" prompt="say &quot;hi&quot;" maxLength="5" restrict="0-9" keyboardType="2" password="true"/>',
 			].join('\n') +
 			'\n  ',
 	);
@@ -106,8 +106,8 @@ test('list XML preserves nullable items, tree levels and ordered property overri
 		serializeDisplayList([list, tree]),
 		'\n' +
 			[
-				'    <list id="l" name="list" src="source" controller="c,0" pageController="p" scrollItemToViewOnClick="false" xy="0,0">',
-				'      <item title="" url="" name="" selectedTitle="" isFolder="false" controllers="">',
+				'    <list id="l" name="list" xy="0,0" src="source" controller="c,0" pageController="p" scrollItemToViewOnClick="false">',
+				'      <item url="" title="" name="" selectedTitle="" controllers="" isFolder="false">',
 				'        <property target="title" propertyId="0" value=""/>',
 				'        <property target="title" propertyId="0" value="0"/>',
 				'      </item>',
@@ -115,8 +115,8 @@ test('list XML preserves nullable items, tree levels and ordered property overri
 				'      <gearText default=""/>',
 				'      <relation target="" sidePair="width-width"/>',
 				'    </list>',
-				'    <list id="t" name="tree" treeView="true" indent="0" clickToExpand="2" xy="0,0">',
-				'      <item title="" url="" name="" selectedTitle="" level="0" isFolder="false" controllers="">',
+				'    <list id="t" name="tree" xy="0,0" treeView="true" indent="0" clickToExpand="2">',
+				'      <item url="" title="" name="" selectedTitle="" controllers="" level="0" isFolder="false">',
 				'        <property target="title" propertyId="0" value=""/>',
 				'        <property target="title" propertyId="0" value="0"/>',
 				'      </item>',

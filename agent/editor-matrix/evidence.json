@@ -287,7 +287,7 @@
     "id": "component.margin.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display-metadata.test.ts#writer truncates desktop integer geometry without mutating document values",
-    "reviewDigest": "571062ddf99b3ee390ada8eb91f5d4a19f5a1803a5478c6911875f53d30bd1b2",
+    "reviewDigest": "959f18842ea5b8eb1d9c771b95da9551942d7581b54f73344828b8a0e080a24c",
     "reason": "断言 Fractional 根 XML 将上、下、左、右的 1.9、2.9、-3.9、-4.9 分别截为 1、2、-3、-4，且 scrollBarMargin 单独写为 7、8、-9、-10。"
   },
   {
@@ -983,7 +983,7 @@
     "id": "graph.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped xy survive write→read",
-    "reviewDigest": "05476949a45b5ed4c0b465087ec4ac7520b30bd1ce36131c3ac68e4fd2a36767",
+    "reviewDigest": "e7005a1893a79de52e1668c33a0a7126badf7ff4ca79936ff269d5f8f7c3165d",
     "reason": "在 XYAttrs 中分别添加图片 n0 与图形 n3，按 ID 匹配 XML 的 image 与 graph 标签及各自 xy，重读后分别断言两组坐标。"
   },
   {
@@ -1180,7 +1180,7 @@
     "id": "image.instance.flip", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped alpha/rotation/visible/touchable/grayed survive write→read",
-    "reviewDigest": "a2b82a259780a06ab03076e661cdc0dde444842ba54e5105caa6238058bcb916",
+    "reviewDigest": "1261fd2d7191e3750ffbb39dc87ed4e330c12841e523455c8cbc9dd105912f93",
     "reason": "核对 Host.xml 将 n0 的垂直翻转写为 vt，重读为 2；未注册对应的非对称图片资源，仅验证元数据。"
   },
   {
@@ -1659,7 +1659,7 @@
     "id": "node.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped size survive write→read",
-    "reviewDigest": "dfe803a34eb1045476b7f1962b874c8e7477c2785e5e121d2400ce3d6928efe5",
+    "reviewDigest": "ab852364e7d9e96af2dfe23d09c0db662c50629491d79043bc37c722f5a81cb2",
     "reason": "回读 SizeAttrs，按 ID 分别核对九类子项宽高，包括文本 51×61、图形 71×81 和 Loader 131×141。"
   },
   {
@@ -1673,7 +1673,7 @@
     "id": "node.size.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display-metadata.test.ts#round-trip: tag-scoped size survive write→read",
-    "reviewDigest": "de9147a796d40244a06690219d92353b7557857495fb630cfb01039d2aa46028",
+    "reviewDigest": "3073dd6be54b4d56e9a80ffd457de8b0eb3d43fea6e86aad9acfbf1326093572",
     "reason": "逐标签检查九个非对称 size 的 XML 值，重新打开工程，按相同 ID 分别断言 getWidth 和 getHeight。"
   },
   {

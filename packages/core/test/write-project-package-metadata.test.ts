@@ -2,6 +2,7 @@ import test from 'ava';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { XMLParser } from 'fast-xml-parser';
 import { getFixtureProjectPath } from '@openfairygui/test-utils';
 import {
 	applyUamTransaction,
@@ -145,17 +146,35 @@ test('round-trip: complete source package settings survive UAM without serializi
 			packageXml.includes('<packageDescription id="pkgmeta" compressPNG="true" jpegQuality="80">'),
 			'packageDescription writes canonical id and publish image attrs',
 		);
-		t.regex(
-			packageXml,
-			/<publish name="DemoPublish" path="dist\/ui" branchPath="dist\/branches" packageCount="1" genCode="true" codePath="src\/ui-gen"/,
-			'publish writes canonical name, path, branchPath, packageCount, genCode and codePath attrs',
-		);
-		t.regex(
-			packageXml,
-			/<publish[^>]*maxAtlasSize="1024"[^>]*sizeOption="mof"[^>]*square="true"[^>]*rotation="true"[^>]*multiPage="false"[^>]*extractAlpha="true"[^>]*maxAtlasIndex="4"[^>]*excluded="imgmeta,missing-resource"/,
-		);
-		t.regex(packageXml, /<atlas name="Main" index="0"\/>/);
-		t.regex(packageXml, /<atlas name="Effects" index="3" compression="true"\/>/);
+		const parser = new XMLParser({
+			ignoreAttributes: false,
+			attributeNamePrefix: '',
+			attributesGroupName: 'attrs',
+			parseAttributeValue: false,
+			trimValues: false,
+			processEntities: false,
+		});
+		const publish = parser.parse(packageXml, true).packageDescription.publish;
+		t.deepEqual(publish.attrs, {
+			name: 'DemoPublish',
+			path: 'dist/ui',
+			branchPath: 'dist/branches',
+			packageCount: '1',
+			genCode: 'true',
+			codePath: 'src/ui-gen',
+			maxAtlasSize: '1024',
+			sizeOption: 'mof',
+			square: 'true',
+			rotation: 'true',
+			multiPage: 'false',
+			extractAlpha: 'true',
+			maxAtlasIndex: '4',
+			excluded: 'imgmeta,missing-resource',
+		});
+		t.deepEqual(publish.atlas, [
+			{ attrs: { name: 'Main', index: '0' } },
+			{ attrs: { name: 'Effects', index: '3', compression: 'true' } },
+		]);
 		t.false(packageXml.includes('generated-atlas'), 'generated atlas does not leak into source publish settings');
 
 		const doc2 = await io.readProject(outFairy);
