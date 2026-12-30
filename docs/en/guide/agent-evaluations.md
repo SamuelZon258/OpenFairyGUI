@@ -18,11 +18,11 @@ From the repository root, run `pnpm refs:verify`, then `node scripts/editor-matr
 
 | Target / publisher | Applicable cells | Verified | Gaps (including partial) | Partial |
 |---|---:|---:|---:|---:|
-| Unity / `native` | 1960 | 177 | 1783 | 19 |
+| Unity / `native` | 1960 | 193 | 1767 | 30 |
 | Unity / `official` | 1960 | 0 | 1960 | 0 |
 | Layabox / `native` | 21 | 1 | 20 | 3 |
 | CocosCreator / `native` | 14 | 1 | 13 | 2 |
-| Total | 3955 | 179 | 3776 | 24 |
+| Total | 3955 | 195 | 3760 | 35 |
 
 In a temporary Unity-format project, a test uses `replaceResourceBytes` to replace one PNG of the same dimensions, retaining its ID and path. It checks the originals after a staged write failure, retries the save, compares every file byte for byte and reopens the project.
 
@@ -35,6 +35,12 @@ For `history.undo` and `history.redo`, only edit and save-and-reread have partia
 Four Unity/native tests use `addGear` and `updateGear` on a three-state panel, reopen the project and decode `Main_fui.bytes`. Text distinguishes an explicit empty string from a page using the default title. Display binds only Claimed. Look checks alpha, rotation, grayed and touchable separately. Color changes one page’s fill while preserving the outline. The tests also check page IDs and siblings. Publication here verifies binary data only, not runtime visibility, rendering, clicks, agent use or official publication.
 
 Nine Unity/native tests use `updateTransition` on an existing timeline to add, remove or change keys and check tweening, easing, labels, autoplay, segment repeat and yoyo. They compare XML, reopen the project and decode the published package. They distinguish targets at the same frame, static alpha from keyed values and segment repeats from timeline play counts. They do not test engine playback.
+
+Other Unity/native checks cover:
+
+- **Text**: An MCP client queries an existing title, preflights and applies a single-line change, checks that a stale write fails, then saves. The `agent` cell records tool use, not a real model result. Rereading one line does not prove that newlines survive. Separate tests distinguish plain text from input fields and check stroke, shadow and text colors after reopening. Saving and rereading text attached to an existing component and auto-sizing overflowing text still lack full evidence.
+- **Loaders**: Reads distinguish Loader from Loader3D and check an ordinary Loader’s resource URL. They do not prove creation or rebinding. Publication tests check package dependencies or skeleton resource mappings without decoding node URLs.
+- **Relations**: After reopening, a test checks each new child’s center relation to its parent. Fixed and responsive layouts can have identical coordinates but different relations. Adding links to existing nodes and rejecting cycles remain unverified. Percent flags are checked only in XML output, not by toggling them or resizing the parent.
 
 Partial evidence still counts as a gap. For example, the XY Gear test rereads coordinates without checking the gear type, controller or page ID order. The export test selects every resource in the package, so it cannot rule out changes to unselected resources. No test follows a usable image from insertion by transaction through save and publication. The pixel hit test table check covers image IDs, not mask bits.
 

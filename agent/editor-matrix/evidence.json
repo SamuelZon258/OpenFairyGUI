@@ -742,6 +742,13 @@
     "reason": "写出选择模式为 Multiple（1）的两项列表，再从工程读取并检查模式及两项内容；不验证切换单选后的运行时选中状态。"
   },
   {
+    "id": "loader.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit",
+    "reviewDigest": "7dcb0a7df659486c60bdae55d7f36cb42345a72fbf50dce16a6014a4b61f5a8d",
+    "reason": "打开手写 Unity 工程，按 icon 查询节点，核对 kind 为 loader，同组 fx 为 loader3D。"
+  },
+  {
     "id": "loader.group.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit",
@@ -768,6 +775,35 @@
     "testRef": "packages/core/test/uam-transaction-support.test.ts#removed group blocks save",
     "reviewDigest": "2cb6c45410e076804f69f51353cd47e4dcd47401ed0da4e8438c54b7e6bc7068",
     "reason": "断言组仍被任一 Loader 引用时事务失败且输入不变；同批解绑两者并删除组后校验通过。"
+  },
+  {
+    "id": "loader.source.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f"},
+    "testRef": "packages/core/test/read-project-component.test.ts#FairyGUI-Editor samples preserve component root scroll/restrict attrs and loader/richtext display attrs",
+    "reviewDigest": "e00e65c78e091b171f90c1024953a085ee1347f1c4a5a5b1d1531e7dc1d27a70",
+    "reason": "从 Unity 格式编辑器样例读出 Basic/ButtonWithIcon 的 icon，URL 为 ui://2pshu6oix5ao5k，对应 Builder/cog.svg。"
+  },
+  {
+    "id": "loader.source.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/publish-dependencies.test.ts#URL-only migration resolves the rewritten Loader package name in the native dependency block",
+    "reviewDigest": "94c63715b7776a8c916a02a679a605fb066fe070e4b56706a8ab9b454dbb97b3",
+    "reason": "原生发布前核对 ui://Shared/icon，解码 Main.fui 依赖只含 shared01/Shared；未读取产物内 Loader 自身 URL。"
+  },
+  {
+    "id": "loader3D.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit",
+    "reviewDigest": "35032ecfecd3fb62480ca73736a90093bcdadb7206f458df80022bef9e948c23",
+    "reason": "打开独立 XML，按 fx 查询得到 loader3D，同组 icon 为普通 loader。"
+  },
+  {
+    "id": "loader3D.source.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "publish", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/publish.test.ts#publish: exports loader skeleton resources and dependency closure with editor-aligned naming",
+    "reviewDigest": "3f83c12099e65a82119b161e45edf5726c766b5b2d5696310045f916e957584e",
+    "reason": "原生发布 Loader，核对骨骼 nbcge、biss6 的文件映射并排除未用骨骼；未解码 Loader3D 节点 URL，不能排除误绑静态图。"
   },
   {
     "id": "project.fontSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
@@ -929,6 +965,42 @@
     "testRef": "packages/cli/test/publish.test.ts#publish --project-type layabox applies the Layabox output profile",
     "reviewDigest": "0d70d1b3aa7f17fb155bb262e1e713da32888cb15de3913e9048cec2171e5ebc",
     "reason": "以固定编辑器工程发布 Layabox Basic，回读发现多倍率引用；未逐项核对配置倍率与产物。"
+  },
+  {
+    "id": "relation.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/intent-layout.test.ts#inherited anchor pivots offset both raw coordinates without changing resource or native parent relation",
+    "reviewDigest": "0f712a2c7072d4a22f90e4961e257f51773b4cbee5a9675706c01a94e93d8075",
+    "reason": "从重开的 Main/Panel 读取三个子节点，逐一核对唯一关联为父级 Center_Center、空目标 ID、非比例。"
+  },
+  {
+    "id": "relation.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/intent-layout.test.ts#fixed and column layouts distinguish placement and native constraints; unrepresentable layouts block",
+    "reviewDigest": "362de5fe88e7ef3768f8853fc8ce47041c9977856306bfcf62fd62a3aea58c33",
+    "reason": "事务创建纵列时仅响应式布局给首节点添加父级 Bottom_Bottom；未测给已有节点指定目标或拒绝循环。"
+  },
+  {
+    "id": "relation.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/intent-layout.test.ts#inherited anchor pivots offset both raw coordinates without changing resource or native parent relation",
+    "reviewDigest": "bfe205600d09b3b6b3d9f3f8ce3df0477a212b3ee81f56c2ac62a218e03fd06f",
+    "reason": "新建响应式横排并写盘重开，三个子节点各保留一条父级居中关联，重放无新增操作。"
+  },
+  {
+    "id": "relation.add", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/functions/test/intent-layout.test.ts#fixed and column layouts distinguish placement and native constraints; unrepresentable layouts block",
+    "reviewDigest": "0a92f11b3d9b04d11df1c62baeb3af1fe74e986245a610cb245a968ae9502f58",
+    "reason": "固定与响应式纵列坐标相同，首节点关联分别为空和一条非比例父级底对底关联，能区分只写坐标。"
+  },
+  {
+    "id": "relation.percent.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/write-project-behavior.test.ts#behavior XML keeps tag filtering, sparse Gear pages and relation target order",
+    "reviewDigest": "609b684a5245e1e0f41c9fca6beee2a82a42ec491c390f6bfc82c4135e6569f3",
+    "reason": "断言同一目标的宽度不带 %、高度带 %，另一目标的左对左带 %；只测序列化，未切换已有关系或缩放父级。"
   },
   {
     "id": "resource.export.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
@@ -1129,6 +1201,126 @@
     "testRef": "packages/backend/test/unity-persistence.integration.test.ts#replaceResourceBytes updates one existing Unity PNG and rejects invalid bytes without a commit",
     "reviewDigest": "ec4eefd0d570d9193fc3a706e9238654f2b5b856ef2705bfd53ab52fd5bbfb41",
     "reason": "自动核对非法图片字节在预检和提交时被拒绝，暂存 PNG 写入失败不改磁盘；重试后仅目标文件字节改变，重开核对原 ID、路径和新字节。"
+  },
+  {
+    "id": "text.autoSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/write-project-display.test.ts#round-trip: text shadow attrs survive write→read",
+    "reviewDigest": "96c226830cfbd5c14376f36d34140665ec1f70a59c416451aad8fd2353d50ac8",
+    "reason": "重读普通文本 n0 的 autoSize 为 4，并非对齐字段；未构造已确认溢出的文本。"
+  },
+  {
+    "id": "text.autoSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe sessions materialize package and component lifecycle operations through inverse reloads",
+    "reviewDigest": "ac6bc18fd2e657509d15ae745e72c92901be4afa0f979645fab4df2487d44846",
+    "reason": "用 setDisplayNodeProps 将 popup-title 从 Shrink 改为 Ellipsis，对齐值不变；未验证文字超出边界。"
+  },
+  {
+    "id": "text.autoSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe sessions materialize package and component lifecycle operations through inverse reloads",
+    "reviewDigest": "85668305b9628b2398122dfa7c3db648cb03f2453f3f41e875562c550c78e181",
+    "reason": "对 popup-title 保存重读并反向设置，分别核对 autoSize 为 4 和 3；没有溢出条件断言。"
+  },
+  {
+    "id": "text.autoSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe sessions materialize package and component lifecycle operations through inverse reloads",
+    "reviewDigest": "087b59e521d56190284ab80432927ae19fd8f46441959292e596900f9c14c4f7",
+    "reason": "同一标题分别校验 autoSize、align 和 vAlign，可识别只改对齐；未证明单行文本发生溢出。"
+  },
+  {
+    "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP queries, previews, applies and saves with generated schemas and revision checks",
+    "reviewDigest": "7a2bc92f96d8b89205ecee185cbb8446516d2bbc290859c113ab4bf4277b57e4",
+    "reason": "从磁盘重读 cmp001/n1，核对普通文本为 MCP safe edit；未验证换行实体解码。"
+  },
+  {
+    "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP queries, previews, applies and saves with generated schemas and revision checks",
+    "reviewDigest": "8367db9a209baa4fcd042b380f47f116a6c20bc55f9125fee43264d0f0adc26c",
+    "reason": "对已存在的普通文本 n1 单独提交 text 修改；预检限定变动字段，应用后核对新标题 MCP safe edit。"
+  },
+  {
+    "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP queries, previews, applies and saves with generated schemas and revision checks",
+    "reviewDigest": "e85c8fa61405336f053b4503c938992d102d760aefaeb2dad7f716e470d1aa0b",
+    "reason": "通过 MCP 保存后用 NodeIO 独立重读，单行标题相符；无多行输入，不能排除回读丢失换行。"
+  },
+  {
+    "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "agent", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP queries, previews, applies and saves with generated schemas and revision checks",
+    "reviewDigest": "c77182da841056dc47f7cbb2421760967b27712b5ec789529353bf2dd6a2777e",
+    "reason": "MCP 客户端查询 n1、预检并应用单行文本修改，拒绝过期 revision 后按新 revision 保存；仅验证工具调用。"
+  },
+  {
+    "id": "text.content.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/mcp/test/safe-editing.integration.test.ts#MCP queries, previews, applies and saves with generated schemas and revision checks",
+    "reviewDigest": "da71b19c6bdbbd654ca059dd2e768bfc4dfc3a41573c657fe7a5f7ce28b052f5",
+    "reason": "对已有普通文本 n1 仅提交 text 修改，断言预检影响字段、拒绝过期写入并保存回读新标题；仅覆盖单行编辑，未验证换行保留。"
+  },
+  {
+    "id": "text.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
+    "testRef": "packages/core/test/read-project-component.test.ts#TreeView package resolves default tree item template semantics",
+    "reviewDigest": "323f27ddd3c916b6dbf3405f925d253e3fb27bfe8355eb271e67ff1514972747",
+    "reason": "从固定 Unity 工程读取 TreeView/TreeItem，断言 title 子项的类型为 G_TEXT_FIELD 而非 G_TEXT_INPUT。"
+  },
+  {
+    "id": "text.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#resource and display-list operations respect the frozen Phase A contracts",
+    "reviewDigest": "5bec3219623088e0b297682a281630b02d97797c4d8af8b41ead3d4d33d2bb04",
+    "reason": "在 cmp001 索引 1 通过 attachDisplayNode 插入 n2，核对最终顺序、kind=text 和内容 Subtitle。"
+  },
+  {
+    "id": "text.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe sessions materialize package and component lifecycle operations through inverse reloads",
+    "reviewDigest": "7e5b101ecc4b4ca76cb38f6d17c3cdd442c6532d9fadb8deda263061642c2e8f",
+    "reason": "保存新增组件后按 ID 重读普通文本、富文本和输入框并分别核对类型；组件自带子项，未走已有组件的 attachDisplayNode。"
+  },
+  {
+    "id": "text.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#resource and display-list operations respect the frozen Phase A contracts",
+    "reviewDigest": "071848f4ffd4e379177807af02bc58939fae751dab28303bccbc8698faf25d3e",
+    "reason": "明确断言新子项 n2 为 text 而非 textInput，另拒绝重用已有文本 ID n1 的插入。"
+  },
+  {
+    "id": "text.stroke.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#text color snapshots canonicalize before save and reload",
+    "reviewDigest": "b4c548b70359467c13f9313acf792e29fc9a7e46975ddb2833da3545cfa82f89",
+    "reason": "从临时 Unity 工程重读可见标题 n1，将节点与已核对的快照比较，描边色 #ddeeff 与投影色 #abcdef、正文色 #000000 分离。"
+  },
+  {
+    "id": "text.stroke.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#text color snapshots canonicalize before save and reload",
+    "reviewDigest": "c45f6b19b44b05da802c55389c97c6ed2d94c1d87852bf25059c91c8bd99ff62",
+    "reason": "对可见标题 n1 执行 setDisplayNodeProps，分别核对描边色 #ddeeff、投影色 #abcdef 和正文色 #000000。"
+  },
+  {
+    "id": "text.stroke.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#text color snapshots canonicalize before save and reload",
+    "reviewDigest": "9a7746d71de8058010ab1fffcc291ecd755f098611396c593d1f24aa420b54a2",
+    "reason": "核对普通文本 n1 的描边色 #ddeeff 后写出临时工程并重读，按同一 ID 将回读节点与已核对的快照比对。"
+  },
+  {
+    "id": "text.stroke.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/core/test/uam-transaction-apply.test.ts#text color snapshots canonicalize before save and reload",
+    "reviewDigest": "ce6dd0204c9846d8b0206250522a02e75095b4864110abc4ce50bb982321ae1f",
+    "reason": "原始标题无描边，修改后分别断言描边色和投影色，再核对回读的快照；只改投影不能通过。"
   },
   {
     "id": "transition.autoplay.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",

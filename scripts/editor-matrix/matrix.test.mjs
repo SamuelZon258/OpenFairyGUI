@@ -729,6 +729,98 @@ test('Unity native transition proofs name the specific edit and decoded data, no
 	}
 });
 
+test('Unity text proofs distinguish single-line MCP editing, plain text attachment and visible strokes', () => {
+	const content = unityClaims('text.content.set', ['edit', 'agent', 'test'], ['read', 'roundTrip']);
+	for (const claim of Object.values(content)) {
+		assert.equal(
+			claim.testRef,
+			'packages/mcp/test/safe-editing.integration.test.ts#MCP queries, previews, applies and saves with generated schemas and revision checks',
+		);
+	}
+	const stroke = unityClaims('text.stroke.set', ['read', 'edit', 'roundTrip', 'test']);
+	for (const claim of Object.values(stroke)) {
+		assert.equal(
+			claim.testRef,
+			'packages/core/test/uam-transaction-apply.test.ts#text color snapshots canonicalize before save and reload',
+		);
+	}
+	const created = unityClaims('text.create', ['read', 'edit', 'test'], ['roundTrip']);
+	assert.deepEqual(Object.keys(created.read.fixturePins), ['FairyGUI-unity']);
+	assert.equal(
+		created.read.testRef,
+		'packages/core/test/read-project-component.test.ts#TreeView package resolves default tree item template semantics',
+	);
+	for (const claim of [created.edit, created.test]) {
+		assert.equal(
+			claim.testRef,
+			'packages/core/test/uam-transaction-apply.test.ts#resource and display-list operations respect the frozen Phase A contracts',
+		);
+	}
+	const sizing = unityClaims('text.autoSize.set', [], ['read', 'edit', 'roundTrip', 'test']);
+	assert.equal(
+		sizing.read.testRef,
+		'packages/core/test/write-project-display.test.ts#round-trip: text shadow attrs survive write→read',
+	);
+	for (const claim of [created.roundTrip, sizing.edit, sizing.roundTrip, sizing.test]) {
+		assert.equal(
+			claim.testRef,
+			'packages/backend/test/browser-safe-project-session.integration.test.ts#browser-safe sessions materialize package and component lifecycle operations through inverse reloads',
+		);
+	}
+});
+
+test('Unity Loader kind reads and published dependencies do not prove attachment or source edits', () => {
+	for (const id of ['loader.create', 'loader3D.create']) {
+		const { read } = unityClaims(id, ['read']);
+		assert.equal(
+			read.testRef,
+			'packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit',
+		);
+	}
+	const source = unityClaims('loader.source.set', ['read'], ['publish']);
+	assert.deepEqual(Object.keys(source.read.fixturePins), ['FairyGUI-Editor']);
+	assert.equal(
+		source.read.testRef,
+		'packages/core/test/read-project-component.test.ts#FairyGUI-Editor samples preserve component root scroll/restrict attrs and loader/richtext display attrs',
+	);
+	assert.equal(
+		source.publish.testRef,
+		'packages/functions/test/publish-dependencies.test.ts#URL-only migration resolves the rewritten Loader package name in the native dependency block',
+	);
+	const skeleton = unityClaims('loader3D.source.set', [], ['publish']);
+	assert.equal(
+		skeleton.publish.testRef,
+		'packages/functions/test/publish.test.ts#publish: exports loader skeleton resources and dependency closure with editor-aligned naming',
+	);
+	unityClaims('loader.group.set', ['read', 'edit', 'roundTrip', 'test']);
+	for (const id of ['loader.fill.set', 'loader3D.animation.set', 'loader3D.loop.set', 'loader3D.skin.set'])
+		unityClaims(id, []);
+});
+
+test('Unity parent relations on new children do not prove editing existing links or toggling percent', () => {
+	const added = unityClaims('relation.add', ['read', 'roundTrip', 'test'], ['edit']);
+	for (const claim of [added.read, added.roundTrip]) {
+		assert.equal(
+			claim.testRef,
+			'packages/functions/test/intent-layout.test.ts#inherited anchor pivots offset both raw coordinates without changing resource or native parent relation',
+		);
+	}
+	for (const claim of [added.edit, added.test]) {
+		assert.equal(
+			claim.testRef,
+			'packages/functions/test/intent-layout.test.ts#fixed and column layouts distinguish placement and native constraints; unrepresentable layouts block',
+		);
+	}
+	const percent = unityClaims('relation.percent.set', [], ['test']);
+	assert.deepEqual(Object.keys(percent.test.fixturePins), ['FairyGUI-unity']);
+	assert.equal(
+		percent.test.testRef,
+		'packages/core/test/write-project-behavior.test.ts#behavior XML keeps tag filtering, sparse Gear pages and relation target order',
+	);
+	unityClaims('relation.remove', []);
+	unityClaims('relation.suspend', []);
+});
+
 test('public regressions distinguish native edit, reread and package tests from end-to-end acceptance', () => {
 	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
 	const claim = (target, id, axis) =>
