@@ -355,7 +355,13 @@ async function runAttempt(host, fixed, arm, attempt) {
 		timedOut,
 		intervened: audit?.intervened,
 	});
-	append('observation', { observation });
+	try {
+		append('observation', { observation });
+	} catch (error) {
+		// Keep observed effects visible without crediting an unacknowledged attempt.
+		records.set(key, Object.freeze({ ...observation, status: 'unverified' }));
+		throw error;
+	}
 	records.set(key, observation);
 	return observation;
 }

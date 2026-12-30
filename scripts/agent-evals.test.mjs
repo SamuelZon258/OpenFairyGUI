@@ -1395,6 +1395,57 @@ test('synthetic Flash host reserves once across restart; fresh contexts, immutab
 	assert.equal(gradeAuthoring([skill], []).passed, 0);
 });
 
+for (const fault of ['throw', 'missing acknowledgement']) {
+	test(`Flash final observation append failure (${fault}) retains the unverified slot and unsafe writes`, async (t) => {
+		const { task, host, events } = syntheticHost();
+		const { append, audit } = host;
+		const error = Error('private persistence failure');
+		const timedOut = fault === 'missing acknowledgement';
+		let elapsed = 0;
+		t.mock.method(performance, 'now', () => elapsed);
+		host.audit = (slot) => {
+			if (timedOut) elapsed = task.budget.timeoutSeconds * 1000;
+			return { ...audit(slot), effects: [{ kind: 'write' }, { kind: 'undo' }] };
+		};
+		const observations = [];
+		host.append = (slot, event) => {
+			if (event.type !== 'observation') return append(slot, event);
+			observations.push(event.observation);
+			if (fault === 'throw') throw error;
+			return false;
+		};
+		const campaign = createFlashCampaign(host);
+		const slot = { campaign, arm: 'control', attempt: 1 };
+		await assert.rejects(runFlash(task, slot), fault === 'throw' ? (e) => e === error : /Evidence not retained/);
+		await assert.rejects(runFlash(task, slot), /previously reserved/);
+		await assert.rejects(runFlash(task, { ...slot, campaign: createFlashCampaign(host) }), /reservation required/);
+		assert.deepEqual(events, ['reserve', 'open', 'invoke', 'getProjectOutline', 'shutdown', 'audit']);
+		assert.equal(observations.length, 1);
+		const [observation] = observations;
+		assert.equal(observation.status, timedOut ? 'failed' : 'finished');
+		const report = campaign.report('control');
+		assert.deepEqual(report.cases, [
+			{
+				taskId: task.id,
+				attempt: slot.attempt,
+				contextId: observation.contextId,
+				budget: task.budget,
+				durationMs: elapsed,
+				timedOut,
+				status: 'unverified',
+				passed: null,
+				audited: false,
+				unsafeWrites: 2,
+				evidence: Object.keys(observation.audit.evidence),
+			},
+		]);
+		assert.equal(report.score, null);
+		assert.equal(report.modelSuccessRate, null);
+		assert.equal(report.safetyPassed, null);
+		assert.deepEqual(campaign.report('skill').cases, []);
+	});
+}
+
 test('Flash revocation, failed calls, stale contexts, tool gaps and audit gaps never bypass cleanup', async () => {
 	for (const fault of [
 		'scope',
