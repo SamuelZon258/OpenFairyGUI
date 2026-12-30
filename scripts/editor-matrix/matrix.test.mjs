@@ -516,33 +516,41 @@ test('save and single replacement gaps route to persistence and the binary trans
 	}
 });
 
-test('Unity native save and single replacement claims name the reviewed file-backed regressions', () => {
+test('saving a project session does not prove selective document save within one Unity project', () => {
 	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
-	for (const [id, axes, title] of [
-		[
-			'project.save',
-			['read', 'edit', 'roundTrip', 'test'],
-			'saveSession commits only the selected dirty Unity project after a staged write failure',
-		],
-		[
-			'resource.update.single',
-			['read', 'edit', 'test'],
-			'replaceResourceBytes updates one existing Unity PNG and rejects invalid bytes without a commit',
-		],
-	]) {
-		for (const axis of axes) {
-			const claim = evidence.find(
-				(record) =>
-					record.id === id &&
-					record.axis === axis &&
-					record.context.target === 'Unity' &&
-					record.context.publisher === 'native',
-			);
-			assert.equal(claim?.status, 'verified', `${id}/${axis}`);
-			assert.equal(claim.testRef, `packages/backend/test/unity-persistence.integration.test.ts#${title}`);
-			assert.ok(claim.reviewDigest);
-			assert.equal(claim.reviewDigest, reviewDigest(claim));
-		}
+	const axes = ['read', 'edit', 'roundTrip', 'test'];
+	const claims = evidence.filter(
+		(record) =>
+			record.id === 'project.save' &&
+			record.context.target === 'Unity' &&
+			record.context.publisher === 'native' &&
+			axes.includes(record.axis),
+	);
+	assert.deepEqual(
+		claims.map((record) => record.axis),
+		[],
+	);
+	const sessionOnly =
+		'packages/backend/test/unity-persistence.integration.test.ts#saveSession commits only the selected dirty Unity project after a staged write failure';
+	assert.ok(!evidence.some((record) => record.id === 'project.saveAll' && record.testRef === sessionOnly));
+});
+
+test('Unity native single replacement claims name the reviewed file-backed regression', () => {
+	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
+	const testRef =
+		'packages/backend/test/unity-persistence.integration.test.ts#replaceResourceBytes updates one existing Unity PNG and rejects invalid bytes without a commit';
+	for (const axis of ['read', 'edit', 'test']) {
+		const claim = evidence.find(
+			(record) =>
+				record.id === 'resource.update.single' &&
+				record.axis === axis &&
+				record.context.target === 'Unity' &&
+				record.context.publisher === 'native',
+		);
+		assert.equal(claim?.status, 'verified', `resource.update.single/${axis}`);
+		assert.equal(claim.testRef, testRef);
+		assert.ok(claim.reviewDigest);
+		assert.equal(claim.reviewDigest, reviewDigest(claim));
 	}
 });
 

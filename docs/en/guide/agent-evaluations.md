@@ -18,12 +18,14 @@ From the repository root, run `pnpm refs:verify`, then `node scripts/editor-matr
 
 | Target / publisher | Applicable cells | Verified | Gaps (including partial) | Partial |
 |---|---:|---:|---:|---:|
-| Unity / `native` | 1960 | 53 | 1907 | 3 |
+| Unity / `native` | 1960 | 49 | 1911 | 3 |
 | Unity / `official` | 1960 | 0 | 1960 | 0 |
 | Layabox / `native` | 21 | 1 | 20 | 3 |
 | CocosCreator / `native` | 14 | 1 | 13 | 2 |
 
-With unsaved edits in two temporary Unity-format projects, `saveSession` commits only the selected project session. A separate test uses `replaceResourceBytes` to replace one PNG of the same dimensions, retaining its ID and path. Both tests check the originals after a staged write failure, retry the save, compare every file byte for byte and reopen the project. They do not test saving individual tabs in the editor.
+In a temporary Unity-format project, a test uses `replaceResourceBytes` to replace one PNG of the same dimensions, retaining its ID and path. It checks the originals after a staged write failure, retries the save, compares every file byte for byte and reopens the project.
+
+The `saveSession` regression checks isolation between two project sessions and does not count toward `project.save`. Saving the current document remains unverified. A test must edit two documents in one project, save and independently reread just one, and preserve both the other document’s pending edit and its original file bytes.
 
 Public fixtures check controller, per-page text and entrance easing edits on the reward panel. The new popup test saves and rereads the nine-slice grid, single-page title color and entrance/exit timelines. The selected-package tests reread Layabox `Basic.fui` and parse the cross-package dependency in CocosCreator `Main.bin`. Neither proves unrelated packages were untouched, so publication remains partial. These tests do not establish engine visuals, clicks or results for another publisher.
 
