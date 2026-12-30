@@ -61,15 +61,15 @@ export function assertCliEnvelope(envelope, status) {
 }
 
 export function snapshot(directory) {
-	const result = {};
+	const files = [];
 	function visit(current, prefix) {
 		for (const entry of readdirSync(current, { withFileTypes: true })) {
 			assert(!entry.isSymbolicLink(), 'Example output must not contain symlinks');
 			const name = `${prefix}${entry.name}`;
 			if (entry.isDirectory()) visit(path.join(current, entry.name), `${name}/`);
-			else result[name] = readFileSync(path.join(current, entry.name)).toString('base64');
+			else files.push([name, readFileSync(path.join(current, entry.name)).toString('base64')]);
 		}
 	}
 	visit(directory, '');
-	return result;
+	return Object.fromEntries(files);
 }
