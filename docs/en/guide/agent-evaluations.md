@@ -18,11 +18,11 @@ From the repository root, run `pnpm refs:verify`, then `node scripts/editor-matr
 
 | Target / publisher | Applicable cells | Verified | Gaps (including partial) | Partial |
 |---|---:|---:|---:|---:|
-| Unity / `native` | 1960 | 313 | 1647 | 47 |
+| Unity / `native` | 1960 | 314 | 1646 | 47 |
 | Unity / `official` | 1960 | 0 | 1960 | 0 |
 | Layabox / `native` | 21 | 1 | 20 | 3 |
 | CocosCreator / `native` | 14 | 1 | 13 | 2 |
-| Total | 3955 | 315 | 3640 | 52 |
+| Total | 3955 | 316 | 3639 | 52 |
 
 In a temporary Unity-format project, a test uses `replaceResourceBytes` to replace one PNG of the same dimensions, retaining its ID and path. It checks the originals after a staged write failure, retries the save, compares every file byte for byte and reopens the project.
 
@@ -42,7 +42,7 @@ Other Unity/native checks cover:
 
 - **Text**: An MCP client queries an existing title, preflights and applies a single-line change, checks that a stale write fails, then saves. The `agent` cell records tool use, not a real model result. Rereading one line does not prove that newlines survive. Separate tests distinguish plain text from input fields and check stroke, shadow and text colors after reopening. Saving and rereading text attached to an existing component and auto-sizing overflowing text still lack full evidence.
 - **Ordinary Loaders**: A test attaches a Loader to an existing component, saves and reopens it, then changes only its same-package image URL, preserving its sibling. It checks XML and rereads both saves but publishes only the final state. It confirms both decoded nodes are ordinary Loaders, checks their URLs, verifies that only `keep` and `next` appear as images and sprites, and compares the atlas regions pixel by pixel. This does not verify Loader3D edits or cross-package rebinding.
-- **Missing package**: At baseline `8703aa2`, a standalone `setDisplayNodeProps` transaction accepted a Loader URL pointing to a nonexistent package (`ui://gone0001red`). Only the subsequent `validateUamReferences` call reported `dangling_resource_reference`. The result was neither saved nor published. The `test` cell for `loader.source.set` remains unverified.
+- **Missing package**: A standalone `setDisplayNodeProps` transaction rejects `ui://gone0001red` for an ordinary Loader because package `gone0001` does not exist. It reports `invalid_resource_reference` at a path ending in `.icon.url` and leaves the input project unchanged. This case verifies only the `test` cell for `loader.source.set`; it does not save or publish.
 - **Relations**: After reopening, a test checks each new child’s center relation to its parent. Fixed and responsive layouts can have identical coordinates but different relations. Adding links to existing nodes and rejecting cycles remain unverified. Percent flags are checked only in XML output, not by toggling them or resizing the parent.
 - **Buttons and combo boxes**: Tests reopen the project and check Button radio mode, downward ComboBox expansion and ordered option titles and values. A published package also retains the Button extension type. These checks do not prove edits. They neither compare titles across instances of the same Button nor resolve the popup component.
 - **Nodes and groups**: Transactions check dimensions, visibility and color filters. Removing a group after clearing the reference preserves its member. Two existing text nodes keep the same nonzero pivot while one turns anchoring off and the other turns it on. A third changes only its pivot and a fourth stays untouched. The test checks coordinates and anchor flags in XML, on reopening and in the published package, not rendered output.

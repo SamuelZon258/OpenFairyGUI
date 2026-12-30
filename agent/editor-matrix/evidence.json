@@ -1384,6 +1384,13 @@
     "reason": "严格回读 Main_fui.bytes，断言 left、right 的 URL 分别为 ui://main0001keep 和 ui://main0001next；图片与精灵 ID 均只有 keep、next，逐像素核对图集中对应的两个 8×8 区域分别为红色和蓝色。"
   },
   {
+    "id": "loader.source.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f;FairyGUI-layabox@b20855e25ae83a53e04b4b2ab76ddd931ef7af80;FairyGUI-unity@8cc8f214cca79685532eef13372d0a4f74acdf08",
+    "testRef": "packages/functions/test/unity-loader-rejection.integration.test.ts#Unity Loader source edit rejects an absent package without changing the input",
+    "reviewDigest": "66e0672fb2eae3583b9d8b935912b75961c2b438b8bb762a27603991ef3fb0e4",
+    "reason": "在引用有效的 Unity 工程中，单独用 setDisplayNodeProps 将普通 Loader 的 URL 改为 ui://gone0001red。包 gone0001 不存在，事务拒绝修改，在以 .icon.url 结尾的路径报告 invalid_resource_reference，输入工程不变。"
+  },
+  {
     "id": "loader3D.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/backend/test/xml-fidelity.integration.test.ts#loader group survives a sibling edit",

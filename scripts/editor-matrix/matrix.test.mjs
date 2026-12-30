@@ -786,6 +786,7 @@ test('Unity synthetic collision, pivot and Loader regressions back only the revi
 		['core/test/unity-collision', ['branch.create', 'folder.create'], 3],
 		['functions/test/unity-pivot', ['node.pivot.set'], 5],
 		['functions/test/unity-loader-source', ['loader.create', 'loader.source.set'], 7],
+		['functions/test/unity-loader-rejection', ['loader.source.set'], 1],
 	]) {
 		const claims = registeredEvidence.filter((r) => r.testRef?.startsWith(`packages/${file}.integration.test.ts#`));
 		assert.equal(claims.length, count, file);
@@ -812,12 +813,13 @@ test('Unity attaches and publishes an ordinary Loader, not a Loader3D', () => {
 	});
 });
 
-test('Unity valid same-package Loader rebinding does not prove missing-package rejection', () => {
+test('Unity Loader source requires separate proofs for same-package rebinding and missing-package rejection', () => {
 	const source = assertUnityProofs('loader.source.set', {
 		read: 'packages/core/test/read-project-component.test.ts#FairyGUI-Editor samples preserve component root scroll/restrict attrs and loader/richtext display attrs',
 		edit: loaderBinding,
 		roundTrip: loaderBinding,
 		publish: loaderBinding,
+		test: 'packages/functions/test/unity-loader-rejection.integration.test.ts#Unity Loader source edit rejects an absent package without changing the input',
 	});
 	assert.deepEqual(Object.keys(source.read.fixturePins), ['FairyGUI-Editor']);
 });
