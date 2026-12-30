@@ -68,6 +68,22 @@ interface ResourceXmlAttrs extends XmlNode {
 	atlas?: string;
 }
 
+/** Check the descriptor structure before projection. Resource IDs and file ownership still need separate checks. */
+export function hasUnambiguousPackageResources(xml: string): boolean {
+	try {
+		assertWellFormedXml(xml);
+		const entries = parseXMLPreserveOrder(xml);
+		const roots = entries[0]?.['?xml'] ? entries.slice(1) : entries;
+		if (roots.length !== 1) return false;
+		const children = roots[0].packageDescription;
+		if (!Array.isArray(children)) return false;
+		const sections = children.filter((child) => Object.hasOwn(child, 'resources'));
+		return sections.length === 1 && Array.isArray(sections[0].resources);
+	} catch {
+		return false;
+	}
+}
+
 function readOrderedPackageResourceItems(
 	xmlContent: string,
 	ctx: ReaderContext,
@@ -136,6 +152,7 @@ export function linkPackageBranchItems(doc: Document): void {
 	}
 }
 
+/** @internal */
 export async function readPackageDescription(
 	fs: FileSystem,
 	ctx: ReaderContext,

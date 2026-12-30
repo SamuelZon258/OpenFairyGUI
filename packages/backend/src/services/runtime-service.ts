@@ -29,6 +29,7 @@ import type {
 	SessionCloseFailedError,
 } from '../runtime.js';
 import type { CacheService } from './cache-service.js';
+import { ComponentSaveImport, createComponentSaveBaseline } from './component-save-baseline.js';
 import { type BackendContext, type BackendSessionState, failure, success } from './context.js';
 import type { EventService } from './event-service.js';
 import type { SessionOperationQueue } from './session-operation-queue.js';
@@ -57,15 +58,16 @@ function createCapabilityUnavailableError(
 export function createProjectReaderFileSystem(
 	fileSystem: NonNullable<BackendContext['fileSystem']>,
 	projectRoot: string,
+	capture?: ComponentSaveImport,
 ): FileSystem {
 	const contained = async <T>(filePath: string, operation: () => Promise<T>): Promise<T> => {
-		await assertProjectPathContained(fileSystem, projectRoot, filePath);
+		await assertProjectPathContained(capture?.pathPolicy ?? fileSystem, projectRoot, filePath);
 		return operation();
 	};
 	return {
 		stat: (path) => contained(path, () => fileSystem.stat(path)),
 		readFile(filePath: string): Promise<string> {
-			return contained(filePath, () => fileSystem.readFile(filePath));
+			return contained(filePath, () => (capture ? capture.readFile(filePath) : fileSystem.readFile(filePath)));
 		},
 		readFileRaw(filePath: string): Promise<Uint8Array> {
 			return contained(filePath, () => fileSystem.readFileRaw(filePath));
@@ -80,7 +82,7 @@ export function createProjectReaderFileSystem(
 			await contained(dirPath, () => fileSystem.mkdir(dirPath, { recursive: true }));
 		},
 		readdir(dirPath: string): Promise<string[]> {
-			return contained(dirPath, () => fileSystem.readdir(dirPath));
+			return contained(dirPath, () => (capture ? capture.readdir(dirPath) : fileSystem.readdir(dirPath)));
 		},
 		async exists(filePath: string): Promise<boolean> {
 			try {
@@ -91,7 +93,7 @@ export function createProjectReaderFileSystem(
 			}
 		},
 		join(...paths: string[]): string {
-			return fileSystem.join(...paths);
+			return capture ? capture.join(...paths) : fileSystem.join(...paths);
 		},
 		dirname(filePath: string): string {
 			return fileSystem.dirname(filePath);
@@ -135,10 +137,12 @@ async function hasFullUamFidelity(
 	const sourceDirectories = new Set<string>();
 	const materializedDirectories = new Set<string>();
 	try {
+		// Materialization can throw synchronously. Do not leave a rejected writer outside Promise.all.
+		const materialized = materializeUamProject(project);
 		await Promise.all([
 			new ProjectWriter(createCaptureFileSystem(sourceFiles, sourceDirectories)).write(document, 'Project.fairy'),
 			new ProjectWriter(createCaptureFileSystem(materializedFiles, materializedDirectories)).write(
-				materializeUamProject(project),
+				materialized,
 				'Project.fairy',
 			),
 		]);
@@ -244,7 +248,10 @@ export class RuntimeService {
 					},
 				),
 			);
-			const reader = new ProjectReader(createProjectReaderFileSystem(fileSystem, canonicalProjectPath));
+			const capture = fileSystem.replaceComponentFile
+				? new ComponentSaveImport(fileSystem, fairyPath)
+				: undefined;
+			const reader = new ProjectReader(createProjectReaderFileSystem(fileSystem, canonicalProjectPath, capture));
 			const read = await reader.readDetailed(fairyPath, { hydrateResourceBytes: true });
 			if (!read.document) throw createProjectReadFailure(read.diagnostics[0]?.message);
 			const document = read.document;
@@ -272,6 +279,9 @@ export class RuntimeService {
 				lockHeld: true,
 				closed: false,
 			};
+			if (capture?.valid && sources) {
+				session.componentSaveBaseline = createComponentSaveBaseline(session, sources, capture.files);
+			}
 			reservation.commit(session);
 			this.cacheService.refreshSession(session);
 			this.eventService.emit({ kind: 'session.opened', sessionId, canonicalPathKey, revision: session.revision });

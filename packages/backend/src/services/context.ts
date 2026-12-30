@@ -7,6 +7,8 @@ import {
 	type BackendStage,
 } from '../contracts.js';
 import { enrichBackendDiagnostic } from '../diagnostics.js';
+import type { ComponentSaveBaseline } from './component-save-baseline.js';
+import type { ComponentSaveLedger } from './component-save-ledger.js';
 import type { SessionRegistry } from './session-registry.js';
 import type {
 	BackendCapabilities,
@@ -38,6 +40,8 @@ export interface BackendSessionState {
 		disguisedMove?: string;
 	};
 	unprovenScratchMoves?: boolean;
+	componentSaveBaseline?: ComponentSaveBaseline;
+	componentSaveLedger?: ComponentSaveLedger;
 	// Only an import or completed write establishes ownership, never an in-memory binding.
 	committedSources: WeakMap<BackendFileSystem, Map<string, import('@openfairygui/core/uam').ProjectSourceSnapshot>>;
 	readDiagnostics: import('@openfairygui/core').ProjectDiagnostic[];
