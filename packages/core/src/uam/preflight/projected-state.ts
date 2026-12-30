@@ -26,6 +26,7 @@ interface ProjectedResourceReferenceIssue {
 	key: string;
 	path: string;
 	message: string;
+	loaderUrl?: string;
 }
 
 function findUiResource(project: UamProject, value: string) {
@@ -80,6 +81,7 @@ function collectProjectedResourceReferenceIssues(
 		path: string,
 		value: unknown,
 		expectedKinds: readonly UamPackage['resources'][number]['kind'][],
+		isLoaderUrl = false,
 	) => {
 		// Non-string values are reported by model validation.
 		if (typeof value !== 'string' || !value.startsWith('ui://')) return;
@@ -90,6 +92,7 @@ function collectProjectedResourceReferenceIssues(
 			key,
 			path,
 			message: `Resource reference "${describeValue(value)}" must target ${expectedKinds.join(' or ')}.`,
+			loaderUrl: isLoaderUrl ? value : undefined,
 		});
 	};
 	const componentKinds = ['component'] as const;
@@ -202,7 +205,7 @@ function collectProjectedResourceReferenceIssues(
 					}
 				}
 				if (node.kind === 'loader' || node.kind === 'loader3D') {
-					pushMissingUi(`${nodeKey}/url`, `${nodePath}.url`, node.url, visualKinds);
+					pushMissingUi(`${nodeKey}/url`, `${nodePath}.url`, node.url, visualKinds, node.kind === 'loader');
 				}
 				if (node.kind === 'list' || node.kind === 'tree') {
 					const listRefs = [
@@ -404,14 +407,16 @@ function validateNewResourceReferenceIssues(
 	projected: UamProject,
 	issues: UamTransactionSupportIssue[],
 	renames: Extract<UamTransactionOperation, { kind: 'renameResource' }>[] = [],
+	scope: 'all' | 'loaderUrls' = 'all',
 ): void {
 	const original = normalizeUamProject(baseline);
 	const names = new Map<string, string>();
 	const remember = (key: string, _path: string, url: string) => names.set(key, url);
-	const baselineKeys = new Set(
-		collectProjectedResourceReferenceIssues(original, renames.length ? remember : undefined).map(
-			(issue) => issue.key,
-		),
+	const baselineIssues = new Map(
+		collectProjectedResourceReferenceIssues(original, renames.length ? remember : undefined).map((issue) => [
+			issue.key,
+			issue,
+		]),
 	);
 	function checkName(key: string, path: string, url: string) {
 		const slash = url.indexOf('/', 5);
@@ -441,7 +446,9 @@ function validateNewResourceReferenceIssues(
 		);
 	}
 	for (const issue of collectProjectedResourceReferenceIssues(projected, renames.length ? checkName : undefined)) {
-		if (!baselineKeys.has(issue.key))
+		if (scope === 'loaderUrls' && issue.loaderUrl === undefined) continue;
+		const previous = baselineIssues.get(issue.key);
+		if (!previous || previous.loaderUrl !== issue.loaderUrl)
 			pushSupportIssue(issues, 'invalid_resource_reference', issue.path, issue.message);
 	}
 }
@@ -495,6 +502,13 @@ export function validateProjectedState(
 		)
 	) {
 		validateNewResourceReferenceIssues(project, projected, issues);
+	} else if (
+		operations.some(
+			(operation) => operation.kind === 'setDisplayNodeProps' && operation.props.loaderProperties !== undefined,
+		)
+	) {
+		// A Loader snapshot must not opt unrelated property patches into full reference validation.
+		validateNewResourceReferenceIssues(project, projected, issues, [], 'loaderUrls');
 	}
 }
 
