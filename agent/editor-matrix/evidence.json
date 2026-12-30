@@ -410,8 +410,8 @@
   {
     "id": "transition.ease.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
-    "testRef": "packages/functions/test/intent-panel.test.ts#reward state and intro",
-    "reviewDigest": "47c6ecf2dd23335fba174b070b04e5c8717c259de48b24464cfdae3a23f220ee",
-    "reason": "核对入场动效的透明度和位移两条插值均为 QuadOut；不验证实际播放。"
+    "testRef": "packages/functions/test/intent-panel.test.ts#actual fps, rounded duration and partial track updates preserve other keys, labels and options",
+    "reviewDigest": "1422540f191652c7f5d1c56cd087a96958e8a2ffd8849f224531a2fdf9164f16",
+    "reason": "奖励面板已有的 intro 透明度插值经 updateTransition 改为 Linear 缓动，核对其余关键帧、标签和动效选项未变；不验证实际播放。"
   }
 ]

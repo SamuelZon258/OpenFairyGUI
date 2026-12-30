@@ -285,6 +285,39 @@ test('no borrowed evidence: exact target, publisher, action and axis; partial re
 	assert.deepEqual(matrices, before);
 });
 
+test('an empty matrix iterator cannot hide a required context', () => {
+	const input = { actions: [{ ...action, contexts: [unity] }] };
+	const matrices = [buildMatrix(input, [], unity)];
+	matrices[Symbol.iterator] = () => [][Symbol.iterator]();
+	assert.equal(releaseGaps(matrices, [unity]).length, 7);
+});
+
+test('an incomplete cell iterator cannot hide gaps in an otherwise intact matrix', () => {
+	const matrices = [buildMatrix(index, [], unity), buildMatrix(index, [], official)];
+	const { cells } = matrices[1];
+	Object.defineProperty(cells, Symbol.iterator, { value: () => [cells[0]][Symbol.iterator]() });
+	const gaps = releaseGaps(matrices, [unity, official]);
+	assert.equal(gaps.filter((cell) => cell.context.publisher === 'official').length, 7);
+});
+
+test('caller maps cannot substitute required contexts or shrink the inventory scope', () => {
+	const input = structuredClone(index);
+	const matrices = [buildMatrix(input, [], unity), buildMatrix(input, [], official)];
+	const duplicates = [unity, unity];
+	duplicates.map = (fn) => [unity, official].map(fn);
+	assert.throws(() => releaseGaps(matrices, duplicates));
+	Object.defineProperty(input.actions[0].contexts, 'map', { value: (fn) => [unity].map(fn) });
+	assert.throws(() => releaseGaps([matrices[0]], [unity]));
+});
+
+test('release gate requires dense indexed matrices and contexts, not inherited entries', () => {
+	const matrices = [buildMatrix(index, [], unity), buildMatrix(index, [], official)];
+	const required = [unity, official];
+	const inherited = (items) => Object.setPrototypeOf(new Array(items.length), items);
+	assert.throws(() => releaseGaps(inherited(matrices), required));
+	assert.throws(() => releaseGaps(matrices, inherited(required)));
+});
+
 test('release gate refuses missing, duplicate, foreign or incomplete matrices even if totals look complete', () => {
 	const make = () => buildReport(catalog(), []).matrices;
 	const matrices = make();
@@ -457,6 +490,10 @@ test('public regressions distinguish native edit, reread and package tests from 
 		assert.equal(record?.status, 'verified', `${id}/${axis}`);
 		assert.ok(record.testRef.startsWith(`packages/functions/test/${file}.test.ts#`));
 	}
+	assert.equal(
+		claim('Unity', 'transition.ease.set', 'edit').testRef,
+		'packages/functions/test/intent-panel.test.ts#actual fps, rounded duration and partial track updates preserve other keys, labels and options',
+	);
 	for (const target of ['CocosCreator', 'Layabox']) {
 		assert.equal(claim(target, 'publish.package.run', 'test').status, 'verified');
 		assert.equal(claim(target, 'publish.package.run', 'publish').status, 'partial');

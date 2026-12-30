@@ -175,15 +175,24 @@ const contextKey = ({ target, publisher }) => JSON.stringify([target, publisher]
 export function releaseGaps(matrices, requiredContexts) {
 	if (!Array.isArray(matrices) || !Array.isArray(requiredContexts) || !requiredContexts.length)
 		throw new Error('Missing required contexts or matrices');
-	const required = new Set(requiredContexts.map(contextKey));
-	if (required.size !== requiredContexts.length || matrices.length !== required.size)
-		throw new Error('Missing or duplicate required contexts or matrices');
-	const index = provenance.get(matrices[0]?.cells)?.index;
-	if (!index) throw new Error('Expected original buildMatrix results');
-	const scope = new Set(index.actions.flatMap((action) => action.contexts.map(contextKey)));
+	// Caller-supplied iterators and map methods must not select which entries count.
+	const count = requiredContexts.length;
+	if (matrices.length !== count) throw new Error('Missing or duplicate required contexts or matrices');
+	const required = new Set();
+	for (let i = 0; i < count; i++) {
+		if (!Object.hasOwn(requiredContexts, i)) throw new Error('Missing required context');
+		required.add(contextKey(requiredContexts[i]));
+	}
+	if (required.size !== count) throw new Error('Duplicate required contexts');
+	const first = Object.hasOwn(matrices, 0) && provenance.get(matrices[0]?.cells);
+	if (!first) throw new Error('Expected original buildMatrix results');
+	const { index } = first;
+	const scope = new Set(first.snapshot.actions.flatMap((action) => action.contexts.map(contextKey)));
 	if (!isDeepStrictEqual(required, scope)) throw new Error('Required contexts do not match the action inventory');
 	const byContext = new Map();
-	for (const { context, cells, totals, gaps } of matrices) {
+	for (let i = 0; i < count; i++) {
+		if (!Object.hasOwn(matrices, i)) throw new Error('Missing required matrix');
+		const { context, cells, totals, gaps } = matrices[i];
 		const origin = provenance.get(cells);
 		if (origin?.index !== index || !cells.length) throw new Error('Missing or foreign matrix cells');
 		const { snapshot, unreviewed } = origin;
@@ -199,7 +208,7 @@ export function releaseGaps(matrices, requiredContexts) {
 		)
 			throw new Error(`Duplicate, incomplete or changed matrix: ${name}`);
 		const missing = [];
-		for (const cell of cells) {
+		for (const cell of snapshot.matrix.cells) {
 			if (cell.status !== 'unverified' && unreviewed.has(key(cell.id, cell.context, cell.axis)))
 				missing.push({ ...cell, status: 'unverified', reason: reviewProblem });
 			else if (cell.status !== 'verified' && cell.status !== 'na') missing.push(cell);
@@ -209,5 +218,6 @@ export function releaseGaps(matrices, requiredContexts) {
 			missing.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
 		);
 	}
+	if (required.size) throw new Error('Missing required matrices');
 	return structuredClone([...byContext.keys()].sort().flatMap((name) => byContext.get(name)));
 }
