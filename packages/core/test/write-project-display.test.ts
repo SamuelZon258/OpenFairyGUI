@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { getFixtureProjectPath } from '@openfairygui/test-utils';
-import { Document, PropertyType } from '../src/index.js';
+import { Document, GLoader, PropertyType } from '../src/index.js';
 import { NodeIO } from '../src/node.js';
 
 const PROJECT_PATH = getFixtureProjectPath('FairyGUI-unity', 'UIProject/FairyGUI-Unity-Examples.fairy');
@@ -1118,7 +1118,13 @@ test('editor display list keeps loader3D tag and loader groups', async (t) => {
 	);
 	comp.addChild(doc.createGGroup('top').setId('n50').setXY(0, 0).setSize(10, 10));
 	comp.addChild(
-		doc.createGLoader('medal').setId('n86').setUrl('ui://rankover/medal').setGroup('n50').setXY(225, 0).setSize(89, 136),
+		doc
+			.createGLoader('medal')
+			.setId('n86')
+			.setUrl('ui://rankover/medal')
+			.setGroup('n50')
+			.setXY(225, 0)
+			.setSize(89, 136),
 	);
 	pkg.addResource(comp);
 
@@ -1136,6 +1142,7 @@ test('editor display list keeps loader3D tag and loader groups', async (t) => {
 
 		const restored = (await io.readProject(outFairy)).getRoot().listPackages()[0]!.listComponents()[0]!;
 		const loader = restored.listChildren().find((child) => child.getId() === 'n86');
+		if (!(loader instanceof GLoader)) throw new Error('Expected n86 to be a GLoader');
 		t.is(loader?.getGroup(), 'n50');
 	} finally {
 		await fs.rm(tmpDir, { recursive: true, force: true });

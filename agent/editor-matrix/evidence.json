@@ -294,42 +294,42 @@
     "id": "component.mask.reverse", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "5a65456370cc4ee579812381bacdc8061c265761af583d34fcf9605d77cecfef",
+    "reviewDigest": "ed279dda112bbd4c0222adc4e6124f2a6ac7fb76133bfcdbca72af20979de198",
     "reason": "从临时 Unity 工程读取 Demo/Panel，断言 getReversedMask() 为 true，getMask() 为 n0。"
   },
   {
     "id": "component.mask.reverse", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "8496c1936e36cd7da696828a8e9119d6b4f74e0bf49870a083d63b428877bf92",
+    "reviewDigest": "26f2e87d1252b32f29cd0c431beed5fcb939f654bde48c862844f10dcc239862",
     "reason": "组件指定图片子项 n0 并设置反转，写盘并通过 NodeIO 重读后反转标志仍为 true；不涉及渲染。"
   },
   {
     "id": "component.mask.reverse", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "f57eccc8395ce4808ab6b7d71fdb77bb00fde8ff0b9830407b5ebda0a0b4725e",
+    "reviewDigest": "1a76073a6c3b0c3f397a7907a0969d83238f5f236840e4a4ab5fd6b982a8eb71",
     "reason": "测试单独断言反转布尔值为真，并分别核对遮罩 ID n0 和命中来源 n1。"
   },
   {
     "id": "component.mask.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "bf68945075666de662b51d75ba382b00a05c4845fbcd31e49736a0bb593929dd",
+    "reviewDigest": "ef3fb720d419b2e6ea1e6c2ac617f5a7e3cda6ce3866537bfaba964c78b463d3",
     "reason": "重读 Demo/Panel 时 getMask() 为 n0，与同一组件 getHitTest() 的 n1 区分。"
   },
   {
     "id": "component.mask.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "3e73221ab9540154c90bf47a8644865ced723d222730ecb6f04ce985f2520f3f",
+    "reviewDigest": "00d612bf9b0a1e740c181442c3687831400612b687af39fabf2c8c750af2698c",
     "reason": "Panel 以自身的图片子项 n0 作遮罩，另设 n1 为命中来源。写出临时工程并重读后遮罩 ID 仍为 n0。"
   },
   {
     "id": "component.mask.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "75b7712c7efb89a426d46ab22184b89c85554790a84d065702a6830f3de9afd1",
+    "reviewDigest": "eaea0fe6c31f4149b7880af268faad2887278b511c32e0a9dfb74655439f84c2",
     "reason": "断言重开后的 Panel 将本组件图片子项 n0 用作遮罩，区别于命中来源 n1；未验证跨组件引用拒绝。"
   },
   {
@@ -1067,7 +1067,7 @@
     "id": "image.instance.fill", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "4682bf8c7495b4d4769fa11f041c4a9154d43712b0b99a1c0f2e738fe2f93f7d",
+    "reviewDigest": "69947cc36c2fa3fdb45836a2303840d9383422e48c3c155a51d0a3ae59f22b1c",
     "reason": "从 Unity 工程回读 Panel 的图片 n1，核对 fillMethod=5（径向 360°），不是 Loader 的缩放属性。"
   },
   {
@@ -1088,14 +1088,14 @@
     "id": "image.instance.fill", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "bcd962c258875592154ec40c88693729f3f43aa19b44e02d95fb003d09fbe187",
+    "reviewDigest": "f3eaea7d6416fa035cb5b89fe0eab35f9eefce0ff7d8baf8cdee10c913bce1b1",
     "reason": "按子节点 ID n1 断言图片的 getFillMethod() 为 5，同时核对起点、方向和填充量。"
   },
   {
     "id": "image.instance.fillAmount", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "0bece4e4e73637501527026f5e594ac509dfcfd174657d7f9d00156581cdef32",
+    "reviewDigest": "e473d98d5c65efaedad33d2f289abebe6ead0453db59596289af456af1ceeae5",
     "reason": "回读 Panel/n1 的径向填充图片，直接核对 getFillAmount()=0.35，而非透明度。"
   },
   {
@@ -1116,35 +1116,35 @@
     "id": "image.instance.fillAmount", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "17160b8e58f582c50579d9fa3a7cb6535b03a9b89f6dcace7f2678b0f375e169",
+    "reviewDigest": "d20d431c652e832d890837dc26cbea43cfbc803179bb9fbc5c22a3bdb63ebc0b",
     "reason": "在填充方式为 5 的图片上独立断言 getFillAmount() 为 0.35，避免只改变 alpha。"
   },
   {
     "id": "image.instance.fillDirection", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "745cd8a41e430543da642704ca74f37a6dd1adf77df428086ceb0c0bec3f7473",
+    "reviewDigest": "c2989a30e49d1890ad46e2fd30d6339658b0fd3f014213165be467fc20d59283",
     "reason": "回读 Unity 工程中 fillMethod=5 的图片 n1，确认 getFillClockwise() 为 false。"
   },
   {
     "id": "image.instance.fillDirection", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "337b078a5a0d5cc0ee4bfe0025a69d9cf0a7c65b86d254bac7cded4a97c0e9c0",
+    "reviewDigest": "a801c7b16548d4da898e452200732461b89dfee99522a0dc315411f12d250d07",
     "reason": "为图片设置径向 360° 逆时针填充，写出并重读 Panel，核对 n1 的 fillMethod=5、fillClockwise=false。"
   },
   {
     "id": "image.instance.fillDirection", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "fb177d16bfa5118a6ba5fed7d266082736ad00a9e38674c462dd9136ab4b73d6",
+    "reviewDigest": "5eed118333070d9907982af9a004080fe3c63d5458a5515d5f5346d93f3df123",
     "reason": "同一图片同时断言径向方式 5 和方向 false，能发现逆时针被读成顺时针。"
   },
   {
     "id": "image.instance.fillOrigin", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "7b781be7417eba109c87eaa53b8d71ac70251c77b71ae2de4d5bb3e36c47636d",
+    "reviewDigest": "042f5cbcc3fd7ddcf68c4c1a662f07712b25ac344d31a7eb02c4486f69e2406a",
     "reason": "在 Panel 的径向填充图片 n1 上读取并核对 fillOrigin=2。"
   },
   {
@@ -1165,7 +1165,7 @@
     "id": "image.instance.fillOrigin", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: component scrollpane/mask/hittest and image fill attrs survive write→read",
-    "reviewDigest": "71da6a38f45ce899d7ec39a926e1f3fe39b28388266dbe8406305e621e01e13b",
+    "reviewDigest": "dc0b6db774f1290532746434474fe69eefd4bbc748c68a871c82472037b766fd",
     "reason": "在径向 360° 的 n1 上断言 getFillOrigin() 为 2，不能用相反的起点 3 代替。"
   },
   {
@@ -1259,98 +1259,98 @@
     "id": "input.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
-    "reviewDigest": "7808a0ef9b8792fb428135bad1b51d4bbf746cbf712e70e61b5d4ea5fab474e4",
+    "reviewDigest": "0ac6923d7e27388c33c983404fa8ec18f4148fe335fee300982a585b88d900c5",
     "reason": "重开 Unity 工程后按 n1 读取输入专属的提示 Search here、限制 A-Z 和最大长度 24；普通静态文本没有这些输入属性。"
   },
   {
     "id": "input.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
-    "reviewDigest": "b86b12aede48072e0879cc9b5b19bcf9ff7fdf8084be047c460d096356a019b4",
+    "reviewDigest": "374487c89685d409c090a7981a933f42593a050daa2ee14b7fa3c00c23a673f4",
     "reason": "核对同一 text 标签含 input=\"true\" 和空正文，再按 n1 核对输入框专属属性；只写普通静态文本不能通过。"
   },
   {
     "id": "input.prompt.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
-    "reviewDigest": "232a72bdd56def5371db996de2589d3e8e260efb1c43cac6d488c143683d58c8",
+    "reviewDigest": "ec0e060ce733bc9490e808aa2f23eb0825052615ba5e8bb8cb13da3ef7d2da67",
     "reason": "重读 CanonicalAttrs 的输入框 n1，分别断言 getPromptText() 为 Search here、getText() 为空串，提示未充当输入内容。"
   },
   {
     "id": "input.prompt.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
-    "reviewDigest": "99edbdbda235c1c784db278c5dd57e7bd6c6a36b57ab7d1eb953a674fad0f518",
+    "reviewDigest": "1e07c2e100bf884b25050dc3c5a7bd375f32db5d5c2da0f58ccbe4b7f11500ae",
     "reason": "空输入框 n1 写出 prompt=\"Search here\" 与空 text，不写 promptText 属性；从工程重新读取后提示和正文仍分别为 Search here 和空串。"
   },
   {
     "id": "input.prompt.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
-    "reviewDigest": "47693a6a6204e2e0b9c2fa6d5e19b392d9edc957d2877350d26252c925e594c1",
+    "reviewDigest": "51cd95d5ade46feedc3350de3beb3872a87d4b5b7ac55899cbd7da5703d61f74",
     "reason": "同时检查 prompt 的规范拼写、input=\"true\" 标签的空 text 以及 n1 重读后的提示与正文，能检出提示误写成实际值。"
   },
   {
     "id": "input.restrict.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
-    "reviewDigest": "8836cc336f21b02bb8c813e794490571def34b50b6c293bf1af1231b6843b98e",
+    "reviewDigest": "9e0ef11f75b139ffb492d8de451892e5acfe3d0517aa79ce431057d6031a3598",
     "reason": "按 n1 读取输入框的非空字符限制 A-Z，另查 maxLength=24 和 keyboardType=2；只验证限制表达式。"
   },
   {
     "id": "input.restrict.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
-    "reviewDigest": "3ffcdf9addb0e9a0f916597a6d74bc3157169e6dbaba4bbfdfbbb4c05d7ea2f6",
+    "reviewDigest": "41ded831d3c56325c999e5db5847fcfb60877fa022a686e18b9c63138e3afe13",
     "reason": "Unity 输入框 n1 配置 A-Z，写入临时工程再从磁盘读取后 getRestrict() 仍为 A-Z；未模拟按键或判断运行时过滤。"
   },
   {
     "id": "list.item.title", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
-    "reviewDigest": "5cab4b4a68b7c02ec00019e55f2489f0dbe8ca2d68bed5c558b4547f33ca2fb7",
+    "reviewDigest": "86ea28978a139b68e59de547cf0b72ddbdfbfe4d70e935a2c0dc34a40d235a04",
     "reason": "读取 Unity 工程中 Lists/n0 的两个静态项，分别核对 itemA 的标题 A 和选中标题 A*、itemB 的标题 B 和空选中标题。"
   },
   {
     "id": "list.item.title", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
-    "reviewDigest": "17ece60dc3ccc3b58a24f35f73a4772768c48e1e7cbe73e41a0ef2ac3bf7428f",
+    "reviewDigest": "3fd79a3cbd57da7217375f70de9c49245c17663ec56b3c28a661d6aa874a8b9a",
     "reason": "将两个静态项写入 Unity 工程并重读，逐项比较名称、标题、选中标题和其余项属性；未验证修改模板或单项编辑。"
   },
   {
     "id": "list.layout.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
-    "reviewDigest": "428dcd8ecabf4dda7e58857ff5df744a1b3f3daad512c810c4857d419e15686b",
+    "reviewDigest": "991d97cd38db404a9a5f29b30908118e569509331a366f7439cd869c7e42b81e",
     "reason": "从 Unity 工程读回含两项的分页列表，核对布局值 4、行距 6、列距 8、行数 5 和列数 3。"
   },
   {
     "id": "list.layout.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
-    "reviewDigest": "517a81bcaa478781e35102310fb98ca6a1f4a26e8e31ceea8b0d85fdc402a86a",
+    "reviewDigest": "81e235aec7f65c29408013647689e773a5a60e89005d55b61d87f3b142016e14",
     "reason": "写出两项分页列表，检查 XML 中 lineItemCount 为 3、lineItemCount2 为 5，重读后核对列数 3、行数 5 及布局和间距。"
   },
   {
     "id": "list.layout.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
-    "reviewDigest": "207a4901311df6df7e27e805d9c7d96cee6eb6cbb44357a0af0b0f8e5186c195",
+    "reviewDigest": "e25a05a423279942e7c65bbb4eb1a9a191e96a208a1a1fb2da081945aa77d7c0",
     "reason": "用不同的行列数和间距校验两项分页列表，分别核对 XML 的两个计数字段和重读的行列属性，防止行列方向颠倒。"
   },
   {
     "id": "list.selection.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
-    "reviewDigest": "5091d9fa6e51c5b21adacdd51c3492c2b1db685e7da3c3425112f1a9935c8a8c",
+    "reviewDigest": "47a3519c2a0f950b8e18076304da8a0721907b1a3fe4069852a75cf58409b355",
     "reason": "在 Unity 临时工程中读回含两个静态项的列表，核对非默认选择模式 Multiple（1）。"
   },
   {
     "id": "list.selection.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: list scroll attrs and static items survive write→read",
-    "reviewDigest": "b5c86cd76b3012d63c0a528cf2c656f0c09848fd945f40764089769faff9fc48",
+    "reviewDigest": "b9b4d03ac4f3d59744f6cc9640332a91eb4280956270ff6fdf9efcbed72cc5d6",
     "reason": "写出选择模式为 Multiple（1）的两项列表，再从工程读取并检查模式及两项内容；不验证切换单选后的运行时选中状态。"
   },
   {
@@ -2203,14 +2203,14 @@
     "id": "richText.create", "context": {"target": "Unity", "publisher": "native"}, "axis": "test", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#writer: uses canonical XML attr names for component root, loader, text nodes, loader3D, group, and list nodes",
-    "reviewDigest": "1e2234d5882ed3e79be8d6cbd8584aefa0d4686755c52827799eb4eed6162dd9",
+    "reviewDigest": "aa9196b47d3828df92ccd94fa2019e2ad5260caa588802d4d929420d208b327a",
     "reason": "检查 CanonicalAttrs.xml 中确有 richtext 标签，同时匹配该标签上的 autoClearText 和显示属性；只写带 UBB 的普通 text 标签不能通过。"
   },
   {
     "id": "text.autoSize.set", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "partial",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: text shadow attrs survive write→read",
-    "reviewDigest": "96c226830cfbd5c14376f36d34140665ec1f70a59c416451aad8fd2353d50ac8",
+    "reviewDigest": "75b8ac2e8ed904f4aaac09ec34890a165e8e2ac4732fbf6ed6dc1ecdc42b68eb",
     "reason": "重读普通文本 n0 的 autoSize 为 4，并非对齐字段；未构造已确认溢出的文本。"
   },
   {
@@ -2660,7 +2660,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
-    "reviewDigest": "a92394ac353c7b25eb4dea8213437aa410dfe33763c4108eeca86f6e8bffc657",
+    "reviewDigest": "0bf5e51e6696da8eaa5d27c9d4b66f4a2f540720f42551e62c66f9d4cab9f127",
     "reason": "重读 TreeView/Main 中的 tree，核对类型 G_TREE、treeView=true 和含两组父子项的列表。"
   },
   {
@@ -2668,7 +2668,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
-    "reviewDigest": "e4cbaa58f7e3e3096bfb41045e65d423a4ebf3100bec145bf80ac83faa03e061",
+    "reviewDigest": "929f8a0879d99ea3d03f13fb421089094ace2cbf0a4ef4d23ae2e7bb8f45b08c",
     "reason": "将公开 Unity 工程另存后重读，确认 tree 仍是启用树模式的 G_TREE，两个根目录分别保留四个和一个子项，未平铺。"
   },
   {
@@ -2676,7 +2676,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
-    "reviewDigest": "00f510ecaad91d86555cdd55af17f0da07b9b2ae627f00d46ba6ecf7f7ea8417",
+    "reviewDigest": "820698850872d7d87c996bd2a029593a92038756301c4fed8f5ce03a0ff7728b",
     "reason": "断言 treeView=true、根节点仅有 Folder 1 和 Folder 2，收起后只列两个目录，排除七项平铺。"
   },
   {
@@ -2684,7 +2684,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
-    "reviewDigest": "e806550f5c0fd5515a3fc52841d775aa09eb7fa3b98c9884537b3d2ecbad9d76",
+    "reviewDigest": "218b10fcd89d84a70472d6397d667a587cf112c96af5de1c46f89fc6ea10dea9",
     "reason": "从重读的两层 tree 读取缩进 15，同时断言模板含名为 indent 的子节点；不验证显示位置。"
   },
   {
@@ -2692,7 +2692,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
-    "reviewDigest": "5743008502cc000e23c5ddbb1478dcf60114646765fe502f3d4ac8cf1007a68a",
+    "reviewDigest": "538617579368b58001cb23047b12edfd48b9e8505e70e22a5b1aadb799294d0b",
     "reason": "公开 Unity 工程的两层树另存重读后，getIndent() 仍为非默认值 15，七项层级保持；仅核对工程属性。"
   },
   {
@@ -2700,7 +2700,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
-    "reviewDigest": "9fdf2ba12acb16856c1c9127e2a3cdd3853d3a0c7566f5d0c30b4d244022ccb1",
+    "reviewDigest": "4b57faeab55f925bd0c371c26b5e68ddf1718fc34abb25670f8380267f93bcdb",
     "reason": "对两层树断言缩进值 15 和模板中的 indent 节点，未比较各层的实际横向位置。"
   },
   {
@@ -2708,7 +2708,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
-    "reviewDigest": "9d1148d4697df8cfc5d77b86413fdb022dd1e78041987d75f13b4fcc941e3b03",
+    "reviewDigest": "c35c3fb9fc4c97b8dbfba9163c33ecf51629e65b5429bdafe4e6d83c5854b65f",
     "reason": "读取 tree 七个静态项的标题、层级与目录标记，逐项核对层级序列 0、1、1、1、1、0、1。"
   },
   {
@@ -2716,7 +2716,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
-    "reviewDigest": "698b57d22298a4b9681d9f42848f9737050c223cc1d1a5d45792a02959863b20",
+    "reviewDigest": "6836cd2349601b5347ee4c8a220e01fabf8232487dc032364d87d8c8472c67b4",
     "reason": "核对另存 XML 的两个 level=0 目录与 level=1 叶项，重读后比较全部七项并按父级核对两组子项。"
   },
   {
@@ -2724,7 +2724,7 @@
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},
     "testRef": "packages/core/test/write-project-display.test.ts#round-trip: tree view list attrs and static item hierarchy survive write→read",
-    "reviewDigest": "96a8bddcd8577e7f7bac9c8fcafb0fff103934f5efcaeb98648163cc4d551091",
+    "reviewDigest": "c7f7f6ecd24bc0a5e3e8c76cfa02d76bb6e2775a65bf0e360ce7999eb8f33ae1",
     "reason": "校验两个同名 Leaf 1 分属 Folder 1 和 Folder 2；选中索引 6 时展开的父项索引仅为 5。"
   }
 ]

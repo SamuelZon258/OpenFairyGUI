@@ -442,7 +442,6 @@ export async function writeComponent(
 		});
 	}
 
-
 	const xmlObj = {
 		'?xml': { '@_version': '1.0', '@_encoding': 'utf-8' },
 		component: compNode,
