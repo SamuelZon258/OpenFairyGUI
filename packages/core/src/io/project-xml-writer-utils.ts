@@ -12,7 +12,15 @@ export const EXTENSION_PROTOCOL_MAP = {
 } as const;
 
 export function formatButtonDownEffectValue(value: number): string {
-	return value.toFixed(2);
+	const fixed = value.toFixed(2);
+	if (Number(fixed) === value) return fixed;
+
+	// Keep tiny values in decimal notation without rounding away significant digits.
+	const decimal = String(value);
+	const [mantissa, exponent] = decimal.split('e-');
+	if (exponent === undefined) return decimal;
+	const digits = mantissa.replace('-', '').replace('.', '');
+	return `${value < 0 ? '-' : ''}0.${'0'.repeat(Number(exponent) - 1)}${digits}`;
 }
 
 const INT32_MIN = -2_147_483_648;
