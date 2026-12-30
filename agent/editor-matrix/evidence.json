@@ -99,6 +99,34 @@
     "reason": "读取 Unity Basics/Button9 的 Look Gear，断言缓动开启、类型为 5、时长为 0.5。"
   },
   {
+    "id": "history.redo", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-history.integration.test.ts#recover reapplies the latest Unity source commit once and rejects stale redo after a new edit",
+    "reviewDigest": "0d5dfdc48b747cd50e7a2e9c13df2d3c9cc60224eff30a7fa5dfea138cf15d51",
+    "reason": "仅重做工程日志中刚撤销的单组件提交。观察到一次 Details.xml 替换；同 ID 立即重试成功但未再写入，撤销后另行提交则拒绝旧重做。不是逐文档重做。"
+  },
+  {
+    "id": "history.redo", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-history.integration.test.ts#recover reapplies the latest Unity source commit once and rejects stale redo after a new edit",
+    "reviewDigest": "af4c2fddd85f50d37a7c6b7b1948787b99c08672aaa417959db633363571ed98",
+    "reason": "重做工程最近撤销的提交及立即重试后均逐文件核对字节，重开工程确认 Details 标题恢复为 Breakdown、Panel 仍为 Reward；未验证独立文档历史。"
+  },
+  {
+    "id": "history.undo", "context": {"target": "Unity", "publisher": "native"}, "axis": "edit", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-history.integration.test.ts#recover undoes only the latest Unity source commit, not a selected earlier document",
+    "reviewDigest": "12c59277fc41f089d0c1b6f893f329081bc256a1dcda0e7e36ec37eac6e43d40",
+    "reason": "仅能按工程提交顺序撤销：拒绝跳过 Details 单独撤销较早的 Panel 编辑，撤销最新单组件提交只还原 Details 标题。"
+  },
+  {
+    "id": "history.undo", "context": {"target": "Unity", "publisher": "native"}, "axis": "roundTrip", "status": "partial",
+    "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
+    "testRef": "packages/backend/test/unity-history.integration.test.ts#recover undoes only the latest Unity source commit, not a selected earlier document",
+    "reviewDigest": "e1d665bf3f00fb86a352e678ed3344f8d3dc707d9cf2a918046ecf396cd8312d",
+    "reason": "撤销工程最新提交后逐文件核对字节，重开工程按 ID 确认 Details 标题回到 Info、Panel 仍为 Reward；不代表逐文档撤销。"
+  },
+  {
     "id": "image.quality.mode", "context": {"target": "Unity", "publisher": "native"}, "axis": "read", "status": "verified",
     "sourceVersion": "6.1.4;FairyGUI-Editor@1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f",
     "fixturePins": {"FairyGUI-Editor": "1eab9445dd8e73c716f8a5f71c27dcbca7b4b68f", "FairyGUI-unity": "8cc8f214cca79685532eef13372d0a4f74acdf08"},

@@ -18,17 +18,19 @@ From the repository root, run `pnpm refs:verify`, then `node scripts/editor-matr
 
 | Target / publisher | Applicable cells | Verified | Gaps (including partial) | Partial |
 |---|---:|---:|---:|---:|
-| Unity / `native` | 1960 | 53 | 1907 | 3 |
+| Unity / `native` | 1960 | 53 | 1907 | 7 |
 | Unity / `official` | 1960 | 0 | 1960 | 0 |
 | Layabox / `native` | 21 | 1 | 20 | 3 |
 | CocosCreator / `native` | 14 | 1 | 13 | 2 |
-| Total | 3955 | 55 | 3900 | 8 |
+| Total | 3955 | 55 | 3900 | 12 |
 
 In a temporary Unity-format project, a test uses `replaceResourceBytes` to replace one PNG of the same dimensions, retaining its ID and path. It checks the originals after a staged write failure, retries the save, compares every file byte for byte and reopens the project.
 
 For `project.saveAll`, a Unity/native test edits two component documents separately in one session. Files stay unchanged until one `saveSession` call. The test independently rereads both new titles from disk and compares every file byte for byte: only those two titles change, leaving a third component intact. A separate test fails the second edited component’s staging write. The original files stay intact and both edits remain pending. This verifies read, edit, save and reread, and automated tests only.
 
 Neither saving all documents nor isolating two project sessions proves `project.save`. Saving the current document remains unverified. A test must edit two documents in one project, save and independently reread just one, and preserve both the other document’s pending edit and its original file bytes.
+
+For `history.undo` and `history.redo`, only edit and save-and-reread have partial Unity/native evidence. Tests use `runAuthoring` in `save` mode to commit title changes to two components in sequence. `recover` undoes and redoes the second project commit. Byte comparisons and fresh project reads confirm the first edit survives. It cannot undo the first commit while leaving the second in place, so this does not establish per-document history. An immediate redo retry with the same ID succeeds without another write. A new commit after undo invalidates that redo. Both operations refuse to overwrite a manual change to the target file.
 
 Public fixtures check controller, per-page text and entrance easing edits on the reward panel. The new popup test saves and rereads the nine-slice grid, single-page title color and entrance/exit timelines. The selected-package tests reread Layabox `Basic.fui` and parse the cross-package dependency in CocosCreator `Main.bin`. Neither proves unrelated packages were untouched, so publication remains partial. These tests do not establish engine visuals, clicks or results for another publisher.
 

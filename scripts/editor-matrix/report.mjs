@@ -102,6 +102,16 @@ const owners = {
 			'packages/backend/test/authoring-draft.integration.test.ts',
 		],
 	},
+	commitHistory: {
+		plan: 'P3',
+		files: [
+			'packages/backend/src/node.ts',
+			'packages/backend/src/services/commit-journal.ts',
+			'packages/backend/src/services/commit-storage.ts',
+			'packages/backend/test/unity-history.integration.test.ts',
+			'packages/backend/test/commit-journal.integration.test.ts',
+		],
+	},
 	native: {
 		plan: 'P3',
 		files: [
@@ -154,7 +164,8 @@ const owners = {
 function ownerFor({ id, axis, context }, domain) {
 	if (axis === 'preview' || id.startsWith('preview.') || id === 'sound.preview') return 'preview';
 	if (axis === 'publish' || id.startsWith('publish.')) return context.publisher;
-	if (axis === 'agent' || id.startsWith('history.')) return 'draft';
+	if (id === 'history.undo' || id === 'history.redo') return 'commitHistory';
+	if (axis === 'agent') return 'draft';
 	if (id === 'project.save' || id === 'project.saveAll') return 'projectPersistence';
 	if (id === 'resource.update.single') return 'resourceReplacement';
 	if (id.startsWith('recipe.')) return 'recipes';

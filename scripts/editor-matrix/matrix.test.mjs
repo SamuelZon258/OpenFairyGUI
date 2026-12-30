@@ -517,6 +517,44 @@ test('save and single replacement gaps route to persistence and the binary trans
 	}
 });
 
+test('history gaps point to project journal recovery without replacing publisher or preview owners', () => {
+	const actions = readJson(path.join(ROOT, 'agent/editor-matrix/actions.json'));
+	const { worklist } = buildReport({ actions, pins: {}, unmapped: [] }, []);
+	for (const lane of [worklist.public, worklist.authorizationRequired]) {
+		for (const gap of lane.gaps.filter(({ id }) => id === 'history.undo' || id === 'history.redo')) {
+			if (gap.axis === 'publish') assert.equal(gap.owner, lane.publisher);
+			else if (gap.axis === 'preview') assert.equal(gap.owner, 'preview');
+			else {
+				const owner = worklist.owners[gap.owner];
+				assert.equal(owner.plan, 'P3', `${gap.id}/${gap.axis} routed to ${gap.owner}`);
+				assert.ok(owner.files.includes('packages/backend/src/services/commit-journal.ts'));
+				assert.ok(owner.files.includes('packages/backend/test/unity-history.integration.test.ts'));
+			}
+		}
+	}
+});
+
+test('Unity native project journal evidence leaves both document history actions partial', () => {
+	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
+	const file = 'packages/backend/test/unity-history.integration.test.ts';
+	for (const [id, title] of [
+		['history.undo', 'recover undoes only the latest Unity source commit, not a selected earlier document'],
+		[
+			'history.redo',
+			'recover reapplies the latest Unity source commit once and rejects stale redo after a new edit',
+		],
+	]) {
+		const claims = evidence.filter((record) => record.id === id);
+		assert.deepEqual(claims.map((record) => record.axis).sort(), ['edit', 'roundTrip'], id);
+		for (const claim of claims) {
+			assert.deepEqual(claim.context, unity);
+			assert.equal(claim.status, 'partial');
+			assert.equal(claim.testRef, `${file}#${title}`);
+			assert.equal(claim.reviewDigest, reviewDigest(claim));
+		}
+	}
+});
+
 test('saving a project session does not prove selective document save within one Unity project', () => {
 	const evidence = readJson(path.join(ROOT, 'agent/editor-matrix/evidence.json'));
 	const axes = ['read', 'edit', 'roundTrip', 'test'];
