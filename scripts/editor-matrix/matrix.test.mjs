@@ -285,6 +285,18 @@ test('no borrowed evidence: exact target, publisher, action and axis; partial re
 	assert.deepEqual(matrices, before);
 });
 
+test('a changing required-context count cannot skip matrix validation', () => {
+	let reads = 0;
+	const required = new Proxy([unity], {
+		get(target, key, receiver) {
+			if (key === 'length') return ++reads === 1 ? 1 : 0;
+			return Reflect.get(target, key, receiver);
+		},
+	});
+	assert.throws(() => releaseGaps([], required));
+	assert.equal(reads, 1);
+});
+
 test('an empty matrix iterator cannot hide a required context', () => {
 	const input = { actions: [{ ...action, contexts: [unity] }] };
 	const matrices = [buildMatrix(input, [], unity)];

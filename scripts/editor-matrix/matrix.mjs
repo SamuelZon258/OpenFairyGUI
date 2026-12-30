@@ -173,11 +173,12 @@ const contextKey = ({ target, publisher }) => JSON.stringify([target, publisher]
 
 /** Only current, intact buildMatrix results from the same trusted inventory may supply a denominator. */
 export function releaseGaps(matrices, requiredContexts) {
-	if (!Array.isArray(matrices) || !Array.isArray(requiredContexts) || !requiredContexts.length)
+	if (!Array.isArray(matrices) || !Array.isArray(requiredContexts))
 		throw new Error('Missing required contexts or matrices');
 	// Caller-supplied iterators and map methods must not select which entries count.
 	const count = requiredContexts.length;
-	if (matrices.length !== count) throw new Error('Missing or duplicate required contexts or matrices');
+	if (!Number.isSafeInteger(count) || count < 1 || matrices.length !== count)
+		throw new Error('Missing or duplicate required contexts or matrices');
 	const required = new Set();
 	for (let i = 0; i < count; i++) {
 		if (!Object.hasOwn(requiredContexts, i)) throw new Error('Missing required context');
@@ -223,6 +224,6 @@ export function releaseGaps(matrices, requiredContexts) {
 			missing.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
 		);
 	}
-	if (required.size) throw new Error('Missing required matrices');
+	if (!index || required.size) throw new Error('Missing required matrices');
 	return structuredClone([...byContext.keys()].sort().flatMap((name) => byContext.get(name)));
 }
