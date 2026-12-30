@@ -1,6 +1,6 @@
 # 可运行示例与消费者验证
 
-七个 Node 示例和一个浏览器存储示例只使用安装后的公开包，不依赖仓库源码别名或测试工具包。把仓库的 `examples/` 目录复制到仓库外，在复制后的目录执行：
+八个 Node 示例和一个浏览器存储示例只使用安装后的公开包，不依赖仓库源码别名或测试工具包。把仓库的 `examples/` 目录复制到仓库外，在复制后的目录执行：
 
 ```bash
 npm install
@@ -11,9 +11,16 @@ node mcp-stdio-client/index.mjs
 node reward-panel-states/index.mjs
 node reward-panel-layout/index.mjs
 node reward-card-generation/index.mjs
+node reward-popup/index.mjs
 ```
 
-不传参数时会创建独立的临时工程，并在 JSON 输出中给出 `projectPath`；文件保留供检查。前两个示例也可传入 `.fairy` 路径。第二个示例会修改传入的工程，且要求 `Main/MainView/title` 结构，请只对工程副本执行。第三、第五至第七个命令只创建自己的示例，不接受用户目录覆盖；验证当前分支未发布的代码请用下方 `pack:check`，不能把 registry 版本当作当前源码。
+不传参数时会创建独立的临时工程，并在 JSON 输出中给出 `projectPath`；文件保留供检查。前两个示例也可传入 `.fairy` 路径。第二个示例会修改传入的工程，且要求 `Main/MainView/title` 结构，请只对工程副本执行。第三、第五至第八个命令只创建自己的示例，不接受用户目录覆盖；验证当前分支未发布的代码请用下方 `pack:check`，不能把 registry 版本当作当前源码。
+
+## 奖励弹窗
+
+`node reward-popup/index.mjs` 创建临时 Unity 格式工程，包含合成 PNG 和一个可复用按钮。准备本地项目图片后，确认 80×60 边框的 `[8,6,12,4]` 边距，同批暂存导出的弹窗与九宫格。`projectPath` 指向**草稿**，不是正式提交。见[宿主绑定](./contracts.md#奖励弹窗预设)。
+
+消费者检查宽 300 的面板内三格 X 为 38、118、198，核对三页原生绑定、进退场各 0.4 秒的首尾值及重放文件字节不变。另一次人工调位到 X 97 后只将已领取页标题改为 `#888888`，回读并比较整个模型，再回读无插件的原生 `.bytes`。这些检查不验证真实点击、画面、官方发布器、代码生成或正式提交。
 
 ## 三状态奖励面板
 
@@ -220,7 +227,7 @@ pnpm pack:check --artifacts .release
 - 用五个本地 tarball 安装生产依赖，并将内部包依赖固定到这些 tarball；禁止 workspace link，清除环境中的 Node loader/源码解析配置。
 - 按真实 `exports` 检查打包文件、ESM import、CJS require、Node/Web 入口；Worker 单独作为浏览器入口，不在 Node 主线程导入。
 - 验证安装后的 CLI/bin、版本、inspect/validate JSON，以及 MCP stdio initialize 和工具发现。
-- 运行本页七个 Node 示例（包括真实 stdio 客户端），检查读/预演不写盘、保存后只改变预期字段与对应 XML、无新增无关文件、会话锁释放、stale revision 被拒绝；A/B/C 额外执行上述 SDK/MCP 完整语义、文件、发布动画及生成组件引用比较。单字段编辑示例的验证失败和暂存写入失败须保留 revision、dirty、诊断及锁，原文件不变；故障解除后用同一会话明确保存并回读。
+- 运行本页八个 Node 示例（包括真实 stdio 客户端），检查读/预演不写盘、保存后只改变预期字段与对应 XML、无新增无关文件、会话锁释放、stale revision 被拒绝；A/B/C 额外执行上述 SDK/MCP 完整语义、文件、发布动画及生成组件引用比较。单字段编辑示例的验证失败和暂存写入失败须保留 revision、dirty、诊断及锁，原文件不变；故障解除后用同一会话明确保存并回读。
 - 发布示例额外核对实际 manifest/文件字节长度、二进制组件与跨包引用、图集红蓝 RGBA 像素、恢复后素材与工程验证；损坏图集下强制恢复失败须保留完整旧目录。发布/恢复真实 Agent 任务使用独立受限宿主，见[评测指南](./agent-evaluations.md)。
 - 生产运行通过后，再声明并安装锁定版本的 TypeScript、Node 类型、esbuild 和 Playwright，严格编译 `.mts`/`.cts` 消费者，不启用 `skipLibCheck` 或源码 alias；浏览器/Worker 无 Node external 打包后，执行上述真实 Chromium 页面验证。
 

@@ -18,13 +18,8 @@ export function placeChildren(
 	nodes: UamDisplayNode[],
 	existing: boolean,
 	inheritedAnchor?: UamPoint,
+	originalSize?: UamSize,
 ) {
-	const { layout } = child;
-	if (!layout) return;
-	const horizontal = layout.axis === 'row';
-	const dimension = horizontal ? 'width' : 'height';
-	const type = (horizontal ? row : column)[layout.anchor];
-	const responsive = layout.mode === 'responsive';
 	const unsupported = () =>
 		plan.blockers.push(
 			blocker(
@@ -33,7 +28,35 @@ export function placeChildren(
 				'Use fixed resource dimensions and integer pixel positions after applying any inherited anchor pivot.',
 			),
 		);
+	const { layout, initial } = child;
+	if (initial) {
+		const size = initial.size ?? originalSize ?? nodes[0]!.size;
+		const position = initial.position && {
+			x: initial.position.x + size.width * (inheritedAnchor?.x ?? 0),
+			y: initial.position.y + size.height * (inheritedAnchor?.y ?? 0),
+		};
+		if (position && (!pixel(position.x) || !pixel(position.y))) return unsupported();
+		if (!existing)
+			for (const node of nodes) {
+				if (initial.size) node.size = { ...size };
+				if (position) node.position = { ...position };
+			}
+		return;
+	}
+	if (!layout) return;
+	const horizontal = layout.axis === 'row';
+	const dimension = horizontal ? 'width' : 'height';
+	const type = (horizontal ? row : column)[layout.anchor];
+	const responsive = layout.mode === 'responsive';
 	if (!pixel(layout.gap) || !pixel(parent[dimension]) || parent[dimension] <= 0) return unsupported();
+	const cross = layout.crossOffset ?? 0;
+	if (
+		existing &&
+		inheritedAnchor &&
+		originalSize &&
+		!pixel(cross + (horizontal ? originalSize.height * inheritedAnchor.y : originalSize.width * inheritedAnchor.x))
+	)
+		return unsupported();
 	if (existing) {
 		for (const node of nodes) {
 			const relation = node.relations[0];
@@ -63,8 +86,8 @@ export function placeChildren(
 		const offset = origin + index * (length + layout.gap);
 		// With no instance pivot override, Unity retains the component's pivot. XY is then
 		// the anchor position, not the requested top-left edge, including on the cross axis.
-		const x = (horizontal ? offset : 0) + node.size.width * (inheritedAnchor?.x ?? 0);
-		const y = (horizontal ? 0 : offset) + node.size.height * (inheritedAnchor?.y ?? 0);
+		const x = (horizontal ? offset : cross) + node.size.width * (inheritedAnchor?.x ?? 0);
+		const y = (horizontal ? cross : offset) + node.size.height * (inheritedAnchor?.y ?? 0);
 		if (!pixel(x) || !pixel(y)) return unsupported();
 		node.position = { x, y };
 		if (responsive) node.relations.push({ targetNodeId: '', type, usePercent: false });

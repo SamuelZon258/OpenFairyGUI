@@ -1,7 +1,7 @@
 {
   "editorVersion": "6.1.4",
   "editorVersionBasis": "docs/superpowers/specs/2026-12-29-headless-authoring-design.md §9：仅指定盘点基线。固定 UI、插件 API 和配对样例与该编辑器版本的对应关系未验证。",
-  "sourceVersionBasis": "公开 fixture 的 source 首段是来源名，修订取 inspectReferences 的对应 gitlink；动作版本由盘点基线和关联来源修订组成。仅来自设计 §9 的候选项以仓库相对路径标识，candidate@ 仅表示需求来源。manual 为仓库内参考，officialManuals 为官方手册补充核对，unversioned 表示未注明编辑器版本，均不证明 6.1.4 行为。",
+  "sourceVersionBasis": "公开 fixture 的 source 首段是来源名，修订取 inspectReferences 的对应 gitlink；动作版本由盘点基线和关联来源修订组成。仅来自设计 §4.1 或 §9 的候选项以仓库相对路径标识，candidate@ 仅表示需求来源。manual 为仓库内参考，officialManuals 为官方手册补充核对，unversioned 表示未注明编辑器版本，均不证明 6.1.4 行为。",
   "scope": "逐文件核对 Builder 下的 XML；图标、贴图和动画素材不是操作入口。静态入口、API 和反例均不是验证结果；映射不表示动作穷尽。",
   "officialManuals": [
     {"url": "https://fairygui.com/docs/editor/", "section": "编辑器使用基础 → 资源库 → 一般操作", "version": "unversioned", "actionIds": ["resource.refresh", "resource.move.withinPackage", "resource.move.crossPackage"], "note": "可拖入素材或放入包目录后刷新导入；跨文件夹或包拖动时保持引用。"},
@@ -469,6 +469,10 @@
     {"source": "FairyGUI-unity/UIProject/assets/Basics/package.xml", "anchor": "id=\"9leh0eyf\"", "actionIds": ["publish.package.run"]},
     {"source": "FairyGUI-unity/UIProject/assets/Basics/package.xml", "anchor": "scale9grid=\"12,7,61,14\"", "actionIds": ["image.scale9.set"]},
     {"source": "FairyGUI-unity/UIProject/assets/Basics/package.xml", "anchor": "scale=\"tile\"", "actionIds": ["image.tile.set"]},
+    {"source": "docs/superpowers/specs/2026-12-29-headless-authoring-design.md", "anchor": "布局修复", "actionIds": ["recipe.align.repair"], "sourceGap": {"status": "unverified", "reason": "设计 §4.1 的高级预设候选，要求走 compileIntent。未验证完整操作、公共影响与回读，不以单项能力代替。"}},
+    {"source": "docs/superpowers/specs/2026-12-29-headless-authoring-design.md", "anchor": "从图片建按钮", "actionIds": ["recipe.button.fromImage"], "sourceGap": {"status": "unverified", "reason": "设计 §4.1 的高级预设候选，要求走 compileIntent。未验证完整操作、公共影响与回读，不以单项能力代替。"}},
+    {"source": "docs/superpowers/specs/2026-12-29-headless-authoring-design.md", "anchor": "重复资源合并", "actionIds": ["recipe.duplicate.merge"], "sourceGap": {"status": "unverified", "reason": "设计 §4.1 的高级预设候选，要求走 compileIntent。未验证完整操作、公共影响与回读，不以单项能力代替。"}},
+    {"source": "docs/superpowers/specs/2026-12-29-headless-authoring-design.md", "anchor": "批量换肤", "actionIds": ["recipe.skin.batch"], "sourceGap": {"status": "unverified", "reason": "设计 §4.1 的高级预设候选，要求走 compileIntent。未验证完整操作、公共影响与回读，不以单项能力代替。"}},
     {"source": "docs/superpowers/specs/2026-12-29-headless-authoring-design.md", "anchor": "批量导入更新", "actionIds": ["resource.update.batch"], "sourceGap": {"status": "unverified", "reason": "仅为设计 §9 的盘点候选。已核对的官方手册章节和固定 UI 未确认批量更新入口；公开 API 仅见单资源更新，不能据此推断批量行为。"}}
   ]
 }

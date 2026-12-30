@@ -1218,6 +1218,30 @@
     "operations": ["updateProjectSettings"], "defaultEvidence": "docs/editor-publish-settings.md#默认值：includeHighResolution=0，6.1.4 未验证", "counterexample": "配置 2x 却输出 3x"
   },
   {
+    "id": "recipe.align.repair", "domain": "component", "verb": "修复", "subject": "选中对象的对齐偏差", "sourceVersion": "6.1.4",
+    "preconditions": ["已确认对齐参照与保留的约束"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "覆盖人工位置或破坏关联"
+  },
+  {
+    "id": "recipe.button.fromImage", "domain": "component", "verb": "创建", "subject": "以指定图片为背景的按钮", "sourceVersion": "6.1.4",
+    "preconditions": ["已批准图片与按钮交互规格"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "仅创建普通组件或替换了共享图片"
+  },
+  {
+    "id": "recipe.duplicate.merge", "domain": "project", "verb": "合并", "subject": "重复资源并迁移所有引用", "sourceVersion": "6.1.4",
+    "preconditions": ["已确认保留身份、引用闭包与外部影响"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "仅按外观合并或留下悬空引用"
+  },
+  {
+    "id": "recipe.skin.batch", "domain": "component", "verb": "替换", "subject": "选定实例的皮肤", "sourceVersion": "6.1.4",
+    "preconditions": ["已明确实例范围与替代资源"],
+    "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],
+    "operations": [], "defaultEvidence": "未验证", "counterexample": "未确认影响便修改公共定义"
+  },
+  {
     "id": "relation.add", "domain": "component", "verb": "添加", "subject": "元件关联", "sourceVersion": "6.1.4",
     "preconditions": ["有目标对象"],
     "contexts": [{"target": "Unity", "publisher": "native"}, {"target": "Unity", "publisher": "official"}],

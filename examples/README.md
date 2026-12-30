@@ -10,6 +10,7 @@ node node-inspect-validate/index.mjs
 node revision-checked-edit-save/index.mjs
 node publish-restore/index.mjs
 node mcp-stdio-client/index.mjs
+node reward-popup/index.mjs
 ```
 
 With no arguments, each command creates its own small project in the system temporary directory and prints its path. The files are kept so you can inspect them. / 不传参数时，每个命令会新建独立的临时工程并打印路径，保留文件供检查。
@@ -34,4 +35,5 @@ For the current checkout, run `pnpm pack:check` from the repository root. It cop
 - [Reward panel states / 奖励面板状态](./reward-panel-states/index.mjs): controller pages and conditional display.
 - [Reward layout / 奖励面板布局](./reward-panel-layout/index.mjs): layout and entrance animation.
 - [Reward cards / 奖励卡片生成](./reward-card-generation/index.mjs): generate repeated components.
+- [Reward popup / 奖励弹窗](./reward-popup/index.mjs): prepare synthetic project images and stage one exported three-state popup and its grid. `projectPath` is a draft, not a commit or visual verification. / 准备合成项目图片，同批暂存导出的三态弹窗与九宫格；`projectPath` 是草稿，不代表正式提交或视觉验收。
 - [Browser storage / 浏览器存储](./browser-project-storage/serve.mjs): serve the browser OPFS example locally.

@@ -269,23 +269,42 @@ for (const existing of [false, true])
 		refuse(t, project, { ...request, states: { s: { p: { '@mark.title': 'oops' } } } }, 'invalid_property');
 	});
 
-test('existing-root new alias transition checked against actual Core preflight; blockers are scoped and atomic', (t) => {
+test('existing-root alias transition sees only an earlier attachment in the same scope and can be undone', async (t) => {
 	const project = fixture(true);
-	const child: Child = { kind: 'text', name: 'mark' };
-	const added = compileIntent(project, { component, children: [child] });
-	const next = apply(t, project, { component, children: [child] });
-	const transition = compileIntent(next, { component, transitions: { blink: { ...fade, target: 'mark' } } });
-	const issues = validateTransactionSupport(project, [...added.operations, ...transition.operations]);
-	t.true(issues.some((i) => i.code === 'invalid_display_node_selector'));
-	const plan = refuse(
-		t,
-		project,
-		{ ...popup, transitions: { blink: { ...fade, target: '@mark' } } },
-		'unsupported_operation_batch',
-	);
-	t.true(plan.blockers.some((b) => b.target.includes('@mark')));
-	const ok = { ...popup, transitions: { blink: { ...fade, target: 'title' } } };
-	replay(t, apply(t, project, ok), ok);
+	const request: AuthorRequest = {
+		component,
+		patch: [{ kind: 'insert', target: 'title', child: { name: 'mark', kind: 'text' } }],
+		transitions: { blink: { ...fade, target: '@mark' } },
+	};
+	const [attach, transition] = compileIntent(project, request).operations;
+	const next = apply(t, project, request);
+	if (attach?.kind !== 'attachDisplayNode' || transition?.kind !== 'addTransition') return t.fail();
+	const { saved } = await reopen(t, next);
+	t.is(panel(saved).transitions[0].items[0].targetNodeId, attach.node.id);
+	replay(t, saved, request);
+	const detach = {
+		kind: 'detachDisplayNode' as const,
+		selector: { ...attach.selector, displayNodeId: attach.node.id },
+	};
+	for (const ops of [
+		[transition, attach],
+		[attach, detach, transition],
+		[attach, transition, detach],
+		[attach, { ...transition, selector: { ...transition.selector, componentResourceId: 'cell' } }],
+	]) {
+		t.true(validateTransactionSupport(project, ops).some((i) => i.code === 'invalid_display_node_selector'));
+		t.throws(() => applyUamTransaction(project, ops));
+	}
+	const undo = applyUamTransaction(next, [{ kind: 'removeTransition', selector: transition.selector }, detach]);
+	t.deepEqual(panel(undo), panel(project));
+	const updated = apply(t, next, {
+		component,
+		children: [{ kind: 'text', name: 'other' }],
+		transitions: { blink: { ...fade, target: '@other' } },
+	});
+	t.is(panel(updated).transitions[0].items.at(-1)?.targetNodeId, panel(updated).displayList.at(-1)?.id);
+	const conflict = { ...popup, transitions: { blink: { ...fade, target: '@claim' } } };
+	refuse(t, project, conflict, 'gear_conflict');
 });
 
 test('shared scale9 snapshot and instance tint are distinct, XML matches pinned Builder highlight_border and replays', async (t) => {
@@ -311,7 +330,7 @@ test('shared scale9 snapshot and instance tint are distinct, XML matches pinned 
 	t.deepEqual(image(tint), image(saved));
 });
 
-test('invalid or missing image data and unbatchable root edits fail atomically; preconfigured image succeeds', (t) => {
+test('new root and approved image grid apply and undo atomically; missing data and wider batches fail', (t) => {
 	const project = fixture(true);
 	for (const patch of [
 		{ ...grid, tiles: ['corner'] },
@@ -323,7 +342,23 @@ test('invalid or missing image data and unbatchable root edits fail atomically; 
 	refuse(t, project, { component, patch: [grid] });
 	const fresh = fixture();
 	const request = { ...popup, patch: [grid] };
-	refuse(t, fresh, request, 'unsupported_operation_batch');
+	const result = apply(t, fresh, request);
+	const [add, set] = compileIntent(fresh, request).operations;
+	if (add?.kind !== 'addComponent' || set?.kind !== 'setImageResourceProps') return t.fail();
+	t.deepEqual(image(result).image.scale9Grid, [4, 4, 7, 7]);
+	replay(t, result, request);
+	const undo = applyUamTransaction(result, [
+		{ ...set, props: image(fresh).image },
+		{ kind: 'removeComponent', selector: { ...add.selector, componentResourceId: add.component.id } },
+	]);
+	t.deepEqual(undo, applyUamTransaction(fresh, []));
+	t.throws(() => applyUamTransaction(fresh, [add, { ...set, selector: { ...set.selector, resourceId: 'missing' } }]));
+	t.true(
+		validateTransactionSupport(fresh, [add, set, { kind: 'addBranch', branch: 'night' }]).some(
+			(i) => i.code === 'unsupported_operation_batch',
+		),
+	);
+	refuse(t, fresh, { ...popup, patch: [{ ...grid, scope: 'instance' }] }, 'instance_scope');
 	Object.assign(image(fresh).image, { scaleOption: 1, scale9Grid: [4, 4, 7, 7], tileGridIndice: 15 });
 	replay(t, apply(t, fresh, request), request);
 });
@@ -1119,4 +1154,44 @@ test('mixed alias dependencies preserve declared sibling groups through reopen a
 	const list = panel(saved).displayList;
 	list.splice(3, 0, ...list.splice(1, 1));
 	refuse(t, saved, input, 'intent_conflict');
+});
+
+test('creation-only initial and crossOffset account for pivots and preserve manual geometry on replay', async (t) => {
+	const project = fixture();
+	const source = definition(project, 'Cell');
+	source.properties.pivotAsAnchor = true;
+	source.properties.pivot = { x: 0.5, y: 0.25 };
+	const initial = { position: { x: 10, y: 12 }, size: { width: 80, height: 40 } };
+	const child: Child = { kind: 'component', name: 'single', resource: 'Main/Cell', initial };
+	const request: AuthorRequest = {
+		...row,
+		children: [child, { ...cell, layout: { ...cell.layout!, crossOffset: 20 } }],
+	};
+	const { saved } = await reopen(t, apply(t, project, request));
+	t.deepEqual(
+		panel(saved).displayList.map((n) => n.position),
+		[
+			{ x: 50, y: 22 },
+			{ x: 70, y: 36 },
+			{ x: 150, y: 36 },
+			{ x: 230, y: 36 },
+		],
+	);
+	const manual = apply(t, saved, {
+		component,
+		patch: [
+			{ kind: 'set', target: 'single', props: { position: { x: 97, y: 98 }, size: { width: 66, height: 70 } } },
+		],
+	});
+	replay(t, manual, request);
+	for (const invalid of [
+		{ layout: cell.layout },
+		{ initial: { position: { x: 1.5, y: 0 } } },
+		{ initial: { size: { width: 0, height: 4 } } },
+		{ initial: { position: { x: 2147483647, y: 10 } } },
+		{ initial: { size: { width: 80, height: 41 }, position: { x: 10, y: 12 } } },
+	])
+		refuse(t, manual, { component, children: [{ ...child, ...invalid }] });
+	for (const crossOffset of [0.5, 2147483648, NaN])
+		refuse(t, manual, { component, children: [{ ...cell, layout: { ...cell.layout!, crossOffset } }] });
 });

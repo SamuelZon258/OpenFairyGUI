@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { rewardPopupSmoke } from './reward-popup.mjs';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -1273,6 +1274,7 @@ export async function runtimeSmoke() {
 	await hostCompositionSmoke();
 	// Execute the documented no-argument commands too; keep their generated projects inside this consumer.
 	await rewardPanelSmoke();
+	await rewardPopupSmoke(await import('./examples/reward-popup/index.mjs'), root);
 	for (const name of [
 		'node-inspect-validate',
 		'revision-checked-edit-save',
@@ -1281,6 +1283,7 @@ export async function runtimeSmoke() {
 		'reward-panel-states',
 		'reward-panel-layout',
 		'reward-card-generation',
+		'reward-popup',
 	]) {
 		const output = execFileSync(process.execPath, [`examples/${name}/index.mjs`], {
 			cwd: root,

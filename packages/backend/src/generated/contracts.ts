@@ -33971,7 +33971,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					"type": "string"
 				},
 				"create": {
-					"$ref": "#/$defs/__type_66d6bb72d1"
+					"$ref": "#/$defs/__type_faa304c87d"
 				},
 				"mode": {
 					"enum": [
@@ -34008,11 +34008,14 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"__type_66d6bb72d1": {
+		"__type_faa304c87d": {
 			"type": "object",
 			"properties": {
 				"size": {
 					"$ref": "#/$defs/Shape_76e2e81993"
+				},
+				"exported": {
+					"$ref": "#/$defs/Shape_6b49a92435"
 				}
 			},
 			"required": [
@@ -34062,6 +34065,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				},
 				"layout": {
 					"$ref": "#/$defs/Shape_3ac2268992"
+				},
+				"initial": {
+					"$ref": "#/$defs/__type_83db61ac51"
 				}
 			},
 			"required": [
@@ -34073,14 +34079,14 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 		"Shape_3ac2268992": {
 			"anyOf": [
 				{
-					"$ref": "#/$defs/Shape_84535ee258"
+					"$ref": "#/$defs/Shape_b988d79ac2"
 				},
 				{
-					"$ref": "#/$defs/Shape_8318a82ae9"
+					"$ref": "#/$defs/Shape_8e59bfe37b"
 				}
 			]
 		},
-		"Shape_84535ee258": {
+		"Shape_b988d79ac2": {
 			"type": "object",
 			"properties": {
 				"axis": {
@@ -34097,6 +34103,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 					]
 				},
 				"gap": {
+					"type": "number"
+				},
+				"crossOffset": {
 					"type": "number"
 				},
 				"mode": {
@@ -34112,7 +34121,7 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			],
 			"additionalProperties": false
 		},
-		"Shape_8318a82ae9": {
+		"Shape_8e59bfe37b": {
 			"type": "object",
 			"properties": {
 				"axis": {
@@ -34131,6 +34140,9 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"gap": {
 					"type": "number"
 				},
+				"crossOffset": {
+					"type": "number"
+				},
 				"mode": {
 					"type": "string",
 					"const": "responsive"
@@ -34141,6 +34153,51 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 				"anchor",
 				"gap",
 				"mode"
+			],
+			"additionalProperties": false
+		},
+		"__type_83db61ac51": {
+			"type": "object",
+			"properties": {
+				"position": {
+					"$ref": "#/$defs/__type_4b84b3d539"
+				},
+				"size": {
+					"$ref": "#/$defs/__type_38742680c1"
+				}
+			},
+			"required": [],
+			"additionalProperties": false
+		},
+		"__type_4b84b3d539": {
+			"type": "object",
+			"properties": {
+				"x": {
+					"type": "number"
+				},
+				"y": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"x",
+				"y"
+			],
+			"additionalProperties": false
+		},
+		"__type_38742680c1": {
+			"type": "object",
+			"properties": {
+				"width": {
+					"type": "number"
+				},
+				"height": {
+					"type": "number"
+				}
+			},
+			"required": [
+				"width",
+				"height"
 			],
 			"additionalProperties": false
 		},
@@ -35482,5 +35539,5 @@ export const CONTRACT_SNAPSHOT: ContractSnapshot = {
 			}
 		}
 	],
-	"digest": "d417ab61172d8e62febf74145c333d91b9221ee18d247f816f3db129ee7264df"
+	"digest": "d4bde6e8ee83037c12cc678863c2abf51f5e443cbb174738be4636c742a5af19"
 };

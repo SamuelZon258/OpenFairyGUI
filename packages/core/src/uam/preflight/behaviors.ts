@@ -16,7 +16,7 @@ import type {
 	UamTransactionSupportIssue,
 	UpdateGearOperation,
 } from '../transaction-contracts.js';
-import { findComponentSpec, findDisplayNodeSpec } from '../transaction-shared.js';
+import { findComponentSpec, findDisplayNodeSpec, isDisplayListRewriteOperation } from '../transaction-shared.js';
 import { isValidUamXYGearValue } from '../validate.js';
 import { pushSupportIssue, validateTouchedDisplayNodeKind } from './support.js';
 import { describeValue } from './values.js';
@@ -45,7 +45,7 @@ function validateControllerActionTargets(
 	}
 }
 
-function validateTransitionTargets(
+export function validateTransitionTargets(
 	project: UamProject,
 	selector: UamComponentSelector,
 	transition: UamComponentModel['transitions'][number],
@@ -639,6 +639,8 @@ export function validateBehaviorOperation(
 		case 'addTransition':
 		case 'updateTransition':
 			validateTransitionPayload(operation.selector, operation.transition, operationPath, issues, operation.kind);
+			// Mixed batches check the target at this operation in the sequential display projection.
+			if (operations.some(isDisplayListRewriteOperation)) break;
 			validateTransitionTargets(
 				project,
 				operation.selector,

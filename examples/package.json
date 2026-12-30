@@ -6,6 +6,7 @@
     "inspect": "node node-inspect-validate/index.mjs",
     "edit": "node revision-checked-edit-save/index.mjs",
     "reward": "node reward-panel-states/index.mjs",
+    "reward-popup": "node reward-popup/index.mjs",
     "reward-layout": "node reward-panel-layout/index.mjs",
     "reward-cards": "node reward-card-generation/index.mjs",
     "publish": "node publish-restore/index.mjs",
@@ -16,6 +17,7 @@
     "esbuild": "0.21.5"
   },
   "dependencies": {
+    "sharp": "0.34.5",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "@openfairygui/core": "0.7.0",
     "@openfairygui/functions": "0.7.0",

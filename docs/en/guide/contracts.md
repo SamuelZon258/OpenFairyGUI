@@ -61,6 +61,15 @@ In the same instance of `@openfairygui/backend/node`, register a `DesignSource` 
 - Each asset alias prefers project, design slice, designated library, generation, then placeholder. Ties require explicit selection. Project sources require a bound project host, the original query and an explicit `{key, identity}`. `shared: false` is not mutation authority. A confined `acquire` returns versioned RGBA8. Dimensions and pixel SHA-256 are checked; only generated content and placeholders may pin the first acquired digest. Placeholders stay labeled, not treated as final assets.
 - `blocked` returns no partial layers or assets. On `prepared`, `layer.asset` matches `assets[].ref`; assets contain only an opaque reference, digest, dimensions and source. Hosts can recheck and copy pixels via `readPreparedAsset(ref, designHost)`. The memory stage holds at most 16 MiB per batch and 16 batches totaling at most 32 MiB of pixels per host. Eviction, renewed authorization or process exit requires fresh preparation. CLI handles cannot be read directly in another process. Preparation does not edit, save or grant subsequent use or publication rights.
 
+### Reward popup preset
+
+`composePopup(layers, assets, index)` in the Functions root returns `{request, blockers}`. Do not submit a blocked request. This preset accepts one confirmed base-branch root at `(0,0)` and six direct children in project pixels (confidence `1`). The host, **not** the provider, adds `root.popup: PopupBinding` after successful preparation:
+
+- `packageId` and `name` select a root-folder component. Confirm an existing plain component with `resourceId`. For a populated one, supply `childIds` keyed by `background`, `slot1` through `slot3`, `claimButton`, `claimedMark`; identity, references and relative drawing order must agree. `roles` maps those roles (ordered `slots` tuple) to distinct layer IDs. Use one full background, three centered, equally spaced instances of one slot image, a Common Button with a direct `title` text field, and a mark image. The button layer supplies `style.color` (`#RRGGBB`) and optional Claimable text. Other styles need a different intent.
+- `button` and each `images[].reuse` carry the exact query and current `{key, identity}`. The host binds each project-image offer to its prepared `ref` and pixel `digest`; opaque handles alone cannot prove identity. `suggestScale9` takes row-major RGBA8. It only suggests left/top/right/bottom insets for one opaque, solid center (at least 2×2) with unique boundaries. `null` requires review. `grid` must separately confirm the background `identity`, `ref`, `digest`, approved insets and `scope: 'resource'` for center tiling. An unresolved scope returns a candidate, not permission to write. Audit shared and external impact and revalidate the actual source, prepared handles, exact selections and grants before use and commit.
+- `create.exported` is opt-in via the host's `exported` flag. Omission preserves defaults; an explicit mismatch blocks rather than changing an existing export. Account for public API impact when planning publication. For resource-backed children, `initial.position` (top-left) and/or `initial.size` (positive) are creation-only and exclusive with `layout`. `layout.crossOffset` sets the initial row Y or column X. Use integer pixels; inherited anchor pivots are included in stored positions. Replaying declarations keeps manual geometry. An explicit `set` still edits saved fields.
+- Use `compileIntent` with the full current project for `states.rewardState.Claimed['claimButton.titleColor']`. It emits a native instance Color Gear change, not a shared button edit. Check that the intended controller and page already exist for a local edit; do not resubmit a full preset to change one field. The [example](./examples.md#reward-popup) distinguishes staged, native and runtime evidence.
+
 ## Isolated authoring contract
 
 `intent` is the request data from the [CLI example](./getting-started.md). The Node host configures allowed roots, separate private storage and an authorization version. Update `permissionId` whenever permission changes. Use an absolute `privateRoot` with an existing trusted parent. The host owns ACLs and retention. On POSIX an existing store must belong to the current user and deny group/other permissions. Links, overlapping storage and known session locks block staging.
@@ -196,7 +205,7 @@ A preview reserves no revision and does not guarantee later apply/save or public
 The tables summarize top-level parameters only; read schemas for nested fields and concrete results. SHA-256 identifies generated contract content, not a package version.
 
 <!-- contracts:start -->
-SHA-256: `d417ab61172d8e62febf74145c333d91b9221ee18d247f816f3db129ee7264df`
+SHA-256: `d4bde6e8ee83037c12cc678863c2abf51f5e443cbb174738be4636c742a5af19`
 
 | Operation | Parameters (`?` = optional) |
 |---|---|

@@ -84,10 +84,12 @@ export function behaviorContext(component: UamComponentModel, scope: UamComponen
 function checkBehaviorOwnership(component: UamComponentModel, plan: EditPlan) {
 	const look = new Set<string>();
 	const text = new Set<string>();
+	const color = new Set<string>();
 	const alpha = new Set<string>();
 	for (const operation of plan.operations) {
 		if (operation.kind === 'addGear' || operation.kind === 'updateGear') {
 			if (operation.gear.kind === 'look') look.add(operation.selector.displayNodeId);
+			if (operation.gear.kind === 'color') color.add(operation.selector.displayNodeId);
 			if (operation.gear.kind === 'text') text.add(operation.selector.displayNodeId);
 		}
 		if (operation.kind !== 'addTransition' && operation.kind !== 'updateTransition') continue;
@@ -102,11 +104,12 @@ function checkBehaviorOwnership(component: UamComponentModel, plan: EditPlan) {
 		const node = component.displayList.find((n) => n.id === id);
 		if (look.has(id) || node?.gears.some((g) => g.kind === 'look')) conflicts.add(`#${id}.alpha`);
 	}
-	if (look.size || text.size)
+	if (look.size || text.size || color.size)
 		for (const transition of component.transitions) {
 			for (const { actionType, targetNodeId: id } of transition.items) {
 				if (actionType === TransitionActionType.Alpha && look.has(id)) conflicts.add(`#${id}.alpha`);
 				if (actionType === TransitionActionType.Rotation && look.has(id)) conflicts.add(`#${id}.rotation`);
+				if (actionType === TransitionActionType.Color && color.has(id)) conflicts.add(`#${id}.color`);
 				if (actionType === TransitionActionType.Text && text.has(id)) conflicts.add(`#${id}.text`);
 			}
 		}
@@ -257,4 +260,22 @@ export function nativeMember(
 		source = componentDefinition(project, pkg.id, child);
 	}
 	return false;
+}
+
+/** GButton forwards Color to its title. Require a direct text owner without competing color writers. */
+export function supportsTitleColor(resource?: UamResource) {
+	if (resource?.kind !== 'component' || resource.component.properties.extensionType !== 'Button') return false;
+	const { displayList, transitions } = resource.component;
+	const titles = displayList.filter((n) => n.name === 'title');
+	const title = titles[0];
+	return (
+		titles.length === 1 &&
+		title.kind === 'text' &&
+		!!title.id &&
+		displayList.filter((n) => n.id === title.id).length === 1 &&
+		!title.gears.some((g) => g.kind === 'color') &&
+		!transitions.some((tr) =>
+			tr.items.some((item) => item.targetNodeId === title.id && item.actionType === TransitionActionType.Color),
+		)
+	);
 }

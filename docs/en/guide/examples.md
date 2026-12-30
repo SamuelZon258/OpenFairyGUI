@@ -1,6 +1,6 @@
 # Runnable examples and consumer verification
 
-The seven Node examples and one browser-storage example use installed public packages, not source aliases or test utilities. Copy the repository's `examples/` directory outside the checkout and run inside that copy:
+The eight Node examples and one browser-storage example use installed public packages, not source aliases or test utilities. Copy the repository's `examples/` directory outside the checkout and run inside that copy:
 
 ```bash
 npm install
@@ -11,9 +11,16 @@ node mcp-stdio-client/index.mjs
 node reward-panel-states/index.mjs
 node reward-panel-layout/index.mjs
 node reward-card-generation/index.mjs
+node reward-popup/index.mjs
 ```
 
-Without arguments, each command creates a separate temporary project and prints `projectPath` in its JSON output. Files remain available for inspection. The first two accept a `.fairy` path; the second modifies it and expects `Main/MainView/title`, so use a copy. The third and fifth through seventh commands create only their own examples and accept no user-directory override. Use `pack:check` below for unpublished branch changes; registry packages do not represent the current checkout.
+Without arguments, each command creates a separate temporary project and prints `projectPath` in its JSON output. Files remain available for inspection. The first two accept a `.fairy` path; the second modifies it and expects `Main/MainView/title`, so use a copy. The third and fifth through eighth commands create only their own examples and accept no user-directory override. Use `pack:check` below for unpublished branch changes; registry packages do not represent the current checkout.
+
+## Reward popup
+
+`node reward-popup/index.mjs` creates a temporary Unity-format source with synthetic PNGs and one reusable button. It prepares local project images, confirms the 80×60 frame's `[8,6,12,4]` insets and stages an exported popup and grid in one batch. `projectPath` points to the **draft**, not a formal commit. See the [host binding](./contracts.md#reward-popup-preset).
+
+The consumer checks slots at X 38, 118 and 198 in a 300-wide panel, the three native page bindings, both 0.4 s transitions and byte-stable replay. After a separate manual move to X 97, it changes only the Claimed title color to `#888888`, reopens and compares the model, then reads back plugin-free native `.bytes` files. These checks do not verify physical clicks, rendered frames, the official publisher, code generation or a production commit.
 
 ## Three-state reward panel
 
@@ -220,7 +227,7 @@ Checks run in a fresh directory outside the checkout:
 - Install production dependencies from the five local tarballs, overriding internal package resolutions to those same files; disallow workspace links and clear ambient Node loader/source-resolution settings.
 - Inspect actual `exports`, packed files, ESM imports, CJS requires, and Node/Web entrypoints. The Worker is a separate browser entry, not imported in the Node main thread.
 - Verify installed CLI/bin mappings, versions, inspect/validate JSON, and MCP stdio initialization and tool discovery.
-- Execute all seven Node examples, including the real stdio client, and assert read-only inspection/preview, the requested semantic edits and corresponding XML changes only, no unrelated new files, released session locks, and rejected stale revisions. Tasks A/B/C additionally run the SDK/MCP full-model, file, published-animation, and generated-reference comparisons above. Failed validation or staged writes in the single-field editing example must preserve the revision, dirty state, diagnostics, lock and original files; explicit recovery saves and rereads the same session after the fault is resolved.
+- Execute all eight Node examples, including the real stdio client, and assert read-only inspection/preview, the requested semantic edits and corresponding XML changes only, no unrelated new files, released session locks, and rejected stale revisions. Tasks A/B/C additionally run the SDK/MCP full-model, file, published-animation, and generated-reference comparisons above. Failed validation or staged writes in the single-field editing example must preserve the revision, dirty state, diagnostics, lock and original files; explicit recovery saves and rereads the same session after the fault is resolved.
 - Additionally check the actual manifest/file sizes, binary components and cross-package references, red/blue atlas RGBA pixels, recovered assets and project validation. Failed forced recovery with a corrupt atlas must preserve the entire previous target. Real artifact tasks use a separate restricted host; see [agent evaluations](./agent-evaluations.md).
 - Only after production execution passes, install pinned TypeScript, Node types, esbuild and Playwright. Compile strict `.mts`/`.cts` consumers without `skipLibCheck` or source aliases, bundle browser/Worker exports without Node externals, then execute the real Chromium page checks above.
 

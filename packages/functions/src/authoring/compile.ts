@@ -3,7 +3,6 @@ import {
 	UAM_SUPPORTED_TRANSACTION_SCOPE,
 	validateTransactionSupport,
 	type AddComponentOperation,
-	type UamTransactionSupportIssue,
 	type UamComponentResource,
 	type UamComponentProperties,
 	type UamComponentPropertyOverride,
@@ -43,7 +42,7 @@ import {
 
 function validChild(child: Child): boolean {
 	if (
-		!record(child, ['name', 'kind', 'resource', 'repeat', 'layout']) ||
+		!record(child, ['name', 'kind', 'resource', 'repeat', 'layout', 'initial']) ||
 		!name(child.name) ||
 		!stableBehaviorName(child.name) ||
 		/^[#@]/.test(child.name) ||
@@ -51,10 +50,23 @@ function validChild(child: Child): boolean {
 	)
 		return false;
 	if ('resource' in child && !name(child.resource)) return false;
+	if ('initial' in child) {
+		const { initial } = child;
+		return (
+			!('layout' in child) &&
+			['image', 'component', 'movieClip'].includes(child.kind) &&
+			record(initial, ['position', 'size']) &&
+			Object.keys(initial).length > 0 &&
+			(!('position' in initial) || validProperty('position', initial.position)) &&
+			(!('size' in initial) ||
+				(validProperty('size', initial.size) && initial.size!.width > 0 && initial.size!.height > 0))
+		);
+	}
 	if (!('layout' in child)) return true;
 	const layout = child.layout;
 	return (
-		record(layout, ['mode', 'axis', 'anchor', 'gap']) &&
+		record(layout, ['mode', 'axis', 'anchor', 'gap', 'crossOffset']) &&
+		(!('crossOffset' in layout) || pixel(layout.crossOffset)) &&
 		['fixed', 'responsive'].includes(layout.mode) &&
 		['row', 'column'].includes(layout.axis) &&
 		['start', 'center', 'end'].includes(layout.anchor) &&
@@ -394,7 +406,11 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 	}
 
 	const { component, create } = request;
-	const creating = record(create, ['size']) && tuple(create.size, 2) && create.size.every((n) => pixel(n) && n > 0);
+	const creating =
+		record(create, ['size', 'exported']) &&
+		(!('exported' in create) || typeof create.exported === 'boolean') &&
+		tuple(create.size, 2) &&
+		create.size.every((n) => pixel(n) && n > 0);
 	if ('create' in request && !creating) invalid('create.size');
 	const root = name(component)
 		? resolveResource(project, component, creating)
@@ -421,6 +437,7 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 		else {
 			addition = newPanel(root.pkg, component, create!.size);
 			panel = addition.component;
+			if (create!.exported !== undefined) panel.exported = create!.exported;
 			scope = { packageId: root.pkg.id, componentResourceId: panel.id };
 		}
 	} else if (root.resource.kind !== 'component') {
@@ -429,6 +446,10 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 		panel = root.resource;
 		scope = { packageId: root.pkg.id, componentResourceId: panel.id };
 		const { width, height } = panel.component.size;
+		if (creating && create.exported !== undefined && create.exported !== panel.exported)
+			blockers.push(
+				blocker('intent_conflict', component, 'Existing export visibility differs. Edit it explicitly.'),
+			);
 		if (creating && (width !== create.size[0] || height !== create.size[1]))
 			blockers.push(
 				blocker('intent_conflict', component, 'Existing size differs; choose a new path or edit explicitly.'),
@@ -538,26 +559,8 @@ export function compileIntent(project: UamProject, request: AuthorRequest): Edit
 	finishBehaviors(context);
 	if (!plan.operations.length) return plan;
 	if (addition || edits?.created.size) assembleSnapshots(plan, addition, edits);
-	for (const issue of validateTransactionSupport(project, plan.operations)) {
-		const node = newTransitionTarget(issue, plan, edits?.created);
-		if (node)
-			blockers.push(
-				blocker(
-					'unsupported_operation_batch',
-					'@' + node.name,
-					'Core transition targets on existing panels must already be saved. Choose self or a saved child.',
-				),
-			);
-		else if (issue.code === 'unsupported_operation_batch' && addition)
-			blockers.push(
-				blocker(
-					issue.code,
-					component,
-					'Use a preconfigured nine-slice image; Core cannot change shared image properties while adding a component.',
-				),
-			);
-		else blockers.push(blocker(issue.code, issue.path, issue.message));
-	}
+	for (const issue of validateTransactionSupport(project, plan.operations))
+		blockers.push(blocker(issue.code, issue.path, issue.message));
 	if (blockers.length) {
 		plan.operations = [];
 		plan.affected = [];
@@ -591,19 +594,8 @@ function assembleSnapshots(
 		else remaining.push(op);
 	}
 	// Core reads new Gear tags in XML protocol order. Never sort bindings on existing children.
-	const order = ['display', 'look', 'text'];
+	const order = ['display', 'look', 'color', 'text'];
 	for (const node of edits?.created.values() ?? [])
 		node.gears.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 	plan.operations = [...controllers, ...remaining];
-}
-
-// Translate only the actual Core refusal; keep diagnostics for other selectors intact.
-function newTransitionTarget(issue: UamTransactionSupportIssue, plan: EditPlan, created?: Map<string, UamDisplayNode>) {
-	if (issue.code !== 'invalid_display_node_selector' || !created?.size) return;
-	const track = /^operations\[(\d+)\]\.transition\.items\[(\d+)\]/.exec(issue.path);
-	if (!track) return;
-	const op = plan.operations[Number(track[1])];
-	if (op?.kind !== 'addTransition' && op?.kind !== 'updateTransition') return;
-	const item = op.transition.items[Number(track[2])];
-	return item && created.get(item.targetNodeId);
 }

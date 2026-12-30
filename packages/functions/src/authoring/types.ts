@@ -19,6 +19,8 @@ export type Layout = {
 	axis: 'row' | 'column';
 	anchor: 'start' | 'center' | 'end';
 	gap: number;
+	/** Top edge for rows or left edge for columns; applied on creation only. */
+	crossOffset?: number;
 } & ({ mode: 'fixed' } | { mode: 'responsive' });
 
 export interface Child {
@@ -31,6 +33,8 @@ export interface Child {
 	repeat?: number;
 	/** Uses the referenced resource dimensions, not a guessed size. */
 	layout?: Layout;
+	/** Initial top-left geometry for resource-backed nodes, never applied to matched children. Exclusive with layout. */
+	initial?: { position?: { x: number; y: number }; size?: { width: number; height: number } };
 }
 
 /** Node targets are scoped names, #id or @batchAlias. Insert before a sibling; replace an existing node. */
@@ -58,7 +62,7 @@ export type Patch =
 			tiles: string[];
 	  };
 
-/** Controller → page → node.property. Supports title/text, look fields and display visibility. */
+/** Controller → page → node.property. Supports title/text, Button titleColor, look fields and display visibility. */
 export type States = Record<string, Record<string, Record<string, string | boolean | number>>>;
 /** Positive decimal seconds, built-in easing. Only self supports relative Y; alpha also accepts a local node. */
 export type Transitions = Record<
@@ -69,7 +73,7 @@ export type Transitions = Record<
 export interface AuthorRequest {
 	/** Package/path or ui:// URL. Creation requires a named path in an existing package. */
 	component: string;
-	create?: { size: [number, number] };
+	create?: { size: [number, number]; exported?: boolean };
 	mode?: 'plan' | 'draft' | 'preview' | 'save' | 'publish';
 	children?: Child[];
 	patch?: Patch[];

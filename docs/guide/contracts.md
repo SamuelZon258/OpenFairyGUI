@@ -61,6 +61,15 @@ if (!bytes.ok) throw new Error(bytes.error.code);
 - 每个素材别名按项目、设计切图、指定库、生成、占位的顺序选择；同级多选需明确裁决。项目来源需宿主工程绑定、原始查询和明确选择的 `{key, identity}`。`shared: false` 不代表可修改。`acquire` 在受控环境返回指定版本的 RGBA8；校验尺寸与像素 SHA-256，仅生成或占位允许首次取得时固定摘要。占位始终标记来源，不代表成品。
 - `blocked` 不返回部分图层或素材。`prepared` 的 `layer.asset` 对应 `assets[].ref`；素材只有不透明引用、摘要、尺寸和来源。宿主可用 `readPreparedAsset(ref, designHost)` 复查并取得像素副本。单批最多 16 MiB，单宿主内存最多 16 批且不超过 32 MiB 像素；淘汰、重新授权或进程退出后需重新准备。CLI 输出的引用不能在另一进程直接读取。此步骤不编辑、不保存、不授予后续使用或发布权限。
 
+### 奖励弹窗预设
+
+Functions 根入口 `composePopup(layers, assets, index)` 返回 `{request, blockers}`。阻塞时不得提交。此预设要求主干上一个原点为 `(0,0)` 的根和六个直接子图层，单位为项目像素、置信度为 `1`。准备成功后由**受信宿主**而非提供器添加 `root.popup: PopupBinding`：
+
+- `packageId` 与 `name` 指向包根目录组件。已有普通组件须确认 `resourceId`。非空时还须用 `childIds` 确认 `background`、`slot1` 到 `slot3`、`claimButton`、`claimedMark` 的身份，引用和相对绘制顺序必须一致。`roles` 将各角色映射到不同图层 ID（`slots` 按顺序排列）。背景铺满，三个格子居中等距且共用一张图，复用的普通模式按钮有直接文本子节点 `title`，领取标记是图片。按钮图层指定 `style.color`（`#RRGGBB`）及可选的可领取文案。其他样式需另拟意图。
+- `button` 和各 `images[].reuse` 指定原查询和当前 `{key, identity}`。宿主将每个项目图片来源绑定到已准备的 `ref` 和像素 `digest`，不能凭不透明引用推断身份。`suggestScale9` 只给按行 RGBA8、全不透明且有唯一边界和至少 2×2 纯色中心的样本建议左上右下边距；`null` 需人工确认。`grid` 须独立确认背景 `identity`、`ref`、`digest`、批准的边距及 `scope: 'resource'`，平铺中心。范围未定只返回候选，不授权写入。需调查共享及外部影响，使用和提交前复核实际来源、已准备引用、精确选择与授权。
+- 宿主显式指定 `exported` 才传入 `create.exported`。省略则保留默认值，已有组件导出状态不同时阻塞而不改写。发布规划须计入公共 API 影响。引用资源的子节点可用 `initial.position`（左上角）和/或 `initial.size`（正尺寸）指定初始几何，与 `layout` 互斥。`layout.crossOffset` 指定行的初始 Y 或列的初始 X。使用整数像素，存储位置会计入继承的锚点。重放声明保留人工几何；显式 `set` 仍修改已保存字段。
+- 用完整当前工程调用 `compileIntent` 修改 `states.rewardState.Claimed['claimButton.titleColor']`，生成实例的原生 Color Gear 操作而非更改共享按钮。局部修改前确认指定控制器和页面已存在，不要为改单字段重发整个预设。[示例](./examples.md#奖励弹窗)区分暂存、原生发布和实机证据。
+
 ## 隔离创作契约
 
 `intent` 是 [CLI 示例](./getting-started.md)中的请求数据。Node 宿主配置授权根、独立的私有存储和权限版本；授权变更时必须更新 `permissionId`。`privateRoot` 是绝对路径，父目录须存在且可信；宿主负责 ACL 和保留期限，POSIX 已有目录必须归当前用户且组和其他用户无权限。链接、与工程重叠的存储、已知会话锁都会阻塞。
@@ -196,7 +205,7 @@ MCP 服务工厂暴露固定的 Backend 工具目录；发现声明使用已有 
 下表只摘要顶层参数；嵌套字段和具体结果请读取对应 schema。SHA-256 变化表示生成契约发生变化，不等同于包版本号。
 
 <!-- contracts:start -->
-SHA-256: `d417ab61172d8e62febf74145c333d91b9221ee18d247f816f3db129ee7264df`
+SHA-256: `d4bde6e8ee83037c12cc678863c2abf51f5e443cbb174738be4636c742a5af19`
 
 | 操作 | 参数（`?` 表示可选） |
 |---|---|

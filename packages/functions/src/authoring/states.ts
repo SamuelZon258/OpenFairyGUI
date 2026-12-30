@@ -12,6 +12,7 @@ import type {
 import {
 	componentDefinition,
 	nativeMember,
+	supportsTitleColor,
 	behaviorContext,
 	blocker,
 	finishBehaviors,
@@ -21,6 +22,7 @@ import { name, projectDecimal, record, stableBehaviorName, xmlString, type EditP
 
 interface NodeStates {
 	text: Map<string, string>;
+	color: Map<string, string>;
 	look: Map<string, Partial<UamLookGearValue>>;
 	display: Map<string, boolean>;
 }
@@ -46,7 +48,10 @@ function collectPage(
 			context.plan.blockers.push(
 				blocker('invalid_property', key, 'Use a compatible title, text, look or visible value.'),
 			);
-		if (dot < 1 || !['text', 'title', 'visible', 'grayed', 'touchable', 'rotation', 'alpha'].includes(field)) {
+		if (
+			dot < 1 ||
+			!['text', 'title', 'titleColor', 'visible', 'grayed', 'touchable', 'rotation', 'alpha'].includes(field)
+		) {
 			invalid();
 			continue;
 		}
@@ -60,14 +65,30 @@ function collectPage(
 		}
 		let edits = nodes.get(node);
 		if (!edits) {
-			edits = { text: new Map(), look: new Map(), display: new Map() };
+			edits = { text: new Map(), color: new Map(), look: new Map(), display: new Map() };
 			nodes.set(node, edits);
 		}
 		const duplicate = () =>
 			context.plan.blockers.push(
 				blocker('intent_conflict', key, 'Specify a property once per page, by name or ID.'),
 			);
-		if (field === 'text' || field === 'title') {
+		if (field === 'titleColor') {
+			// GButton implements Color through its title text field. An overlay alone cannot prove this forwarding.
+			const source =
+				context.project &&
+				context.owner &&
+				componentDefinition(context.project, context.owner.scope.packageId, node)?.resource;
+			if (!supportsTitleColor(source) || typeof value !== 'string' || !/^#[a-f0-9]{6}$/i.test(value)) {
+				context.plan.blockers.push(
+					blocker(
+						'invalid_property',
+						key,
+						'Use #RRGGBB on a Button with a unique plain title and no competing title color Gear or track.',
+					),
+				);
+			} else if (edits.color.has(pageId)) duplicate();
+			else edits.color.set(pageId, value);
+		} else if (field === 'text' || field === 'title') {
 			const compatible =
 				field === 'title' ? hasTitle(context, node) : ['text', 'richText', 'textInput'].includes(node.kind);
 			if (typeof compatible !== 'boolean') context.plan.blockers.push(compatible);
@@ -142,6 +163,15 @@ function mergeGear(
 		const states = mergeStates(gear.states, edits.text, (value, text) => (value?.text === text ? value : { text }));
 		return gear.states === states ? gear : { ...gear, states };
 	}
+	if (kind === 'color') {
+		const gear = old?.kind === 'color' ? old : { ...common, kind, states: [] };
+		const states = mergeStates(gear.states, edits.color, (value, color) =>
+			value && value.color.toLowerCase() === color.toLowerCase()
+				? value
+				: { color, outlineColor: (value ?? gear.defaultValue)?.outlineColor ?? null },
+		);
+		return gear.states === states ? gear : { ...gear, states };
+	}
 	if (kind === 'look') {
 		const gear = old?.kind === 'look' ? old : { ...common, kind, states: [] };
 		const { alpha, rotation, grayed, touchable } = node;
@@ -189,7 +219,7 @@ function appendGears(
 	for (const [node, edits] of nodes) {
 		const kinds = claimed.get(node) ?? new Set<string>();
 		claimed.set(node, kinds);
-		for (const kind of ['display', 'look', 'text'] as const) {
+		for (const kind of ['display', 'look', 'color', 'text'] as const) {
 			if (!edits[kind].size) continue;
 			const target = `#${node.id}.${kind}`;
 			const matches = node.gears.filter(

@@ -34,6 +34,7 @@ import {
 	validateLifecyclePackageSelector,
 	validateLifecycleComponentSelector,
 } from './support.js';
+import { validateTransitionTargets } from './behaviors.js';
 import { validateDisplayPropsPayload } from './display.js';
 import { isSafePackageName, isSafeBranchName, describeValue } from './values.js';
 import { validatePackageSettingsPayload } from './settings.js';
@@ -404,7 +405,34 @@ export function validateLifecycleOperationPayloads(
 	const projected = normalizeUamProject(project);
 	const referenceChecks: UamLifecycleReferenceCheck[] = [];
 	const initialIssueCount = issues.length;
+	const rewrites = operations.some(isDisplayListRewriteOperation);
+	// A later detach must not orphan a retained track. A replacement or removal supersedes that check.
+	const retained = new Map<string, () => void>();
 	for (const [operationIndex, operation] of operations.entries()) {
+		if (
+			rewrites &&
+			(operation.kind === 'addTransition' ||
+				operation.kind === 'updateTransition' ||
+				operation.kind === 'removeTransition')
+		) {
+			const { packageId, componentResourceId, transitionName } = operation.selector;
+			const key = JSON.stringify([packageId, componentResourceId, transitionName]);
+			if (operation.kind === 'removeTransition') retained.delete(key);
+			else {
+				const check = () =>
+					validateTransitionTargets(
+						projected,
+						operation.selector,
+						operation.transition,
+						`operations[${operationIndex}].transition`,
+						issues,
+						operation.kind,
+					);
+				check();
+				retained.set(key, check);
+			}
+			continue;
+		}
 		if (
 			!isLifecycleOperation(operation) &&
 			!isResourceLifecycleOperation(operation) &&
@@ -1096,6 +1124,7 @@ export function validateLifecycleOperationPayloads(
 	}
 	if (issues.length === initialIssueCount) {
 		validateLifecycleReferenceChecks(projected, referenceChecks, issues);
+		if (operations.some((op) => op.kind === 'detachDisplayNode')) for (const check of retained.values()) check();
 	}
 }
 
@@ -1116,6 +1145,14 @@ export function validateLifecycleBatchCompatibility(
 		return false;
 	}
 	if (!operations.some(isLifecycleOperation)) return true;
+	// Snapshot-only component creation (and its inverse) cannot change the selected image identity.
+	if (
+		operations.filter(isLifecycleOperation).length === 1 &&
+		operations.every(
+			(op) => op.kind === 'addComponent' || op.kind === 'removeComponent' || op.kind === 'setImageResourceProps',
+		)
+	)
+		return true;
 	const nonLifecycleIndex = operations.findIndex(
 		(operation) =>
 			!isLifecycleOperation(operation) &&
@@ -1145,7 +1182,6 @@ export function requiresSequentialDisplayProjection(operations: UamTransactionOp
 		operations.some(isResourceFolderLifecycleOperation) ||
 		operations.some((operation) => operation.kind === 'setResourceFolderAtlas') ||
 		(hasDisplayListRewrite &&
-			(operations.some(isResourceLifecycleOperation) ||
-				operations.some((operation) => operation.kind === 'setDisplayNodeProps')))
+			operations.some((op) => op.kind === 'addTransition' || op.kind === 'updateTransition'))
 	);
 }

@@ -2,13 +2,14 @@ import { ButtonMode, TransitionActionType } from '@openfairygui/core';
 import {
 	validateUamReferences,
 	type UamComponentModel,
+	type UamDisplayNode,
 	type UamComponentPropertyOverride,
 	type UamListProperties,
 	type UamPackage,
 	type UamProject,
 	type UamResource,
 } from '@openfairygui/core/uam';
-import { nativeMember, resolveResource, type ResourceMatch } from './resolve.js';
+import { supportsTitleColor, nativeMember, resolveResource, type ResourceMatch } from './resolve.js';
 
 export interface IndexKey {
 	projectId: string;
@@ -23,7 +24,15 @@ export interface ResourceIdentity {
 	branch: string;
 }
 
-export type ReuseCapability = 'button' | 'title' | 'icon' | 'scale9' | 'tile' | 'controller' | 'transition';
+export type ReuseCapability =
+	| 'button'
+	| 'title'
+	| 'titleColor'
+	| 'icon'
+	| 'scale9'
+	| 'tile'
+	| 'controller'
+	| 'transition';
 
 export interface IndexedResource {
 	identity: ResourceIdentity;
@@ -48,6 +57,13 @@ type Frequency<T> = { value: T; count: number }[];
 export interface ProjectIndex {
 	key: IndexKey;
 	packageIds: string[];
+	/** Scope checks for creation and explicit replay ownership, never host authority. */
+	packages: { id: string; name: string }[];
+	components: {
+		identity: ResourceIdentity;
+		extensionType: string;
+		children: { id: string; name: string; kind: UamDisplayNode['kind']; resourceId?: string; packageId?: string }[];
+	}[];
 	resources: IndexedResource[];
 	style: { font?: string; fontSize?: number; color?: string };
 	/** Explicit common settings that cannot be represented safely. Never infer a replacement for these fields. */
@@ -232,6 +248,7 @@ function describe(project: UamProject, source: Source): IndexedResource {
 		) {
 			entry.capabilities.push('button');
 			entry.buttonMode = properties.buttonMode;
+			if (supportsTitleColor(resource)) entry.capabilities.push('titleColor');
 		}
 		for (const member of ['title', 'icon'] as const) {
 			const supported = nativeMember(project, source, member);
@@ -482,5 +499,32 @@ export function indexProject(project: UamProject, { projectId, branch, digest }:
 		return entry;
 	});
 	references(project, sources, resources);
-	return { key: { projectId, branch, digest }, packageIds, resources, ...styles(project, sources) };
+	const packages = project.packages.map(({ id, name }) => ({ id, name })).sort((a, b) => compare(a.id, b.id));
+	const components = sources.flatMap(({ resource, pkg }, i) =>
+		resource.kind === 'component'
+			? [
+					{
+						identity: resources[i].identity,
+						extensionType: resource.component.properties.extensionType,
+						children: resource.component.displayList.map((node) => ({
+							id: node.id,
+							name: node.name,
+							kind: node.kind,
+							...('resource' in node && {
+								resourceId: node.resource.resourceId,
+								packageId: node.resource.packageId || pkg.id,
+							}),
+						})),
+					},
+				]
+			: [],
+	);
+	return {
+		key: { projectId, branch, digest },
+		packageIds,
+		packages,
+		components,
+		resources,
+		...styles(project, sources),
+	};
 }

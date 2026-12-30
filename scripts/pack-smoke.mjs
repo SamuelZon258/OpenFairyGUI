@@ -85,6 +85,7 @@ export function preparePackedConsumer({ artifacts } = {}) {
 		json(path.join(consumer, 'expected.json'), expected);
 		for (const name of [
 			'runtime.mjs',
+			'reward-popup.mjs',
 			'helpers.mjs',
 			'tooling.mjs',
 			'agent-eval.mjs',
