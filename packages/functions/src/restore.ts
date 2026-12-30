@@ -17,6 +17,7 @@ import {
 	GComponent,
 	GImage,
 	GMovieClip,
+	type GObject,
 	ProjectType,
 	ProjectWriter,
 } from '@openfairygui/core';
@@ -94,6 +95,16 @@ export interface RestoreOptions {
 }
 
 type ReferencedDisplayObject = GComponent | GImage | GMovieClip;
+type RestoredDisplayObject = GObject & {
+	getAlpha?(): number;
+	setAlpha?(value: number): void;
+};
+
+// Recover a two-decimal value only when it encodes the exact same float32.
+function restoredDecimal(value: number): number | undefined {
+	const decimal = Number(value.toFixed(2));
+	return decimal !== value && Math.fround(decimal) === value ? decimal : undefined;
+}
 
 function isPublishedBinaryFile(fileName: string): boolean {
 	return /_fui\.bytes$/i.test(fileName) || /\.fui$/i.test(fileName) || /\.bin$/i.test(fileName);
@@ -178,6 +189,7 @@ class RestoreWorkflow {
 		const doc = await reader.readMany(options.binaryPaths);
 		assertDocumentPaths(doc);
 		this._initializeProjectDefaults(doc, options.projectType);
+		this._normalizeRestoredDecimals(doc);
 		this._initializeImageFileNames(doc);
 		this._initializeLooseResourceFileNames(doc);
 		assertDocumentPaths(doc);
@@ -222,6 +234,24 @@ class RestoreWorkflow {
 					compression: false,
 				})),
 			});
+		}
+	}
+
+	private _normalizeRestoredDecimals(doc: Document): void {
+		for (const pkg of doc.getRoot().listPackages()) {
+			for (const component of pkg.listComponents()) {
+				if (component.getExtensionType() === 'Button' && component.getDownEffect() !== 0) {
+					const decimal = restoredDecimal(component.getDownEffectValue());
+					if (decimal !== undefined) component.setDownEffectValue(decimal);
+				}
+				const children: RestoredDisplayObject[] = component.listChildren();
+				for (const child of children) {
+					const alpha = child.getAlpha?.();
+					if (alpha === undefined || alpha === 1) continue;
+					const decimal = restoredDecimal(alpha);
+					if (decimal !== undefined) child.setAlpha?.(decimal);
+				}
+			}
 		}
 	}
 
